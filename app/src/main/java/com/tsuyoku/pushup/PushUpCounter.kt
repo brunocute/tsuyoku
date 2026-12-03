@@ -4,8 +4,11 @@ import kotlin.math.exp
 import kotlin.math.min
 
 data class PushUpConfig(
-    /** Smoothed elbow angle at or above this means arms are locked out (top of the rep). */
-    val upThresholdDeg: Double = 155.0,
+    /**
+     * Smoothed elbow angle at or above this means the top of the rep. Measured lockout on a real
+     * phone read 145-165 deg, and slightly soft elbows should still count, hence 140.
+     */
+    val upThresholdDeg: Double = 140.0,
     /** Smoothed elbow angle at or below this means the rep was deep enough (bottom of the rep). */
     val downThresholdDeg: Double = 90.0,
     /** Time constant of the exponential smoothing. Larger = smoother but laggier. */
@@ -13,7 +16,7 @@ data class PushUpConfig(
     /** Consecutive smoothed frames past a threshold before a phase change is accepted. */
     val framesToConfirm: Int = 2,
     /** Without a usable angle for this long, the in-progress rep is discarded. */
-    val maxTrackingGapMs: Long = 1_000,
+    val maxTrackingGapMs: Long = 1_500,
     /** Top→bottom→top faster than this is treated as noise, not a rep. */
     val minRepDurationMs: Long = 300,
     /** Dipping this far below the up threshold without reaching the bottom reports a shallow rep. */

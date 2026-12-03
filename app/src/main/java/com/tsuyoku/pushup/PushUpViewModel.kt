@@ -40,6 +40,7 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
 
     private val counter = PushUpCounter(config)
     private val extractor = PushUpFeatureExtractor()
+    private val postureGate = PostureGate()
     private val speaker = RepSpeaker(app)
 
     /** When true, an arm angle only counts if the torso is roughly horizontal (push-up position). */
@@ -61,6 +62,7 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
     fun reset() = analysisExecutor.execute {
         counter.reset()
         extractor.reset()
+        postureGate.reset()
         lastFeedback = null
         _state.update { it.copy(count = 0, phase = counter.phase, lastFeedback = null, repBottomDeg = null) }
     }
@@ -80,6 +82,7 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
     fun onCameraChanged() = analysisExecutor.execute {
         counter.resetTracking()
         extractor.reset()
+        postureGate.reset()
         lastFrameMs = null
         _state.update { it.copy(frame = null, phase = counter.phase) }
     }
@@ -89,7 +92,8 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
         updateFps(frame.timestampMs)
 
         val features = extractor.extract(frame.keypoints)
-        val postureOk = !requireHorizontalBody || features.bodyHorizontal == true
+        val inPosition = postureGate.update(features.bodyHorizontal, frame.timestampMs)
+        val postureOk = !requireHorizontalBody || inPosition
         val angle = features.arm?.elbowAngleDeg?.takeIf { postureOk }
 
         val event = counter.update(angle, frame.timestampMs)
@@ -126,8 +130,9 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
     private fun statusFor(frame: PoseFrame, features: FrameFeatures): String = when {
         frame.keypoints.isEmpty() -> "No person detected"
         features.arm == null -> "Turn side-on so your near arm is visible"
-        requireHorizontalBody && features.bodyHorizontal == null -> "Move back so your hips are in view"
-        requireHorizontalBody && features.bodyHorizontal == false -> "Get into push-up position"
+        requireHorizontalBody && !postureGate.inPosition && features.bodyHorizontal == null ->
+            "Move back so your hips are in view"
+        requireHorizontalBody && !postureGate.inPosition -> "Get into push-up position"
         counter.phase == RepPhase.WAITING_FOR_TOP -> "Lock out your arms to start"
         counter.phase == RepPhase.DOWN -> "Good depth, push up"
         else -> "Go down"
@@ -150,7 +155,7 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
             "t=${frame.timestampMs} ${frame.model} ${frame.imageWidth}x${frame.imageHeight} " +
                 "side=${features.arm?.side ?: "-"} raw=${features.arm?.elbowAngleDeg.f()} " +
                 "smooth=${counter.smoothedAngleDeg.f()} phase=${counter.phase} n=${counter.count} " +
-                "tilt=${features.torsoTiltDeg.f()} horiz=${features.bodyHorizontal} " +
+                "tilt=${features.torsoTiltDeg.f()} horiz=${features.bodyHorizontal} gate=${postureGate.inPosition} " +
                 "L[${sideInfo(BodySide.LEFT)}] R[${sideInfo(BodySide.RIGHT)}] " +
                 "fps=${"%.1f".format(fps)}" + (event?.let { " EVENT=$it" } ?: ""),
         )

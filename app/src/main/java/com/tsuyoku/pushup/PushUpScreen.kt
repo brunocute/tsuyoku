@@ -9,6 +9,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -133,7 +134,7 @@ private fun PushUpScreen(viewModel: PushUpViewModel) {
                         viewModel.onCameraChanged()
                     }) { Text("Flip") }
                     FilledTonalButton(onClick = viewModel::toggleModel) {
-                        Text(if (state.model == PoseModel.ACCURATE) "Accurate" else "Fast")
+                        Text(if (state.model == PoseModel.ACCURATE) "Model: Accurate" else "Model: Fast")
                     }
                 }
             }
@@ -165,7 +166,13 @@ private fun CameraPreview(
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                 .build()
             previewResolutionSelector = fourByThree
-            imageAnalysisResolutionSelector = fourByThree
+            // Default analysis is 640x480, which loses people standing a couple of metres away.
+            imageAnalysisResolutionSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .setResolutionStrategy(
+                    ResolutionStrategy(android.util.Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)
+                )
+                .build()
             // Start on the requested lens so the default (back) camera isn't opened first.
             cameraSelector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
         }

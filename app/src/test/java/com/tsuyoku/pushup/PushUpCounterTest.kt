@@ -52,7 +52,7 @@ class PushUpCounterTest {
     fun shallowRepsAreNotCountedButReported() {
         val h = Harness()
         h.feed(hold(170.0, 10))
-        repeat(3) { h.feed(rep(bottom = 110.0)) }
+        repeat(3) { h.feed(rep(bottom = 105.0)) }
         assertEquals(0, h.counter.count)
         assertEquals(3, h.events.filterIsInstance<RepEvent.TooShallow>().size)
     }
@@ -117,7 +117,7 @@ class PushUpCounterTest {
     fun longDropoutDiscardsRepInProgress() {
         val h = Harness()
         h.feed(hold(170.0, 10) + move(170.0, 75.0, 18) + hold(75.0, 4))
-        h.feed(List(45) { null }) // ~1.5 s
+        h.feed(List(60) { null }) // ~2 s, longer than maxTrackingGapMs
         assertEquals(RepPhase.WAITING_FOR_TOP, h.counter.phase)
         assertTrue(h.events.contains(RepEvent.TrackingLost))
 

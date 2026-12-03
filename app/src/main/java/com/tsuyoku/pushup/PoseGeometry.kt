@@ -80,7 +80,7 @@ class PushUpFeatureExtractor(
     private val minLikelihood: Float = 0.5f,
     /** Switch arms only when the other arm is nearer by this fraction of the upper-arm length. */
     private val sideSwitchDepthFraction: Double = 0.25,
-    private val maxTorsoTiltDeg: Double = 50.0,
+    private val maxTorsoTiltDeg: Double = 60.0,
 ) {
     private var currentSide: BodySide? = null
 
@@ -151,4 +151,40 @@ class PushUpFeatureExtractor(
     }
 
     private fun BodySide.opposite() = if (this == BodySide.LEFT) BodySide.RIGHT else BodySide.LEFT
+}
+
+/**
+ * Debounces the "in push-up position" check over time.
+ *
+ * On a real phone the torso landmarks glitch for a few frames at the bottom of a rep (tilt
+ * jumps to 50-60 deg) and the hips drop out of frame when you're close. Gating each frame
+ * individually threw away exactly the deepest frames, so reps were rejected as too shallow.
+ * Once in position, it now takes a sustained upright reading, or hips missing for a while,
+ * to count as having left the position.
+ */
+class PostureGate(
+    private val leaveAfterUprightMs: Long = 700,
+    private val leaveAfterUnknownMs: Long = 3_000,
+) {
+    var inPosition: Boolean = false
+        private set
+    private var lastHorizontalMs: Long? = null
+
+    fun update(bodyHorizontal: Boolean?, timestampMs: Long): Boolean {
+        val sinceHorizontal = lastHorizontalMs?.let { timestampMs - it } ?: Long.MAX_VALUE
+        when (bodyHorizontal) {
+            true -> {
+                inPosition = true
+                lastHorizontalMs = timestampMs
+            }
+            false -> if (sinceHorizontal > leaveAfterUprightMs) inPosition = false
+            null -> if (sinceHorizontal > leaveAfterUnknownMs) inPosition = false
+        }
+        return inPosition
+    }
+
+    fun reset() {
+        inPosition = false
+        lastHorizontalMs = null
+    }
 }

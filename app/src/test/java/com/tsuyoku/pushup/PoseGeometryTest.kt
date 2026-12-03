@@ -109,3 +109,28 @@ class PoseGeometryTest {
         assertEquals(BodySide.RIGHT, x.extract(plank(leftZ = 60f, rightZ = -20f)).arm!!.side)
     }
 }
+
+class PostureGateTest {
+    @Test
+    fun briefGlitchesDoNotLeavePosition() {
+        val g = PostureGate()
+        assertFalse(g.update(null, 0))
+        assertFalse(g.update(false, 10))
+        assertTrue(g.update(true, 100))
+        assertTrue(g.update(false, 300)) // tilt glitch at the bottom of a rep
+        assertTrue(g.update(null, 1_500)) // hips briefly out of frame
+        assertTrue(g.update(true, 1_600))
+    }
+
+    @Test
+    fun sustainedUprightOrMissingLeavesPosition() {
+        val g = PostureGate()
+        g.update(true, 0)
+        assertTrue(g.update(false, 500))
+        assertFalse(g.update(false, 800))
+        g.update(true, 1_000)
+        assertFalse(g.update(null, 4_100))
+        g.reset()
+        assertFalse(g.inPosition)
+    }
+}
