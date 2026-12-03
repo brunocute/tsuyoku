@@ -43,3 +43,22 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
   dependency for a single small widget.
 - Smoke-tested on the emulator (screen, quick add, persistence). **Widget not tested on a phone:**
   add it via long-press on the home screen → Widgets → Tsuyoku.
+
+## Stage 4: run tracker
+- Foreground service (`RunService`, type `location`) using the platform GPS provider at 1 Hz.
+  Notification shows time · km · avg pace with Pause/Resume and Stop actions.
+- Time excludes pauses; distance comes only from filtered fixes; a pause starts a new route
+  segment so the line doesn't jump across where you walked.
+- GPS jitter filter: ignore fixes worse than ±25 m, implied speed > 12 m/s (jumps), out-of-order
+  fixes, and moves smaller than the fix's own accuracy (standing-still wobble).
+  A unit test caught that my first "half the accuracy" threshold added 714 m while standing
+  still; it now requires moving more than the full accuracy.
+- Permission handling: precise location (explains and links to Settings if only approximate
+  was granted), notifications on Android 13+, a prompt when location is off, and an error if
+  GPS is switched off mid-run.
+- Saved runs list with delete. Unit tests: haversine, pace formatting, filter, pause maths.
+- **Decision:** `LocationManager` instead of Play Services' fused provider: no extra
+  dependency, works offline. Trade-off: slower first fix indoors.
+- Emulator end-to-end: mock fixes 3.5 m apart → 0.13 km, run saved on Stop.
+- **Known limitation:** if Android kills the app process mid-run, that run is lost (it isn't
+  checkpointed to disk). **Not tested outdoors on a phone.**

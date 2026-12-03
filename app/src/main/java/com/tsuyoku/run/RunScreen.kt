@@ -1,0 +1,288 @@
+package com.tsuyoku.run
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tsuyoku.appContainer
+import com.tsuyoku.data.SavedRun
+import com.tsuyoku.ui.components.ScreenScaffold
+import com.tsuyoku.ui.components.formatDuration
+import com.tsuyoku.ui.home.SummaryStat
+import com.tsuyoku.ui.theme.TsuyokuColors
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlin.math.cos
+
+/**
+ * Run tracker screen. [map] draws the live route; the default is a simple offline sketch.
+ */
+@Composable
+fun RunScreen(
+    onBack: () -> Unit,
+    map: @Composable (snapshot: RunSnapshot, modifier: Modifier) -> Unit = { s, m -> RouteSketch(s.segments, m) },
+) {
+    val context = LocalContext.current
+    val container = context.appContainer
+    val snapshot by container.runSession.snapshot.collectAsStateWithLifecycle()
+    val runs by container.runs.log.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    var hasLocation by remember { mutableStateOf(hasFineLocation(context)) }
+    var coarseOnly by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        hasLocation = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        coarseOnly = !hasLocation && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (hasLocation && isLocationEnabled(context)) {
+            container.runSession.clearFinished()
+            RunService.send(context, RunService.ACTION_START)
+        }
+    }
+
+    fun startRun() {
+        if (!hasLocation) {
+            val perms = buildList {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            permissionLauncher.launch(perms.toTypedArray())
+            return
+        }
+        container.runSession.clearFinished()
+        RunService.send(context, RunService.ACTION_START)
+    }
+
+    ScreenScaffold(title = "Run", onBack = onBack) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { map(snapshot, Modifier.fillMaxWidth().height(320.dp)) }
+
+            item { LiveStats(snapshot) }
+
+            item {
+                val locationOff = !isLocationEnabled(context)
+                when {
+                    snapshot.error != null -> Notice(snapshot.error!!)
+                    coarseOnly -> Notice("Only approximate location was granted. Distance needs precise location: enable it for Tsuyoku in Settings.") {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                    }
+                    locationOff && snapshot.state != RunState.RUNNING -> Notice("Location is turned off.") {
+                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    }
+                }
+            }
+
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (snapshot.state) {
+                        RunState.IDLE, RunState.FINISHED -> Button(
+                            onClick = ::startRun,
+                            modifier = Modifier.weight(1f).height(56.dp),
+                        ) { Text(if (snapshot.state == RunState.FINISHED) "Start another run" else "Start run") }
+                        RunState.RUNNING -> {
+                            FilledTonalButton(onClick = { RunService.send(context, RunService.ACTION_PAUSE) }, Modifier.weight(1f).height(56.dp)) { Text("Pause") }
+                            StopButton(context, Modifier.weight(1f))
+                        }
+                        RunState.PAUSED -> {
+                            Button(onClick = { RunService.send(context, RunService.ACTION_RESUME) }, Modifier.weight(1f).height(56.dp)) { Text("Resume") }
+                            StopButton(context, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            if (snapshot.state == RunState.FINISHED) {
+                item {
+                    Text(
+                        "Run saved: ${RunMath.formatKm(snapshot.distanceM)} km in ${formatDuration(snapshot.activeMs)}.",
+                        color = TsuyokuColors.Run,
+                    )
+                }
+            }
+
+            item { Text("Saved runs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+            if (runs.runs.isEmpty()) {
+                item { Text("No runs yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(runs.runs.sortedByDescending { it.startedAtMs }, key = { it.id }) { run ->
+                SavedRunRow(run, onDelete = { scope.launch { container.runs.delete(run.id) } })
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopButton(context: Context, modifier: Modifier) {
+    OutlinedButton(
+        onClick = { RunService.send(context, RunService.ACTION_STOP) },
+        modifier = modifier.height(56.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+    ) { Text("Stop & save") }
+}
+
+@Composable
+private fun LiveStats(s: RunSnapshot) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(formatDuration(s.activeMs), style = MaterialTheme.typography.displayMedium)
+            Text(
+                when (s.state) {
+                    RunState.IDLE -> "Ready"
+                    RunState.RUNNING -> "Running"
+                    RunState.PAUSED -> "Paused"
+                    RunState.FINISHED -> "Finished"
+                },
+                color = if (s.state == RunState.RUNNING) TsuyokuColors.Run else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                SummaryStat("km", RunMath.formatKm(s.distanceM))
+                SummaryStat("avg /km", RunMath.formatPace(s.averagePace))
+                SummaryStat("now /km", RunMath.formatPace(s.currentPace))
+            }
+            if (s.state == RunState.RUNNING || s.state == RunState.PAUSED) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "GPS ±${s.lastAccuracyM?.toInt() ?: "?"} m · ${s.acceptedFixes} points kept, ${s.rejectedFixes} filtered" +
+                        (s.lastRejectReason?.let { " (last: $it)" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Notice(text: String, onFix: (() -> Unit)? = null) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
+            if (onFix != null) FilledTonalButton(onClick = onFix) { Text("Settings") }
+        }
+    }
+}
+
+@Composable
+private fun SavedRunRow(run: SavedRun, onDelete: () -> Unit) {
+    val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                Text(
+                    "${RunMath.formatKm(run.distanceM)} km · ${formatDuration(run.activeDurationMs)}",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(format) +
+                        " · ${RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs))}/km",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete run") }
+        }
+    }
+}
+
+/** Offline route preview: equirectangular projection of the recorded segments. */
+@Composable
+fun RouteSketch(segments: List<List<RunPoint>>, modifier: Modifier = Modifier) {
+    val points = segments.flatten()
+    Box(modifier.background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+        if (points.size < 2) {
+            Text(
+                "Your route appears here once GPS has a fix and you start moving.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(24.dp),
+            )
+            return@Box
+        }
+        Canvas(Modifier.fillMaxSize().padding(16.dp)) {
+            val midLat = points.map { it.lat }.average()
+            val kx = cos(Math.toRadians(midLat))
+            val xs = points.map { it.lon * kx }
+            val ys = points.map { it.lat }
+            val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
+            val span = maxOf(maxX - minX, maxY - minY).coerceAtLeast(1e-6)
+            val scale = minOf(size.width, size.height) / span
+            val ox = (size.width - (maxX - minX) * scale) / 2
+            val oy = (size.height - (maxY - minY) * scale) / 2
+            fun project(p: RunPoint) = Offset(
+                (ox + (p.lon * kx - minX) * scale).toFloat(),
+                (oy + (maxY - p.lat) * scale).toFloat(),
+            )
+            for (segment in segments.filter { it.size >= 2 }) {
+                val path = Path().apply {
+                    moveTo(project(segment.first()).x, project(segment.first()).y)
+                    segment.drop(1).forEach { project(it).let { o -> lineTo(o.x, o.y) } }
+                }
+                drawPath(path, TsuyokuColors.Run, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            drawCircle(TsuyokuColors.Vermilion, 8.dp.toPx(), project(points.last()))
+        }
+    }
+}
+
+private fun hasFineLocation(context: Context) =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+private fun isLocationEnabled(context: Context): Boolean =
+    (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).isLocationEnabled
