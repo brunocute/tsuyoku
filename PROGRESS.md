@@ -15,7 +15,7 @@ Resume from the first item that isn't done.
 - [x] Part D: tab switching
 - [x] Part E1: Daybreak animation
 - [x] Part E2: intro zoom fix (done before E1 because it's a visible bug on every launch)
-- [ ] MORNING.md
+- [x] MORNING.md
 - Phase 7 (watches): skipped, as asked.
 
 ## Part E1: Daybreak

@@ -1,0 +1,92 @@
+# Good morning
+
+Everything in design/OVERNIGHT.md is done except Phase 7 (watches), which you asked me to skip.
+Each phase and part was built, tested (all unit tests pass), checked on the Pixel 8 emulator and
+committed on `main`. Nothing was pushed. Details for each part are in PROGRESS.md.
+
+**Nothing has been tested on your Nord 5 yet.** Everything below was checked only on the
+emulator, which has no real camera subject, no GPS movement and no 120 Hz screen.
+
+## What was built
+
+| Commit | What |
+| --- | --- |
+| Phase 1 | Runs: smoother GPS line (Kalman filter), no false jump from a bad first fix, pace drops to 0 when you stop, full-screen run map, run recovery after the app is killed, calories for runs |
+| Phase 2 | Muscle-up counter: locks onto the bar, counts only in the right phase order, tests that bad reps count 0, "Test with a video" for every camera exercise, pose trace export |
+| Phase 3 | Camera counting for squats, sit-ups, dips, lunges and plank, with "Log by hand" as a fallback |
+| Phase 4 | Jumping jacks, glute bridges, wall sit and high knees (I picked these four); scrollable workout pickers |
+| Phase 5 | Launcher shortcuts (long-press the icon): first favourite, run, water, steps |
+| Phase 6 | "Looks like you're running" prompt (off until you turn it on), and the camera guessing which exercise you're doing |
+| Part A | Reminders for water, workout, step goal and streak, plus a weekly summary, with quiet hours. All off until you turn them on |
+| Part B | Ten home-screen widgets: water bottle, steps ring, streak, quick start, today, week blocks, sky, calories, dashboard and more |
+| Part C | Wheel pickers for age, height and weight (drag, momentum, snapping, blur, a click per value), plus fixes for large text and small screens |
+| Part D | Tabs in a swipeable pager with a springy, interruptible switch and a liquid lime pill in the nav |
+| Part E2 | Intro fix: the zoom through the O always plays now. Before, the app's first frame landed mid-zoom and the zoom got skipped. |
+| Part E1 | "Daybreak", the celebration. The full version plays the first time each day all goals are met; a short 1.8 s burst plays after each set or run. Settings > Daybreak > Preview shows it without changing anything |
+
+## Beta or not finished
+
+- **Muscle-ups (beta).** To drop the label I need footage. At least 3 people, each doing 5+
+  strict and 5+ kipping muscle-ups, filmed from the front and the side. The phone should be
+  about 3 m away, with the bar and the whole upper body in frame, at 1080p. Also failures that
+  must count 0: pull-ups that don't turn over, chicken wings, jumping to support, negatives.
+  Run each clip through "Test with a video" and export the trace. The full list is in
+  PROGRESS.md, Phase 2.
+- **All camera exercises except push-ups and pull-ups are beta.** That means squats, sit-ups,
+  dips, lunges, plank, jumping jacks, glute bridges, wall sit and high knees. Their tests use
+  made-up poses, not real people.
+- **Camera exercise guessing (Phase 6) is beta.**
+- **Daybreak needs checking on the phone.** I couldn't check smoothness at 120 Hz or how the
+  haptics feel.
+  - If no step source is working, the steps goal is left out when deciding that all goals are
+    met.
+  - The fancy sky (the shader) only runs on Android 13 and up. Older phones get a simpler
+    version.
+- **Tab switching frame times** were measured on the emulator only. Janky frames dropped from
+  8.2% to between 1.6% and 7.7%. The phone at 120 Hz hasn't been measured.
+- **Nothing is blocked.**
+
+## Test on the Nord 5 (most important first)
+
+1. **Install and open it cold.** Force-stop the app, then open it. You should see the T and the
+   word draw, then a smooth zoom through the O into Home, with no jump. Tapping during the
+   intro skips it.
+2. **Old data.** Check that your existing workouts, water, runs and settings are all still there
+   after updating.
+3. **A run outdoors** (10 minutes or more):
+   - Is the line smooth, with no spike at the start?
+   - Does the pace drop when you stop?
+   - Are the screen dimming and the lock-screen stats right?
+   - Is the distance close to what you expect?
+4. **Push-ups and pull-ups** on the camera, at your usual strictness. Do the counts match?
+5. **Daybreak:**
+   - Settings > Daybreak > Preview Daybreak. Check that it's smooth, the haptics feel right,
+     tapping skips it, and the numbers are right.
+   - Then finish a set. The short burst should play.
+   - On a day you meet all your goals, it should play once.
+6. **Tabs:** swipe between them and tap the nav quickly. Is it smooth? Does the pill follow your
+   finger?
+7. **Wheel pickers** in Settings > About you: drag them, fling them. Check the click and the tick
+   on each value.
+8. **Widgets:** add a few (Settings > Home screen widgets) and check they update. Use +250 ml on
+   the water widget.
+9. **Reminders:** turn one on and check it arrives, and that quiet hours hold it back.
+10. **Beta camera exercises:** try a couple. If one miscounts, use "Test with a video" and send
+    me the exported trace.
+11. **Shortcuts:** long-press the app icon. Check each shortcut opens the right place.
+12. **Running prompt:** Settings > Walks and runs, turn it on, then go for a jog. Does the
+    prompt arrive?
+
+## How to install
+
+With the phone plugged in and USB debugging on, from the project folder:
+
+```powershell
+$env:JAVA_TOOL_OPTIONS='-Djdk.net.unixdomain.tmpdir=C:\tmp\uds'; .\gradlew.bat :app:assembleDebug
+```
+
+```powershell
+adb -s b30572a install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+`install -r` keeps your data. If adb lists a different serial, use that one (`adb devices`).
