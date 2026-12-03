@@ -14,12 +14,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
-      Everything runs on-device. Strip network permissions that libraries
-      (e.g. ML Kit's logging transport) would otherwise merge in, so the app
-      cannot open a network connection at all.
+      Network is used ONLY to download map tiles (MapLibre + OpenFreeMap). Camera frames,
+      workouts, runs and water data never leave the phone.
     -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Required on Android 11+ to bind to the system text-to-speech engine. -->
     <queries>
@@ -36,7 +35,8 @@
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -47,6 +47,20 @@
             android:name=".run.RunService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!--
+          ML Kit pulls in Google's datatransport library to upload usage logs. Removing its
+          only backend means queued log events are dropped instead of sent, so camera features
+          stay fully offline now that the app has INTERNET for map tiles.
+        -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
 
         <receiver
             android:name=".water.WaterWidgetProvider"

@@ -31,6 +31,16 @@ object RunMath {
         return 2 * EARTH_RADIUS_M * asin(sqrt(a.coerceIn(0.0, 1.0)))
     }
 
+    /** Initial compass bearing from point 1 to point 2, in degrees 0..360 (0 = north). */
+    fun bearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val p1 = Math.toRadians(lat1)
+        val p2 = Math.toRadians(lat2)
+        val dl = Math.toRadians(lon2 - lon1)
+        val y = sin(dl) * cos(p2)
+        val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
+        return (Math.toDegrees(kotlin.math.atan2(y, x)) + 360.0) % 360.0
+    }
+
     /** Seconds per kilometre, or null when there isn't enough distance to be meaningful. */
     fun paceSecPerKm(distanceM: Double, durationMs: Long, minDistanceM: Double = 20.0): Double? =
         if (distanceM < minDistanceM || durationMs <= 0) null else (durationMs / 1000.0) / (distanceM / 1000.0)

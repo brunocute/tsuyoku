@@ -21,6 +21,14 @@ class RunMathTest {
     }
 
     @Test
+    fun bearings() {
+        assertEquals(0.0, RunMath.bearingDeg(0.0, 0.0, 1.0, 0.0), 1e-6)
+        assertEquals(90.0, RunMath.bearingDeg(0.0, 0.0, 0.0, 1.0), 1e-6)
+        assertEquals(180.0, RunMath.bearingDeg(1.0, 0.0, 0.0, 0.0), 1e-6)
+        assertEquals(270.0, RunMath.bearingDeg(0.0, 1.0, 0.0, 0.0), 1e-6)
+    }
+
+    @Test
     fun paceAndFormatting() {
         assertEquals(300.0, RunMath.paceSecPerKm(1_000.0, 300_000)!!, 1e-9)
         assertNull(RunMath.paceSecPerKm(5.0, 60_000))

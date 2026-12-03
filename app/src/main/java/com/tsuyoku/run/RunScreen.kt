@@ -67,12 +67,13 @@ import java.time.format.FormatStyle
 import kotlin.math.cos
 
 /**
- * Run tracker screen. [map] draws the live route; the default is a simple offline sketch.
+ * Run tracker screen. [map] draws the live route: the 3D MapLibre map by default, or
+ * [RouteSketch] for an offline drawing.
  */
 @Composable
 fun RunScreen(
     onBack: () -> Unit,
-    map: @Composable (snapshot: RunSnapshot, modifier: Modifier) -> Unit = { s, m -> RouteSketch(s.segments, m) },
+    map: @Composable (snapshot: RunSnapshot, modifier: Modifier) -> Unit = { s, m -> RunMap(s, m) },
 ) {
     val context = LocalContext.current
     val container = context.appContainer
@@ -111,7 +112,7 @@ fun RunScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { map(snapshot, Modifier.fillMaxWidth().height(320.dp)) }
+            item { map(snapshot, Modifier.fillMaxWidth().height(380.dp)) }
 
             item { LiveStats(snapshot) }
 

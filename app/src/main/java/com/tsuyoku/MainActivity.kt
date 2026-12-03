@@ -1,5 +1,6 @@
 package com.tsuyoku
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import com.tsuyoku.ui.AppNav
 import com.tsuyoku.ui.theme.TsuyokuTheme
@@ -17,15 +19,24 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ROUTE = "route"
     }
 
+    /** Route requested by the launching intent (widget, notification); consumed by AppNav. */
+    private val requestedRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) requestedRoute.value = intent?.getStringExtra(EXTRA_ROUTE)
         setContent {
             TsuyokuTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AppNav(startRoute = intent?.getStringExtra(EXTRA_ROUTE))
+                    AppNav(requestedRoute = requestedRoute.value, onRouteHandled = { requestedRoute.value = null })
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_ROUTE)?.let { requestedRoute.value = it }
     }
 }

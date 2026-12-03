@@ -62,6 +62,9 @@ dependencies {
     implementation(libs.mlkit.pose.detection)
     implementation(libs.mlkit.pose.detection.accurate)
 
+    // Vector map for runs; tiles from OpenFreeMap (free, no API key).
+    implementation(libs.maplibre.android)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

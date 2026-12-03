@@ -62,3 +62,21 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
 - Emulator end-to-end: mock fixes 3.5 m apart → 0.13 km, run saved on Stop.
 - **Known limitation:** if Android kills the app process mid-run, that run is lost (it isn't
   checkpointed to disk). **Not tested outdoors on a phone.**
+
+## Stage 5: 3D map
+- MapLibre Native Android **11.13.5** with the OpenFreeMap Liberty style. The style's own
+  `building-3d` fill-extrusion layer gives 3D buildings from zoom 14; the camera is tilted 60°
+  and heads along your latest movement. Live route as a line layer, current fix as a dot.
+- Follows your location until you pan; **Re-center** resumes following.
+- Attribution: always-visible text "© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
+  plus MapLibre's logo and (i) button.
+- **INTERNET permission added, for map tiles only.** To keep camera features offline, the
+  manifest removes the upload backend that ML Kit's logging library registers; logcat confirms
+  "Transport backend 'cct' is not registered", and pose detection still runs (29 fps on the
+  emulator).
+- **Decision:** MapLibre 11.x rather than the newer 13.x major, since I couldn't test API changes
+  on your phone; upgrading later is a version bump plus any renamed APIs.
+- Also fixed: notification and widget links now reach an already-open app (`singleTop` +
+  `onNewIntent`).
+- Emulator-tested with mock GPS around Westminster (screenshot showed 3D buildings and route).
+  **Not tested on a phone outdoors.**

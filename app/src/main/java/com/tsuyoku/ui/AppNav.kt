@@ -32,11 +32,16 @@ private val homeFeatures = listOf(
 )
 
 @Composable
-fun AppNav(startRoute: String? = null) {
+fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
-    LaunchedEffect(startRoute) {
-        if (startRoute != null && startRoute != Routes.HOME) nav.navigate(startRoute)
+    LaunchedEffect(requestedRoute) {
+        if (requestedRoute != null) {
+            if (requestedRoute != Routes.HOME && nav.currentDestination?.route != requestedRoute) {
+                nav.navigate(requestedRoute) { launchSingleTop = true }
+            }
+            onRouteHandled()
+        }
     }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
