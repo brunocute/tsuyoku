@@ -1,4 +1,4 @@
-package com.tsuyoku.pushup
+package com.tsuyoku.exercise
 
 import android.content.Context
 import android.speech.tts.TextToSpeech

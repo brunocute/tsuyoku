@@ -1,4 +1,4 @@
-package com.tsuyoku.pushup
+package com.tsuyoku.exercise
 
 import androidx.annotation.OptIn
 import androidx.camera.view.TransformExperimental
@@ -19,8 +19,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.pose.PoseLandmark as L
+import com.tsuyoku.pushup.Keypoint
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 private val POSE_CONNECTIONS = listOf(
     // Face
@@ -45,20 +45,24 @@ private val POSE_CONNECTIONS = listOf(
 
 private const val MIN_DRAW_LIKELIHOOD = 0.3f
 
-val ColorTop = Color(0xFF4ADE80)
-val ColorBottom = Color(0xFFFB923C)
-val ColorBetween = Color(0xFFFACC15)
-
-fun angleColor(angle: Double?, up: Double, down: Double): Color = when {
-    angle == null -> Color.White
-    angle >= up -> ColorTop
-    angle <= down -> ColorBottom
-    else -> ColorBetween
+/** Colour language for phases: green = start/top position, orange = target/bottom, yellow = in between. */
+enum class Tone(val color: Color) {
+    NEUTRAL(Color.White),
+    START(Color(0xFF4ADE80)),
+    TARGET(Color(0xFFFB923C)),
+    BETWEEN(Color(0xFFFACC15)),
 }
 
+/** Joints the current exercise cares about, drawn thick, with an optional value label. */
+data class Highlight(
+    val chains: List<List<Int>>,
+    val tone: Tone,
+    val label: String? = null,
+    val labelAt: Int? = null,
+)
+
 /**
- * Draws the detected skeleton over the camera preview. The tracked arm is highlighted and
- * labelled with the current elbow angle.
+ * Draws the detected skeleton over the camera preview, plus the exercise's [highlight].
  *
  * Landmarks are mapped with CameraX's [CoordinateTransform] between the analysis frame and the
  * PreviewView ([previewTransform]), which accounts for cropping, rotation and front-camera
@@ -69,10 +73,7 @@ fun angleColor(angle: Double?, up: Double, down: Double): Color = when {
 @Composable
 fun SkeletonOverlay(
     frame: PoseFrame?,
-    activeSide: BodySide?,
-    angleDeg: Double?,
-    upThresholdDeg: Double,
-    downThresholdDeg: Double,
+    highlight: Highlight?,
     mirrored: Boolean,
     previewTransform: () -> OutputTransform?,
     modifier: Modifier = Modifier,
@@ -102,9 +103,6 @@ fun SkeletonOverlay(
         }
 
         val points = frame.keypoints
-        val thin = 3.dp.toPx()
-        val thick = 8.dp.toPx()
-
         for ((a, b) in POSE_CONNECTIONS) {
             val pa = points[a] ?: continue
             val pb = points[b] ?: continue
@@ -114,7 +112,7 @@ fun SkeletonOverlay(
                 color = Color.White.copy(alpha = 0.35f + 0.5f * likelihood),
                 start = toView(pa),
                 end = toView(pb),
-                strokeWidth = thin,
+                strokeWidth = 3.dp.toPx(),
                 cap = StrokeCap.Round,
             )
         }
@@ -123,36 +121,26 @@ fun SkeletonOverlay(
             drawCircle(Color.White.copy(alpha = 0.4f + 0.6f * p.likelihood), radius = 4.dp.toPx(), center = toView(p))
         }
 
-        if (activeSide == null) return@Canvas
-        val shoulder = points[Landmarks.shoulder(activeSide)] ?: return@Canvas
-        val elbow = points[Landmarks.elbow(activeSide)] ?: return@Canvas
-        val wrist = points[Landmarks.wrist(activeSide)] ?: return@Canvas
-        val armColor = angleColor(angleDeg, upThresholdDeg, downThresholdDeg)
-        val s = toView(shoulder)
-        val e = toView(elbow)
-        val w = toView(wrist)
-        drawLine(armColor, s, e, strokeWidth = thick, cap = StrokeCap.Round)
-        drawLine(armColor, e, w, strokeWidth = thick, cap = StrokeCap.Round)
-        for (p in listOf(s, e, w)) drawCircle(armColor, radius = 7.dp.toPx(), center = p)
-
-        if (angleDeg != null) {
-            val label = textMeasurer.measure(
-                "${angleDeg.roundToInt()}°",
-                TextStyle(color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold),
-            )
-            val pad = 6.dp.toPx()
-            val topLeft = Offset(
-                (e.x + 14.dp.toPx()).coerceIn(0f, max(0f, size.width - label.size.width - 2 * pad)),
-                (e.y - label.size.height - 2 * pad - 10.dp.toPx()).coerceIn(0f, max(0f, size.height - label.size.height - 2 * pad)),
-            )
-            drawRoundRect(
-                color = armColor,
-                topLeft = topLeft,
-                size = Size(label.size.width + 2 * pad, label.size.height + 2 * pad),
-                cornerRadius = CornerRadius(pad, pad),
-            )
-            drawText(label, topLeft = topLeft + Offset(pad, pad))
+        if (highlight == null) return@Canvas
+        val color = highlight.tone.color
+        for (chain in highlight.chains) {
+            val joints = chain.mapNotNull { points[it]?.let(::toView) }
+            if (joints.size != chain.size) continue
+            joints.zipWithNext { a, b -> drawLine(color, a, b, strokeWidth = 8.dp.toPx(), cap = StrokeCap.Round) }
+            joints.forEach { drawCircle(color, radius = 7.dp.toPx(), center = it) }
         }
+
+        val label = highlight.label ?: return@Canvas
+        val anchor = highlight.labelAt?.let { points[it] }?.let(::toView) ?: return@Canvas
+        val layout = textMeasurer.measure(label, TextStyle(color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold))
+        val pad = 6.dp.toPx()
+        val boxW = layout.size.width + 2 * pad
+        val boxH = layout.size.height + 2 * pad
+        val topLeft = Offset(
+            (anchor.x + 14.dp.toPx()).coerceIn(0f, max(0f, size.width - boxW)),
+            (anchor.y - boxH - 10.dp.toPx()).coerceIn(0f, max(0f, size.height - boxH)),
+        )
+        drawRoundRect(color = color, topLeft = topLeft, size = Size(boxW, boxH), cornerRadius = CornerRadius(pad, pad))
+        drawText(layout, topLeft = topLeft + Offset(pad, pad))
     }
 }
-

@@ -19,3 +19,15 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
   what is a few hundred records; the JSON store is unit-tested and easy to inspect.
 - **Decision:** minSdk raised 24 → 26 (Android 8.0) for `java.nio.file` atomic moves and
   mandatory notification channels. Your Nord 5 is on Android 16, so no impact.
+
+## Stage 2: pull-up counter
+- Front view. A rep is arms extended (mean elbow angle ≥ 145°) → head above the hands (nose
+  above the wrist line by 5% of shoulder width) → arms extended again. Both positions also
+  require hands above shoulders, so standing in front of the phone can't count.
+- Reuse: the camera screen, ML Kit analyzer, speech, overlay and set saving are now shared
+  (`exercise/`), each exercise is an `ExerciseTracker`. Pull-ups (and later muscle-ups) use a
+  generic debounced `CycleCounter` (start → target → start) with "incomplete rep" feedback.
+  The push-up counter is unchanged, just wrapped as `PushUpTracker`; its tests still pass.
+- Unit tests: `CycleCounterTest`, `PullUpTrackerTest` (synthetic front-view poses).
+- **Not tested on a real bar.** ML Kit's pose model is trained mostly on upright people, so
+  hanging should be fine; the nose may be hidden by the bar at the top for some grips.

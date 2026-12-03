@@ -1,0 +1,121 @@
+package com.tsuyoku.exercise
+
+enum class CyclePhase {
+    /** Tracking just started or was lost; waiting to see the start position. */
+    WAITING_FOR_START,
+    /** In (or moving away from) the start position, target not yet reached. */
+    READY,
+    /** Target position reached; waiting to return to the start position. */
+    TARGET_REACHED,
+}
+
+sealed interface CycleEvent {
+    data class Counted(val count: Int, val durationMs: Long) : CycleEvent
+    /** Left the start position and came back without reaching the target. */
+    data object Incomplete : CycleEvent
+    data object TrackingLost : CycleEvent
+}
+
+data class CycleConfig(
+    /** Consecutive frames a condition must hold before it is accepted. */
+    val framesToConfirm: Int = 2,
+    /** Without a measurable frame for this long, a rep in progress is discarded. */
+    val maxTrackingGapMs: Long = 1_500,
+    /** Start → target → start faster than this is treated as noise. */
+    val minRepDurationMs: Long = 500,
+    /** Away from the start position at least this long before returning counts as an attempt. */
+    val minAttemptMs: Long = 400,
+)
+
+/**
+ * Generic rep state machine for exercises defined by two positions: a rep is the start
+ * position, then the target position, then the start position again. Each condition is
+ * debounced over [CycleConfig.framesToConfirm] frames. Callers smooth their signals and apply
+ * hysteresis when deciding the two booleans; this class only sequences them.
+ *
+ * Used for pull-ups (arms extended → head above hands → arms extended) and muscle-ups
+ * (hang → support above the bar → hang). Not thread-safe.
+ */
+class CycleCounter(val config: CycleConfig = CycleConfig()) {
+    var count = 0
+        private set
+    var phase = CyclePhase.WAITING_FOR_START
+        private set
+
+    private var startStreak = 0
+    private var targetStreak = 0
+    private var lastValidMs: Long? = null
+    private var lastAtStartMs = 0L
+    private var leftStartAtMs: Long? = null
+
+    /**
+     * [atStart] / [atTarget] are null when this frame can't be judged (person not visible).
+     * Returns an event when something notable happened.
+     */
+    fun update(atStart: Boolean?, atTarget: Boolean?, timestampMs: Long): CycleEvent? {
+        val last = lastValidMs
+        val gapExpired = last != null && timestampMs - last > config.maxTrackingGapMs
+        if (atStart == null || atTarget == null) {
+            if (gapExpired) {
+                resetTracking()
+                return CycleEvent.TrackingLost
+            }
+            return null
+        }
+
+        var event: CycleEvent? = null
+        if (gapExpired) {
+            resetTracking()
+            event = CycleEvent.TrackingLost
+        }
+        lastValidMs = timestampMs
+
+        startStreak = if (atStart) startStreak + 1 else 0
+        targetStreak = if (atTarget) targetStreak + 1 else 0
+        val startConfirmed = startStreak >= config.framesToConfirm
+        val targetConfirmed = targetStreak >= config.framesToConfirm
+
+        when (phase) {
+            CyclePhase.WAITING_FOR_START -> if (startConfirmed) enterStart(timestampMs)
+
+            CyclePhase.READY -> when {
+                targetConfirmed -> phase = CyclePhase.TARGET_REACHED
+                startConfirmed -> {
+                    val left = leftStartAtMs
+                    if (left != null && timestampMs - left >= config.minAttemptMs) event = CycleEvent.Incomplete
+                    enterStart(timestampMs)
+                }
+                !atStart && leftStartAtMs == null -> leftStartAtMs = timestampMs
+            }
+
+            CyclePhase.TARGET_REACHED -> if (startConfirmed) {
+                val duration = timestampMs - lastAtStartMs
+                if (duration >= config.minRepDurationMs) {
+                    count++
+                    event = CycleEvent.Counted(count, duration)
+                }
+                enterStart(timestampMs)
+            }
+        }
+        return event
+    }
+
+    fun reset() {
+        resetTracking()
+        count = 0
+    }
+
+    fun resetTracking() {
+        phase = CyclePhase.WAITING_FOR_START
+        startStreak = 0
+        targetStreak = 0
+        lastValidMs = null
+        leftStartAtMs = null
+    }
+
+    private fun enterStart(timestampMs: Long) {
+        phase = CyclePhase.READY
+        lastAtStartMs = timestampMs
+        leftStartAtMs = null
+    }
+}

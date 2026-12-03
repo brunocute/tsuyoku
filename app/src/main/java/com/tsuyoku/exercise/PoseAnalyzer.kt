@@ -1,4 +1,4 @@
-package com.tsuyoku.pushup
+package com.tsuyoku.exercise
 
 import android.util.Log
 import androidx.annotation.OptIn
@@ -9,6 +9,7 @@ import androidx.camera.view.TransformExperimental
 import androidx.camera.view.transform.ImageProxyTransformFactory
 import androidx.camera.view.transform.OutputTransform
 import com.google.mlkit.vision.common.InputImage
+import com.tsuyoku.pushup.Keypoint
 import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.PoseDetector

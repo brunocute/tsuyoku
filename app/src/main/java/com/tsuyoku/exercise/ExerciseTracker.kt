@@ -1,0 +1,52 @@
+package com.tsuyoku.exercise
+
+import com.tsuyoku.data.ExerciseType
+
+/** A 0..max bar in the debug panel: fill = smoothed value, tick = raw value, markers = thresholds. */
+data class Gauge(
+    val value: Double?,
+    val raw: Double?,
+    val max: Double,
+    val markers: List<Double>,
+    val tone: Tone,
+)
+
+sealed interface TrackerEvent {
+    data class Counted(val count: Int, val message: String) : TrackerEvent
+    data class Feedback(val message: String) : TrackerEvent
+}
+
+/** What the camera screen shows after each frame. */
+data class TrackerUpdate(
+    val count: Int,
+    val phaseLabel: String,
+    val phaseTone: Tone,
+    val status: String,
+    val event: TrackerEvent? = null,
+    val highlight: Highlight? = null,
+    val gauge: Gauge? = null,
+    val debugLines: List<String> = emptyList(),
+    /** One line for `adb logcat -s ExerciseTrace` when tuning. */
+    val trace: String = "",
+)
+
+/**
+ * Turns pose frames into rep counts for one exercise. Called only from the analysis thread,
+ * so implementations don't need to be thread-safe.
+ */
+interface ExerciseTracker {
+    val type: ExerciseType
+    /** Shown before the first frame: where to put the phone. */
+    val setupHint: String
+    /** Shown on the screen when the tracker isn't fully reliable yet. */
+    val betaNote: String? get() = null
+    val count: Int
+
+    fun onFrame(frame: PoseFrame): TrackerUpdate
+
+    /** Clears the count and all tracking state. */
+    fun reset()
+
+    /** Drops any half-finished rep (e.g. after switching camera) but keeps the count. */
+    fun resetTracking()
+}
