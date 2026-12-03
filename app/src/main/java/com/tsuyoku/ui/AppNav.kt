@@ -60,7 +60,7 @@ fun counterRoute(type: ExerciseType): String? = when (type) {
     ExerciseType.PUSH_UP -> Routes.PUSH_UPS
     ExerciseType.PULL_UP -> Routes.PULL_UPS
     ExerciseType.MUSCLE_UP -> Routes.MUSCLE_UP_COUNTER
-    else -> null
+    else -> if (type.camera) "counter/${type.name}" else null
 }
 
 /**
@@ -132,6 +132,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
+        }
+        composable("counter/{type}") { entry ->
+            val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.SQUAT)
+            ExerciseRoute(type, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(type)) })
         }
         composable(Routes.VIDEO_TEST) { entry ->
             val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.PUSH_UP)

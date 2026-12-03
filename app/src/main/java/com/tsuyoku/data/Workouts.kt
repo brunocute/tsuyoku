@@ -31,11 +31,12 @@ enum class ExerciseType(
     PUSH_UP("Push-ups", "push-up", "Push-ups", "Push-ups", camera = true, defaultGoal = 50),
     PULL_UP("Pull-ups", "pull-up", "Pull-ups", "Pull-ups", camera = true, defaultGoal = 15),
     MUSCLE_UP("Muscle-ups", "muscle-up", "Muscle β", "Muscle-ups (beta)", camera = true, defaultGoal = 5),
-    SQUAT("Squats", "squat", "Squats", "Squats", camera = false, defaultGoal = 60),
-    SIT_UP("Sit-ups", "sit-up", "Sit-ups", "Sit-ups", camera = false, defaultGoal = 40),
-    DIP("Dips", "dip", "Dips", "Dips", camera = false, defaultGoal = 30),
-    LUNGE("Lunges", "lunge", "Lunges", "Lunges", camera = false, defaultGoal = 40),
-    PLANK("Plank", "second of plank", "Plank", "Plank", camera = false, defaultGoal = 90, measure = Measure.SECONDS, plural = "seconds of plank"),
+    // Camera counting for these is beta until confirmed on a phone; logging by hand stays available.
+    SQUAT("Squats", "squat", "Squats", "Squats (beta)", camera = true, defaultGoal = 60),
+    SIT_UP("Sit-ups", "sit-up", "Sit-ups", "Sit-ups (beta)", camera = true, defaultGoal = 40),
+    DIP("Dips", "dip", "Dips", "Dips (beta)", camera = true, defaultGoal = 30),
+    LUNGE("Lunges", "lunge", "Lunges", "Lunges (beta)", camera = true, defaultGoal = 40),
+    PLANK("Plank", "second of plank", "Plank", "Plank (beta)", camera = true, defaultGoal = 90, measure = Measure.SECONDS, plural = "seconds of plank"),
     RUNNING("Running", "minute of running", "Running", "Running", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of running"),
     BRISK_WALK("Brisk walk", "minute of brisk walking", "Brisk walk", "Brisk walk", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of brisk walking");
 

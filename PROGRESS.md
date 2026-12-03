@@ -5,7 +5,7 @@ Resume from the first item that isn't done.
 
 - [x] Phase 1: runs, GPS and calories
 - [x] Phase 2: muscle-up counter (bar lock, video testing, zero-count tests)
-- [ ] Phase 3: camera counting for squats, sit-ups, dips, lunges, plank (one at a time)
+- [x] Phase 3: camera counting for squats, sit-ups, dips, lunges, plank (one at a time)
 - [ ] Phase 4: 3-4 more camera exercises
 - [ ] Phase 5: app shortcuts
 - [ ] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
@@ -17,6 +17,31 @@ Resume from the first item that isn't done.
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Phase 3: camera counting for squats, sit-ups, dips, lunges and plank (all beta)
+All five are camera-counted now, marked "(beta)" in setup and the pickers, with a beta note on
+the camera screen. Logging by hand stays: the Workout tab shows "Log by hand" next to "Start
+set" for every camera workout. Each has a setup hint with the best angle, the live skeleton
+highlight and gauge, guidance, spoken counts, rejection reasons, all three strictness levels,
+"Test with a video", and unit tests for counting, cheating and idle cases
+(bodyweight/BodyweightTrackersTest). They share BodySignals and a TwoPositionTracker base.
+Built in the order asked, each finished with its tests before the next.
+- **Squats** (side): stand with knee 160°+, bottom knee 110/100/90°. Torso must be upright, so
+  knee bends while lying don't count. Half squats say how deep you got.
+- **Sit-ups** (side): shoulders back within 25° of the floor, then torso raised 55/65/75°, knees
+  bent to 130° or less. Crunches and straight-leg sit-ups are rejected with the reason.
+- **Dips**: lock out (145/150/160°), lower to 100/90/80° elbow with the hands fixed on the bars
+  and the shoulders dropping at least 0.35 upper-arm lengths. Bending the arms without dipping
+  (hands moving) doesn't count.
+- **Lunges** (side): both knees 160°+ standing, then front knee 110/100/95° with the back knee
+  bent and the feet split at least 0.8 thigh lengths; left and right are counted separately and
+  shown. A squat with the feet together doesn't count.
+- **Plank** (side): the timer runs only while shoulder-hip-ankle is 150/160/168°+, the body is
+  within 30° of level and the shoulders are over the elbows/hands (lying flat doesn't count). It
+  pauses and says why (hips sagging, hips too high, not level, not on your arms), and speaks
+  every 10 seconds. Saved as seconds.
+Checked on the emulator: the squat counter opens with its hint, strictness chip and beta note
+(the emulator camera can't show a person). Not tried with a real person or real footage.
 
 ## Phase 2: muscle-up counter (still beta)
 - **Bug proved:** standing and raising the arms straight up, then straight down, counted 3

@@ -26,11 +26,17 @@ object Landmarks {
     const val RIGHT_WRIST = PoseLandmark.RIGHT_WRIST
     const val LEFT_HIP = PoseLandmark.LEFT_HIP
     const val RIGHT_HIP = PoseLandmark.RIGHT_HIP
+    const val LEFT_KNEE = PoseLandmark.LEFT_KNEE
+    const val RIGHT_KNEE = PoseLandmark.RIGHT_KNEE
+    const val LEFT_ANKLE = PoseLandmark.LEFT_ANKLE
+    const val RIGHT_ANKLE = PoseLandmark.RIGHT_ANKLE
 
     fun shoulder(side: BodySide) = if (side == BodySide.LEFT) LEFT_SHOULDER else RIGHT_SHOULDER
     fun elbow(side: BodySide) = if (side == BodySide.LEFT) LEFT_ELBOW else RIGHT_ELBOW
     fun wrist(side: BodySide) = if (side == BodySide.LEFT) LEFT_WRIST else RIGHT_WRIST
     fun hip(side: BodySide) = if (side == BodySide.LEFT) LEFT_HIP else RIGHT_HIP
+    fun knee(side: BodySide) = if (side == BodySide.LEFT) LEFT_KNEE else RIGHT_KNEE
+    fun ankle(side: BodySide) = if (side == BodySide.LEFT) LEFT_ANKLE else RIGHT_ANKLE
 }
 
 /**

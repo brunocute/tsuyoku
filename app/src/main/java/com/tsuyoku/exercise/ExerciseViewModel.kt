@@ -56,6 +56,11 @@ fun trackerFor(type: ExerciseType, strictness: Strictness = Strictness.STANDARD)
     ExerciseType.PUSH_UP -> PushUpTracker(PushUpConfig.forLevel(strictness))
     ExerciseType.PULL_UP -> PullUpTracker(PullUpConfig.forLevel(strictness))
     ExerciseType.MUSCLE_UP -> MuscleUpTracker(MuscleUpConfig.forLevel(strictness))
+    ExerciseType.SQUAT -> com.tsuyoku.bodyweight.SquatTracker(com.tsuyoku.bodyweight.SquatConfig.forLevel(strictness))
+    ExerciseType.SIT_UP -> com.tsuyoku.bodyweight.SitUpTracker(com.tsuyoku.bodyweight.SitUpConfig.forLevel(strictness))
+    ExerciseType.DIP -> com.tsuyoku.bodyweight.DipTracker(com.tsuyoku.bodyweight.DipConfig.forLevel(strictness))
+    ExerciseType.LUNGE -> com.tsuyoku.bodyweight.LungeTracker(com.tsuyoku.bodyweight.LungeConfig.forLevel(strictness))
+    ExerciseType.PLANK -> com.tsuyoku.bodyweight.PlankTracker(com.tsuyoku.bodyweight.PlankConfig.forLevel(strictness))
     else -> error("${type.label} is logged by hand; there is no camera counter for it")
 }
 

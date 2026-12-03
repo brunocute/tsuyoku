@@ -273,15 +273,20 @@ fun WorkoutScreen(
                 }
             }
 
-            PrimaryButton(
-                text = when {
-                    type.camera -> "Start set"
-                    type.seconds -> "Log seconds"
-                    type.measure == Measure.MINUTES -> "Log minutes"
-                    else -> "Log reps"
-                },
-                onClick = { if (type.camera) onStartCounter(type) else showLog = true },
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(
+                    text = when {
+                        type.camera -> "Start set"
+                        type.seconds -> "Log seconds"
+                        type.measure == Measure.MINUTES -> "Log minutes"
+                        else -> "Log reps"
+                    },
+                    onClick = { if (type.camera) onStartCounter(type) else showLog = true },
+                    modifier = Modifier.weight(1f),
+                )
+                // Camera counting can always be skipped: log the set by hand instead.
+                if (type.camera) SecondaryButton("Log by hand", onClick = { showLog = true }, height = 54.dp, modifier = Modifier.width(132.dp))
+            }
         }
 
         ChangeWorkoutSheet(
