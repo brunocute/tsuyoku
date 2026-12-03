@@ -9,7 +9,7 @@ Resume from the first item that isn't done.
 - [x] Phase 4: 3-4 more camera exercises
 - [x] Phase 5: app shortcuts
 - [x] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
-- [ ] Part A: notifications
+- [x] Part A: notifications
 - [ ] Part B: widgets
 - [ ] Part C: UI polish (+ wheel pickers for age, height, weight)
 - [ ] Part D: tab switching
@@ -17,6 +17,25 @@ Resume from the first item that isn't done.
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Part A: notifications
+Settings → Reminders, every type off until you turn it on; the first switch you turn on asks
+for notification permission (refusal keeps it off and shows a button to the app's notification
+settings). Quiet hours default 22:00-07:30, adjustable; nothing posts inside them.
+- **Water:** between your hours (default 09:00-21:00), only when more than a glass behind an even
+  pace to the goal, at most once per 2 hours, never once the goal is met. "+250 ml" logs a glass
+  from the notification (checked on the emulator: the glass was saved and the reminder cleared).
+- **Workouts:** at each timetable slot (within 15 minutes after it), only if that activity isn't
+  done today. "Start" opens the push-up or pull-up counter, the run screen, or Steps for walks.
+- **Step goal reached:** once a day. **Streak:** in the evening (default 20:00) only if you
+  have a streak and nothing is logged today. **Weekly summary:** on your chosen day and time.
+- **Run controls** while recording stay as they were (the run notification, Phase 1).
+How: a pure ReminderPlanner decides (unit-tested for every rule, quiet hours across midnight,
+never posting a key twice) and a WorkManager check runs every 15 minutes while any reminder is
+on, plus once right away when you turn one on or open the app. WorkManager work survives reboots;
+a boot receiver also re-registers walk/run detection. Android may delay the 15-minute check in
+deep sleep, so a slot reminder can arrive late; it's dropped after its 15-minute window rather
+than nagging late. Checked on the emulator: the water reminder posts and its action works.
 
 ## Phase 6: auto-detect (beta)
 **Walks and runs** (Settings → Walks and runs, off by default): Android's Activity Recognition

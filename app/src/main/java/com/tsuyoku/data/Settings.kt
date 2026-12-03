@@ -42,6 +42,8 @@ data class AppSettings(
     val autoDetect: Boolean = false,
     /** Start recording a detected run without asking (needs background location). */
     val autoRecord: Boolean = false,
+    /** Reminders and summaries. All off until turned on in Settings. */
+    val reminders: ReminderSettings = ReminderSettings(),
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
@@ -118,3 +120,21 @@ object Goals {
     /** Step size for the goal stepper. */
     fun step(type: ExerciseType): Int = type.measure.goalStep
 }
+
+/** Which notifications are on and when. Times are minutes after midnight. */
+@Serializable
+data class ReminderSettings(
+    val water: Boolean = false,
+    val waterFrom: Int = 9 * 60,
+    val waterUntil: Int = 21 * 60,
+    val workouts: Boolean = false,
+    val stepGoal: Boolean = false,
+    val streak: Boolean = false,
+    val streakAt: Int = 20 * 60,
+    val weekly: Boolean = false,
+    /** 1 = Monday .. 7 = Sunday. */
+    val weeklyDay: Int = 7,
+    val weeklyAt: Int = 19 * 60,
+    val quietFrom: Int = 22 * 60,
+    val quietUntil: Int = 7 * 60 + 30,
+)

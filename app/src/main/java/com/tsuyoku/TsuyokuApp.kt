@@ -69,6 +69,12 @@ class AppContainer(private val context: Context) {
                 if (on) com.tsuyoku.detect.ActivityDetection.register(app) else com.tsuyoku.detect.ActivityDetection.unregister(app)
             }
         }
+        // The reminder check runs only while a reminder is on.
+        appScope.launch {
+            settings.state.map { it.reminders.run { water || workouts || stepGoal || streak || weekly } }.distinctUntilChanged().collect {
+                com.tsuyoku.notify.Reminders.schedule(app, it)
+            }
+        }
         // Launcher shortcuts follow the first favourite workout.
         appScope.launch {
             settings.state.map { it.favourites.firstOrNull() }.distinctUntilChanged().collect { fav ->

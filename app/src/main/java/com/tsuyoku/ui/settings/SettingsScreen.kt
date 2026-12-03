@@ -96,6 +96,26 @@ fun SettingsScreen(onBack: () -> Unit) {
         scope.launch { container.settings.update { it.copy(autoRecord = ok) } }
     }
 
+    // Reminders ask for notification permission the first time one is turned on.
+    var pendingReminder by remember { mutableStateOf<((com.tsuyoku.data.ReminderSettings) -> com.tsuyoku.data.ReminderSettings)?>(null) }
+    var notificationsRefused by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val change = pendingReminder
+        pendingReminder = null
+        notificationsRefused = !ok
+        if (ok && change != null) scope.launch { container.settings.update { it.copy(reminders = change(it.reminders)) } }
+    }
+    fun setReminder(turningOn: Boolean, change: (com.tsuyoku.data.ReminderSettings) -> com.tsuyoku.data.ReminderSettings) {
+        if (turningOn && !com.tsuyoku.notify.Reminders.canPost(context)) {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                pendingReminder = change
+                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else notificationsRefused = true
+            return
+        }
+        scope.launch { container.settings.update { it.copy(reminders = change(it.reminders)) } }
+    }
+
     // Picking a step source asks for its permission, like setup; the Steps tab handles a refusal.
     val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { }
     val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -171,6 +191,27 @@ fun SettingsScreen(onBack: () -> Unit) {
             if (profile.ageYears != null || profile.weightKg != null || profile.heightCm != null || profile.sex != null) {
                 SecondaryButton("Clear details", onClick = { scope.launch { container.profile.clear() } }, height = 44.dp)
             }
+
+            Section("Reminders")
+            val r = settings.reminders
+            if (notificationsRefused) {
+                Row(Modifier.fillMaxWidth().glass(Corners.Card).padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notifications are off for Tsuyoku, so reminders can't show.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                    SecondaryButton("Settings", onClick = {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    }, height = 44.dp)
+                }
+            }
+            SwitchRow("Water", "Only when you're behind on your goal, at most every 2 hours, and never once it's met. +250 ml from the notification.", r.water) { on -> setReminder(on) { it.copy(water = on) } }
+            if (r.water) TimeRangeRow("Between", r.waterFrom, r.waterUntil, is24, { m -> setReminder(false) { it.copy(waterFrom = m) } }, { m -> setReminder(false) { it.copy(waterUntil = m) } })
+            SwitchRow("Workouts", "At the times in your timetable, unless that workout is already done today.", r.workouts) { on -> setReminder(on) { it.copy(workouts = on) } }
+            SwitchRow("Step goal reached", "Once, when you pass your step goal.", r.stepGoal) { on -> setReminder(on) { it.copy(stepGoal = on) } }
+            SwitchRow("Streak", "In the evening, only if you have a streak and nothing is logged today.", r.streak) { on -> setReminder(on) { it.copy(streak = on) } }
+            if (r.streak) TimeRangeRow("At", r.streakAt, null, is24, { m -> setReminder(false) { it.copy(streakAt = m) } }, null)
+            SwitchRow("Weekly summary", "Your week in one line, on ${java.time.DayOfWeek.of(r.weeklyDay).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())}s.", r.weekly) { on -> setReminder(on) { it.copy(weekly = on) } }
+            if (r.weekly) TimeRangeRow("At", r.weeklyAt, null, is24, { m -> setReminder(false) { it.copy(weeklyAt = m) } }, null)
+            TimeRangeRow("Quiet hours", r.quietFrom, r.quietUntil, is24, { m -> setReminder(false) { it.copy(quietFrom = m) } }, { m -> setReminder(false) { it.copy(quietUntil = m) } })
+            Text("Run controls always show while a run is recording.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
 
             Section("Walks and runs")
             SwitchRow(
@@ -396,5 +437,32 @@ internal fun SwitchRow(title: String, note: String, checked: Boolean, onChange: 
                 uncheckedThumbColor = TsuyokuColors.White, uncheckedTrackColor = TsuyokuColors.GlassFaint, uncheckedBorderColor = TsuyokuColors.GlassBorder,
             ),
         )
+    }
+}
+
+/** A label and one or two times, each nudged by 30 minutes with lime − and +. */
+@Composable
+private fun TimeRangeRow(label: String, from: Int, until: Int?, is24: Boolean, onFrom: (Int) -> Unit, onUntil: ((Int) -> Unit)?) {
+    fun fmt(m: Int): String {
+        val t = LocalTime.of(m / 60, m % 60)
+        return t.format(DateTimeFormatter.ofPattern(if (is24) "H:mm" else "h:mm a"))
+    }
+    Column(Modifier.fillMaxWidth().glass(Corners.Card).padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
+        @Composable
+        fun Stepper(m: Int, name: String, on: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+            LimeSquare("−", "$label $name earlier") { on(Math.floorMod(m - 30, 24 * 60)) }
+            Box(Modifier.width(96.dp), contentAlignment = Alignment.Center) {
+                RollingNumber(fmt(m), MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp), color = TsuyokuColors.White)
+            }
+            LimeSquare("+", "$label $name later") { on(Math.floorMod(m + 30, 24 * 60)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Stepper(from, "start", onFrom)
+            if (until != null && onUntil != null) {
+                Text("to", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+            }
+        }
+        if (until != null && onUntil != null) Stepper(until, "end", onUntil)
     }
 }
