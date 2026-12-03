@@ -38,6 +38,8 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.width
+import com.tsuyoku.ui.theme.TsuyokuColors
 
 /** Side margin shared by every screen, so titles, numbers and rows line up on one edge. */
 val Gutter = 20.dp
@@ -45,7 +47,10 @@ val Gutter = 20.dp
 /** Content padding for a screen's scrolling list. */
 val ScreenPadding = PaddingValues(start = Gutter, end = Gutter, top = 8.dp, bottom = 32.dp)
 
-/** Standard screen frame: back arrow, then the title set large on the left edge. */
+/**
+ * Standard screen frame on the blue background: back arrow and the animated logo mark (never
+ * text beside the mark), then the screen title on its own line.
+ */
 @Composable
 fun ScreenScaffold(
     title: String,
@@ -57,27 +62,34 @@ fun ScreenScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().height(60.dp).padding(start = if (onBack != null) 4.dp else Gutter, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
                         }
+                        Spacer(Modifier.width(4.dp))
                     }
+                    LogoMark()
                     Spacer(Modifier.weight(1f))
                     actions()
                 }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.padding(start = Gutter, end = Gutter, bottom = 12.dp),
-                )
+                if (title.isNotEmpty()) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        modifier = Modifier.padding(start = Gutter, end = Gutter, bottom = 12.dp),
+                    )
+                }
             }
         },
         content = content,
     )
 }
 
-/** A number with a small label under it. Zero reads quieter than a real count. */
+/** A number with a small label under it, as in the stats row on the ink card. */
 @Composable
 fun Stat(
     value: String,
@@ -85,27 +97,27 @@ fun Stat(
     modifier: Modifier = Modifier,
     large: Boolean = false,
     quiet: Boolean = false,
+    labelColor: Color = TsuyokuColors.Muted,
+    rolling: Boolean = true,
 ) {
     Column(modifier) {
-        Text(
-            value,
-            style = if (large) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineSmall,
-            color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        )
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val style = if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium
+        val color = if (quiet) TsuyokuColors.White.copy(alpha = 0.55f) else TsuyokuColors.White
+        if (rolling) RollingNumber(value, style, color = color) else Text(value, style = style, color = color)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = labelColor)
     }
 }
 
-/** Flat tonal block for grouping; no shadow, no border. */
+/** A squarish block for grouping: an ink card by default. */
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.surfaceVariant,
-    padding: Dp = 16.dp,
+    color: Color = TsuyokuColors.Ink,
+    padding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().background(color, MaterialTheme.shapes.medium).padding(padding),
+        modifier.fillMaxWidth().background(color, Corners.Card).padding(padding),
         content = content,
     )
 }
@@ -116,8 +128,8 @@ fun GroupHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(top = 20.dp, bottom = 4.dp),
+        color = TsuyokuColors.White.copy(alpha = 0.8f),
+        modifier = modifier.padding(top = 20.dp, bottom = 6.dp),
     )
 }
 
@@ -145,11 +157,12 @@ fun ProgressLine(
  * Shrinks a control while it is held and springs it back on release, so a press feels
  * physical. Pass the same [interactionSource] the control itself uses.
  */
-fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.94f): Modifier = composed {
+fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.93f): Modifier = composed {
     val pressed by interactionSource.collectIsPressedAsState()
+    // A springy overshoot, like the mockups' `cubic-bezier(.34,1.8,.64,1)` on :active.
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow),
         label = "press",
     )
     graphicsLayer { scaleX = scale; scaleY = scale }

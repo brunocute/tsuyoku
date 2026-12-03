@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Ai (Japanese indigo) launcher background; matches TsuyokuColors.Ai. -->
-    <color name="ic_launcher_background">#FF2D4BB3</color>
-    <color name="window_background">#FFF2F3F0</color>
+    <!-- Matches TsuyokuColors.Blue: launcher background and the window before Compose draws. -->
+    <color name="ic_launcher_background">#FF2457E6</color>
+    <color name="window_background">#FF2457E6</color>
 </resources>

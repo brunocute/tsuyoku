@@ -11,7 +11,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/widget_water_title"
-        android:textColor="#FF5E6572"
+        android:textColor="#FFDBE4FF"
         android:textSize="12sp" />
 
     <TextView
@@ -19,8 +19,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="0 ml"
-        android:textColor="#FF171C26"
+        android:textColor="#FFFFFFFF"
         android:textSize="26sp"
+        android:fontFamily="@font/space_grotesk"
         android:textStyle="bold" />
 
     <TextView
@@ -28,7 +29,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="of 2500 ml"
-        android:textColor="#FF5E6572"
+        android:textColor="#FFDBE4FF"
         android:textSize="12sp" />
 
     <ProgressBar
@@ -38,8 +39,8 @@
         android:layout_height="6dp"
         android:layout_marginTop="8dp"
         android:max="100"
-        android:progressTint="#FF2D4BB3"
-        android:progressBackgroundTint="#332D4BB3" />
+        android:progressTint="#FFFFFFFF"
+        android:progressBackgroundTint="#FF5276DC" />
 
     <Button
         android:id="@+id/widget_water_add"
@@ -49,6 +50,6 @@
         android:background="@drawable/widget_button"
         android:text="@string/widget_water_add"
         android:textAllCaps="false"
-        android:textColor="#FFFFFFFF"
+        android:textColor="#FF1A3FAE"
         android:textStyle="bold" />
 </LinearLayout>

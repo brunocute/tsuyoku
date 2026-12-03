@@ -1,11 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Three rising bars ("stronger") on the vermilion background. 108dp canvas, 72dp safe zone. -->
+<!-- Logo mark: white rounded square (28% corners) with the blue looped T, inside the 72dp
+     safe zone of the 108dp adaptive-icon canvas. Paths are the 200x200 logo from DESIGN.md. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M34,62h10v14h-10z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M49,50h10v26h-10z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M64,36h10v40h-10z" />
+    <group
+        android:translateX="27"
+        android:translateY="27"
+        android:scaleX="0.27"
+        android:scaleY="0.27">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M56,0H144A56,56 0,0 1,200 56V144A56,56 0,0 1,144 200H56A56,56 0,0 1,0 144V56A56,56 0,0 1,56 0Z" />
+        <group
+            android:translateX="-1"
+            android:translateY="8">
+            <path
+                android:pathData="M40 60H140C168 60 168 24 138 24C108 24 96 52 96 86V124C96 164 134 172 162 138"
+                android:strokeColor="#FF2457E6"
+                android:strokeWidth="18"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+    </group>
 </vector>

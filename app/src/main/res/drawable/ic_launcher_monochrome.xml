@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon version: just the looped T (the launcher tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="27"
+        android:translateY="27"
+        android:scaleX="0.27"
+        android:scaleY="0.27">
+        <group
+            android:translateX="-1"
+            android:translateY="8">
+            <path
+                android:pathData="M40 60H140C168 60 168 24 138 24C108 24 96 52 96 86V124C96 164 134 172 162 138"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeWidth="20"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+    </group>
+</vector>
