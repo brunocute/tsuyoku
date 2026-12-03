@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tsuyoku.ui.theme.TsuyokuColors
@@ -83,24 +84,28 @@ fun RollingNumber(
     color: Color = Color.Unspecified,
 ) {
     val reduce = rememberReduceMotion()
+    // Natural line height, so the whole glyph fits inside the clipped slot.
+    val digitStyle = style.copy(lineHeight = TextUnit.Unspecified)
     Row(modifier.semantics(mergeDescendants = true) { contentDescription = text }) {
         val chars = text.toList()
         chars.forEachIndexed { i, c ->
             key(chars.size - i) {
                 if (reduce) {
-                    Text(c.toString(), style = style, color = color, maxLines = 1, softWrap = false)
+                    Text(c.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false)
                 } else {
-                    AnimatedContent(
-                        targetState = c,
-                        transitionSpec = {
-                            (slideInVertically(tween(120, easing = EaseOut)) { it } togetherWith
-                                slideOutVertically(tween(120, easing = EaseOut)) { -it })
-                                .using(SizeTransform(clip = true))
-                        },
-                        modifier = Modifier.clipToBounds(),
-                        label = "digit",
-                    ) { ch ->
-                        Text(ch.toString(), style = style, color = color, maxLines = 1, softWrap = false)
+                    // The slot clips, so the old digit vanishes as it slides up and out.
+                    Box(Modifier.graphicsLayer { clip = true }) {
+                        AnimatedContent(
+                            targetState = c,
+                            transitionSpec = {
+                                (slideInVertically(tween(120, easing = EaseOut)) { it } togetherWith
+                                    slideOutVertically(tween(120, easing = EaseOut)) { -it })
+                                    .using(SizeTransform(clip = false))
+                            },
+                            label = "digit",
+                        ) { ch ->
+                            Text(ch.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }
@@ -328,6 +333,33 @@ fun BottomNav(tabs: List<NavTab>, current: String, onSelect: (String) -> Unit, m
                     color = TsuyokuColors.White,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp),
                 )
+            }
+        }
+    }
+}
+
+/** Dialogs in the same language: an ink card with squarish corners and a white main button. */
+@Composable
+fun TsuDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    confirmText: String = "Done",
+    onConfirm: () -> Unit = onDismiss,
+    dismissText: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.Card).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+            content()
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (dismissText != null) {
+                    SecondaryButton(dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), height = 52.dp)
+                }
+                PrimaryButton(confirmText, onClick = onConfirm, modifier = Modifier.weight(1f), height = 52.dp)
             }
         }
     }

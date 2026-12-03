@@ -151,7 +151,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             ExerciseRoute(ExerciseType.PULL_UP, onBack = { nav.backFrom(entry) })
         }
         composable(Routes.WATER) { entry ->
-            WaterScreen(onBack = { nav.backFrom(entry) })
+            WaterScreen(onTab = { nav.tabFrom(entry, it) })
         }
         composable(Routes.MUSCLE_UPS) { entry ->
             MuscleUpScreen(onBack = { nav.backFrom(entry) }, onOpenCounter = { nav.openFrom(entry, Routes.MUSCLE_UP_COUNTER) })
