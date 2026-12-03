@@ -156,12 +156,18 @@ Top to bottom, scrollable above the nav:
 6. Seven-day strip ending today; tap a day to show its score in the dial and cards.
 7. Lime "Start next set" button that opens the Workout tab.
 
-Weather: use Open-Meteo (https://open-meteo.com, free for non-commercial use, no key): current
-temperature, relative humidity, UV index and weather code, and daily sunrise and sunset. Round
-coordinates to 2 decimals, cache for 30 minutes, work offline from cache, show "-" when there is no
-data, and ask for location only through a clear "Show local weather" action. Get the city with
-Android's Geocoder, falling back to "Your location". Show "Weather data by Open-Meteo" attribution.
-Update README's privacy section to say rounded location is sent to Open-Meteo for weather.
+Weather: use WeatherAPI.com (its free plan allows commercial use, 100,000 calls a month). Do not
+use Open-Meteo. One request to forecast.json with days=2 gives current temperature, humidity, UV,
+condition, city name, and sunrise, sunset, moonrise and moonset. Check the current API docs for
+field names.
+- API key: read WEATHER_API_KEY from local.properties (already gitignored) into BuildConfig. Never
+  commit it or print it. Without a key, build normally and show "Weather not set up". Tell me at the
+  end how to add my key, and note in the README that a key inside an APK can be extracted.
+- Round coordinates to 2 decimals, cache for 30 minutes, work offline from cache, show "-" when
+  there is no data, and ask for location only through a clear "Show local weather" action.
+- Show a small "Weather by WeatherAPI.com" link.
+- Place the moon from moonrise and moonset, falling back to the phase formula when either is missing.
+- Update README's privacy section to say rounded location is sent to WeatherAPI.com for weather.
 
 ## Water tab (Water.dc.html)
 - Percent chip, tall glass bottle with steel cap and the T mark plus TSUYOKU near the top.
