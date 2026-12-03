@@ -2,5 +2,14 @@
     <string name="app_name">Tsuyoku</string>
     <string name="widget_water_title">Water today</string>
     <string name="widget_water_add">+250 ml</string>
-    <string name="widget_water_description">Today\'s water with one-tap logging</string>
+    <string name="widget_water_description">Today\'s water with a +250 ml button</string>
+    <string name="widget_quick_water_description">Log a glass of water in one tap</string>
+    <string name="widget_steps_description">Today\'s steps as a ring</string>
+    <string name="widget_streak_description">Your day streak</string>
+    <string name="widget_quick_start_description">Start a workout or run, or log water</string>
+    <string name="widget_today_description">Workout, water, steps and calories today</string>
+    <string name="widget_week_description">Your favourite workout over the last 7 days</string>
+    <string name="widget_sky_description">Sun arc with today\'s weather</string>
+    <string name="widget_calories_description">Active calories today, an estimate</string>
+    <string name="widget_dashboard_description">Steps, water, workout, calories and quick start</string>
 </resources>

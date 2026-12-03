@@ -265,6 +265,22 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
             }
 
+            Section("Home screen widgets")
+            val widgetManager = remember { android.appwidget.AppWidgetManager.getInstance(context) }
+            if (android.os.Build.VERSION.SDK_INT >= 26 && widgetManager.isRequestPinAppWidgetSupported) {
+                Text("Add one straight to your home screen. You can also long-press the home screen and pick Tsuyoku.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+                WidgetChoices.forEach { (label, cls) ->
+                    Row(Modifier.fillMaxWidth().glass(Corners.Card).padding(start = 18.dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                        SecondaryButton("Add", onClick = {
+                            runCatching { widgetManager.requestPinAppWidget(android.content.ComponentName(context, cls), null, null) }
+                        }, height = 40.dp)
+                    }
+                }
+            } else {
+                Text("Long-press your home screen, choose Widgets and find Tsuyoku.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            }
+
             Section("Favourite workouts")
             Text("The three chips on the Workout tab. Tap one to change it.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,18 +467,28 @@ private fun TimeRangeRow(label: String, from: Int, until: Int?, is24: Boolean, o
         Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
         @Composable
         fun Stepper(m: Int, name: String, on: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+            if (until != null) Text(if (name == "start") "From" else "Until", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, modifier = Modifier.width(44.dp))
             LimeSquare("−", "$label $name earlier") { on(Math.floorMod(m - 30, 24 * 60)) }
             Box(Modifier.width(96.dp), contentAlignment = Alignment.Center) {
                 RollingNumber(fmt(m), MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp), color = TsuyokuColors.White)
             }
             LimeSquare("+", "$label $name later") { on(Math.floorMod(m + 30, 24 * 60)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Stepper(from, "start", onFrom)
-            if (until != null && onUntil != null) {
-                Text("to", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
-            }
-        }
+        Stepper(from, "start", onFrom)
         if (until != null && onUntil != null) Stepper(until, "end", onUntil)
     }
 }
+
+/** The widgets, smallest first, for "Add" in Settings. */
+private val WidgetChoices: List<Pair<String, Class<*>>> = listOf(
+    "Quick water (1×1)" to com.tsuyoku.widgets.QuickWaterWidgetReceiver::class.java,
+    "Streak (2×1)" to com.tsuyoku.widgets.StreakWidgetReceiver::class.java,
+    "Water bottle (2×2)" to com.tsuyoku.water.WaterWidgetProvider::class.java,
+    "Steps ring (2×2)" to com.tsuyoku.widgets.StepsRingWidgetReceiver::class.java,
+    "Calories (2×2)" to com.tsuyoku.widgets.CaloriesWidgetReceiver::class.java,
+    "Quick start (4×1)" to com.tsuyoku.widgets.QuickStartWidgetReceiver::class.java,
+    "Today (4×2)" to com.tsuyoku.widgets.TodayWidgetReceiver::class.java,
+    "Week (4×2)" to com.tsuyoku.widgets.WeekWidgetReceiver::class.java,
+    "Sun and weather (4×2)" to com.tsuyoku.widgets.SkyWidgetReceiver::class.java,
+    "Dashboard (4×4)" to com.tsuyoku.widgets.DashboardWidgetReceiver::class.java,
+)

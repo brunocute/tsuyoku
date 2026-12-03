@@ -153,6 +153,8 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
                 if (snapshot != null) {
                     cacheFile.parentFile?.mkdirs()
                     cacheFile.writeText(AppJson.encodeToString(WeatherSnapshot.serializer(), snapshot))
+                    // The sky widget shows this forecast; it never requests weather itself.
+                    runCatching { com.tsuyoku.widgets.Widgets.refreshAll(context) }
                     WeatherState.Ready(snapshot, stale = false)
                 } else {
                     cache?.let { WeatherState.Ready(it, stale = true) }

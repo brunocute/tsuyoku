@@ -112,6 +112,8 @@ class StepsRepository(private val context: Context, private val phoneLog: JsonSt
 class StepSampleWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         applicationContext.appContainer.steps.samplePhone()
+        // Step widgets show the new count.
+        runCatching { com.tsuyoku.widgets.Widgets.refreshAll(applicationContext) }
         return Result.success()
     }
 }

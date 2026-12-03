@@ -10,13 +10,35 @@ Resume from the first item that isn't done.
 - [x] Phase 5: app shortcuts
 - [x] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
 - [x] Part A: notifications
-- [ ] Part B: widgets
+- [x] Part B: widgets
 - [ ] Part C: UI polish (+ wheel pickers for age, height, weight)
 - [ ] Part D: tab switching
 - [ ] Part E1: Daybreak animation
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Part B: widgets
+Ten widgets built with Jetpack Glance 1.1.1, on the app's indigo gradient card (opaque, so they
+read on light and dark wallpapers) with lime buttons and white glass. All resizable, real data
+only, with empty states (steps not set up, no sets this week, add details for calories, weather
+off or not loaded yet). Picker previews are static layouts with the look and labels only, no
+made-up numbers.
+1. Quick water 1x1 (tap = +250 ml). 2. Water bottle 2x2 with level and +250 ml: this is the
+original water widget, same class name, so ones already placed keep working with the new look.
+3. Steps ring 2x2. 4. Streak 2x1. 5. Quick start 4x1 (first favourite, run, +250 ml).
+6. Today 4x2 (favourite reps, water, steps, calories). 7. Week 4x2 (blocks like the Workout tab).
+8. Sun and weather 4x2 (from the forecast Home already loaded; it never requests weather itself).
+9. Calories 2x2 with a breakdown. 10. Dashboard 4x4 (ring, bottle, numbers and quick start).
+Graphics (bottle, ring, blocks, sun arc) are small bitmaps drawn on demand. Battery: widgets
+redraw only when their data changes (water, workouts, runs, settings, profile; debounced),
+after each background step sample, after a weather load, and every 30 minutes as a fallback.
+Settings has "Home screen widgets" with an Add button per widget where the launcher supports
+pinning. Glance can't use Space Grotesk, so widget text is the system font in bold.
+Checked on the emulator at every target size through a debug-only widget gallery
+(app/src/debug, hosts each widget; needs `adb shell appwidget grantbind --package com.tsuyoku`),
+because that emulator's launcher couldn't be driven to place widgets. Not checked on the Nord 5's
+launcher.
 
 ## Part A: notifications
 Settings → Reminders, every type off until you turn it on; the first switch you turn on asks

@@ -15,7 +15,7 @@ import com.tsuyoku.data.RunRepository
 import com.tsuyoku.run.RunSession
 import com.tsuyoku.data.WaterLog
 import com.tsuyoku.data.WaterRepository
-import com.tsuyoku.water.WaterWidgetProvider
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -57,11 +57,15 @@ class AppContainer(private val context: Context) {
     val profile = ProfileRepository(JsonStore(File(dir, "profile.json"), Profile.serializer(), Profile()))
     val steps = StepsRepository(context.applicationContext, JsonStore(File(dir, "steps_phone.json"), PhoneStepLog.serializer(), PhoneStepLog()))
 
-    /** Keeps the home screen widget in step with the water log, whoever changed it. */
+    /** Keeps the widgets, shortcuts and background work in step with the data, whoever changed it. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     fun startBackgroundSync(context: Context) {
         val app = context.applicationContext
         appScope.launch {
-            water.log.drop(1).collect { WaterWidgetProvider.updateAll(app) }
+            // Widgets redraw when anything they show changes (debounced so bursts redraw once).
+            kotlinx.coroutines.flow.merge(water.log.drop(1), workouts.log.drop(1), runs.log.drop(1), settings.state.drop(1), profile.state.drop(1))
+                .debounce(500)
+                .collect { com.tsuyoku.widgets.Widgets.refreshAll(app) }
         }
         // Walk/run detection is registered only while it's turned on.
         appScope.launch {

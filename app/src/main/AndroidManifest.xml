@@ -117,9 +117,108 @@
         </service>
 
         <receiver
+            android:name=".widgets.QuickWaterWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Quick water">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_water_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.StepsRingWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Steps">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_steps_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.StreakWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Streak">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_streak_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.QuickStartWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Quick start">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_start_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.TodayWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.WeekWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Week">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_week_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.SkyWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Sky">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sky_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.CaloriesWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Calories">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_calories_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.DashboardWidgetReceiver"
+            android:exported="false"
+            android:label="Tsuyoku Dashboard">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dashboard_info" />
+        </receiver>
+        <receiver
             android:name=".water.WaterWidgetProvider"
             android:exported="false"
-            android:label="Tsuyoku Water">
+            android:label="Tsuyoku Water bottle">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
