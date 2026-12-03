@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.ui.components.ScreenScaffold
 import com.tsuyoku.ui.components.Corners
-import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.GlassCard
 import com.tsuyoku.ui.theme.TsuyokuColors
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.draw.clip
@@ -45,7 +45,7 @@ fun ReplayScreen(sessionId: String, onBack: () -> Unit) {
     ScreenScaffold(title = "Set video", onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             if (session == null || file == null || !file.exists()) {
-                InkCard {
+                GlassCard {
                     Text("This video isn't on the phone any more.", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
                     Text("It may have been deleted with its set.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
                 }

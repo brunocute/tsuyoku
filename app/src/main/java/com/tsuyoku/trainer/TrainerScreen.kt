@@ -36,7 +36,7 @@ import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.muscleup.MuscleUpSteps
 import com.tsuyoku.ui.components.Gutter
 import com.tsuyoku.ui.components.Corners
-import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.GlassCard
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.SecondaryButton
@@ -93,7 +93,7 @@ fun TrainerScreen(onBack: () -> Unit, onOpenExercise: (ExerciseType) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                InkCard {
+                GlassCard {
                     Row(verticalAlignment = Alignment.Bottom) {
                         RollingNumber("$doneCount/${trainingDays.size}", MaterialTheme.typography.displayMedium, color = TsuyokuColors.White)
                         Text(
@@ -239,7 +239,7 @@ private fun PlanSetup(
             style = MaterialTheme.typography.bodyLarge,
             color = TsuyokuColors.White,
         )
-        InkCard(spacing = 14.dp) {
+        GlassCard(spacing = 14.dp) {
             Stepper("Push-up max", push, 1, 100) { push = it }
             Stepper("Pull-up max", pull, 0, 50) { pull = it }
             Text("Training days per week", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.padding(top = 4.dp))

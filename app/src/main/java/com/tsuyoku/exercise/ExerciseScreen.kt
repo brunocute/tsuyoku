@@ -91,6 +91,7 @@ import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.ui.components.Corners
 import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.GlassCard
 import com.tsuyoku.ui.components.LogoMark
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RollingNumber
@@ -448,7 +449,7 @@ private fun RecordingBadge(sinceMs: Long, notice: String?) {
 private fun PermissionRequest(title: String, blocked: Boolean, onBack: () -> Unit, onRequest: () -> Unit) {
     ScreenScaffold(title = title, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-            InkCard(spacing = 12.dp) {
+            GlassCard(spacing = 12.dp) {
                 Text("Camera access needed", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
                 Text(
                     "Tsuyoku watches your reps through the camera to count them. Video is processed " +

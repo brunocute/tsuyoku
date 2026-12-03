@@ -27,7 +27,8 @@ import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.ui.components.GroupHeading
 import com.tsuyoku.ui.components.ProgressLine
 import com.tsuyoku.ui.components.Corners
-import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.glass
+import com.tsuyoku.ui.components.GlassCard
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.pressScale
@@ -60,7 +61,7 @@ fun MuscleUpScreen(onBack: () -> Unit, onOpenCounter: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                InkCard {
+                GlassCard {
                     Row(verticalAlignment = Alignment.Bottom) {
                         RollingNumber("$done/${MuscleUpSteps.size}", MaterialTheme.typography.displayMedium, color = TsuyokuColors.White)
                         Text(
@@ -91,8 +92,7 @@ fun MuscleUpScreen(onBack: () -> Unit, onOpenCounter: () -> Unit) {
                 Row(
                     Modifier.fillMaxWidth()
                         .pressScale(interaction, 0.98f)
-                        .clip(Corners.Card)
-                        .background(TsuyokuColors.Ink)
+                        .glass(Corners.Card)
                         .clickable(interactionSource = interaction, indication = null, role = Role.Checkbox) {
                             scope.launch { container.progress.setStep(step.id, !checked) }
                         }

@@ -44,8 +44,9 @@ import com.tsuyoku.ui.components.ScreenScaffold
 import com.tsuyoku.ui.components.ChartBar
 import com.tsuyoku.ui.components.ChartRange
 import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.glass
 import com.tsuyoku.ui.components.Haptics
-import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.GlassCard
 import com.tsuyoku.ui.components.LogoMark
 import com.tsuyoku.ui.components.RangeToggle
 import com.tsuyoku.ui.components.RollingNumber
@@ -108,7 +109,7 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                     )
                 }
                 item {
-                    InkCard {
+                    GlassCard {
                         RangeToggle(range, onSelect = { range = it }, modifier = Modifier.padding(bottom = 8.dp))
                         RollingNumber((window?.reps ?: periods.sumOf { it.reps }).toString(), MaterialTheme.typography.displayLarge, color = TsuyokuColors.White)
                         Text("Reps · $periodName", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White)
@@ -135,7 +136,7 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                     val start = Instant.ofEpochMilli(session.startedAtMs).atZone(ZoneId.systemDefault())
                     val dayText = if (start.toLocalDate() == today) "Today" else start.toLocalDate().format(dayFormat)
                     Row(
-                        Modifier.fillMaxWidth().animateItem().background(TsuyokuColors.Ink, Corners.Card)
+                        Modifier.fillMaxWidth().animateItem().glass(Corners.Card)
                             .padding(start = 18.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

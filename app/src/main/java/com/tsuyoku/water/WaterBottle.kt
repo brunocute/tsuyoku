@@ -54,40 +54,33 @@ private const val BOTTOM_Y = 362f
 private const val EMPTY_Y = 360f
 private const val FULL_Y = 110f
 
-/** One rising bubble. Position is a pure function of time, so nothing is stored per frame. */
-private class Bubble(
-    val x: Float,
-    val radius: Float,
-    val durationMs: Float,
-    val offsetMs: Float,
-    val wobble: Float,
-    val wobbleHz: Float,
-    val bornMs: Long = -1,
+/**
+ * One of the mockup's six bubbles (Water.dc.html): x and diameter in the 170 dp overlay, rise
+ * time, start offset, and which sideways wobble (A or B) it follows.
+ */
+private class Bubble(val x170: Float, val size: Float, val durationMs: Float, val offsetMs: Float, val wobbleA: Boolean)
+
+private val Bubbles = listOf(
+    Bubble(55f, 4f, 4_600f, 0f, true),
+    Bubble(98f, 3f, 5_200f, 900f, false),
+    Bubble(72f, 5f, 4_900f, 1_700f, true),
+    Bubble(110f, 4f, 5_500f, 2_600f, false),
+    Bubble(62f, 3f, 4_400f, 3_400f, false),
+    Bubble(87f, 4f, 5_000f, 4_200f, true),
 )
 
-private fun randomBubble(rnd: Random, bornMs: Long = -1, fast: Boolean = false) = Bubble(
-    x = 42f + rnd.nextFloat() * 96f,
-    radius = 0.8f + rnd.nextFloat() * (if (fast) 1.4f else 1.8f),
-    durationMs = if (fast) 900f + rnd.nextFloat() * 900f else 1_500f + rnd.nextFloat() * 2_500f,
-    offsetMs = rnd.nextFloat() * 4_000f,
-    wobble = 1f + rnd.nextFloat() * 2.4f,
-    wobbleHz = 0.6f + rnd.nextFloat() * 1.2f,
-    bornMs = bornMs,
-)
-
-/** How far along its rise a bubble is at [nowMs] (0 at the bottom, 1 at the surface), or null when gone. */
-private fun Bubble.progress(nowMs: Long): Float? =
-    if (bornMs >= 0) ((nowMs - bornMs) / durationMs).takeIf { it in 0f..1f }
-    else ((nowMs + offsetMs) % durationMs) / durationMs
+private val WobbleA = listOf(0f to 0f, .35f to 4f, .70f to -3f, 1f to 1f)
+private val WobbleB = listOf(0f to 0f, .40f to -4f, .75f to 3f, 1f to -1f)
 
 /**
  * The glass bottle from the mockup, filled to [fraction] of the goal. The water is only a little
- * darker than the screen, with two gentle waves, a thin light surface line and small bubbles
- * fizzing up from the bottom. Each time [burstKey] changes, an extra burst of bubbles rises.
- * Animates only while the screen is resumed; still when system animations are off.
+ * darker than the screen, with two gentle waves, a thin light surface line and six small bubbles
+ * rising from the bottom of the water to its surface. Each takes 4.4-5.5 s whatever the level, so
+ * they move slower when the water is low. Animates only while the screen is resumed; still when
+ * system animations are off.
  */
 @Composable
-fun WaterBottle(fraction: Float, burstKey: Int, contentDescription: String, modifier: Modifier = Modifier) {
+fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier = Modifier) {
     val reduce = rememberReduceMotion()
     val level by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(500, easing = LinearEasing), label = "level")
     var nowMs by remember { mutableLongStateOf(0L) }
@@ -99,15 +92,6 @@ fun WaterBottle(fraction: Float, burstKey: Int, contentDescription: String, modi
                 while (true) withFrameNanos { nowMs = (it - start) / 1_000_000 }
             }
         }
-    }
-
-    val rnd = remember { Random(7) }
-    val fizz = remember { List(36) { randomBubble(rnd) } }
-    val burst = remember { mutableStateListOf<Bubble>() }
-    LaunchedEffect(burstKey) {
-        if (burstKey == 0 || reduce) return@LaunchedEffect
-        burst.removeAll { it.progress(nowMs) == null }
-        repeat(26) { burst += randomBubble(rnd, bornMs = nowMs + rnd.nextLong(0, 350), fast = true) }
     }
 
     val bottle = remember { LogoPaths.path(BOTTLE) }
@@ -135,7 +119,7 @@ fun WaterBottle(fraction: Float, burstKey: Int, contentDescription: String, modi
             ))
 
             clipPath(bottle) {
-                if (level > 0.001f) drawWater(surface, t, fizz, burst, nowMs)
+                if (level > 0.001f) drawWater(surface, t, nowMs)
                 // Depth shading at the sides, the light base and the glass highlights.
                 drawRect(Brush.horizontalGradient(
                     0f to Color(0xFF06246B).copy(alpha = .38f), .22f to Color.Transparent, .72f to Color.Transparent,
@@ -174,7 +158,7 @@ fun WaterBottle(fraction: Float, burstKey: Int, contentDescription: String, modi
 }
 
 /** Two wave layers, the dark-blue body, a thin light surface line and the rising bubbles. */
-private fun DrawScope.drawWater(surface: Float, t: Float, fizz: List<Bubble>, burst: List<Bubble>, nowMs: Long) {
+private fun DrawScope.drawWater(surface: Float, t: Float, nowMs: Long) {
     fun wave(amp: Float, base: Float, shift: Float): Path = Path().apply {
         moveTo(-80f + shift, surface + base)
         var x = -80f + shift
@@ -189,24 +173,27 @@ private fun DrawScope.drawWater(surface: Float, t: Float, fizz: List<Bubble>, bu
     val back = ((t / 3_400f) % 1f) * 80f - 80f
     val front = -((t / 2_600f) % 1f) * 80f
     // Back layer, a touch lighter so the waves read as two.
-    drawPath(wave(7f, 0f, back), Color(0xFF2252D8).copy(alpha = .75f))
-    // Body: just darker than the screen, #1D49C2 at the surface to #173A9C at the bottom.
-    drawPath(wave(5f, 2f, front), Brush.verticalGradient(listOf(TsuyokuColors.WaterTop, TsuyokuColors.WaterBottom), startY = surface, endY = 366f))
+    drawPath(wave(7f, 0f, back), TsuyokuColors.WaterBackWave)
+    // Body: just darker than the screen, #231BC4 to #150F86 over 260 units from the surface.
+    drawPath(wave(5f, 2f, front), Brush.verticalGradient(listOf(TsuyokuColors.WaterTop, TsuyokuColors.WaterBottom), startY = surface, endY = surface + 260f))
 
-    // Bubbles, clipped to the water: they fade in near the bottom and out at the surface.
-    val rise = BOTTOM_Y - surface
-    if (rise > 6f) {
-        for (b in fizz + burst) {
-            val p = b.progress(nowMs) ?: continue
-            val y = BOTTOM_Y - rise * p
-            val x = b.x + sin((p * b.durationMs / 1000f * b.wobbleHz * 2f * PI).toFloat()) * b.wobble
+    // Six bubbles from the bottom of the water to its surface (mockup: bubA / bubB, ease-in).
+    val bottom = BOTTOM_Y
+    val top = surface + 7f
+    if (bottom - top > 4f) {
+        for (b in Bubbles) {
+            val p = ((nowMs + b.offsetMs) % b.durationMs) / b.durationMs
+            val eased = p * p // ease-in
+            val y = bottom - (bottom - top) * eased
+            val x = b.x170 * (VIEW_W / 170f) + com.tsuyoku.ui.components.keyframe(p, if (b.wobbleA) WobbleA else WobbleB, LinearEasing) * (VIEW_W / 170f)
             val alpha = when {
                 p < 0.12f -> p / 0.12f
-                p > 0.85f -> (1f - p) / 0.15f
+                p > 0.90f -> (1f - p) / 0.10f
                 else -> 1f
             }
-            drawCircle(Color.White.copy(alpha = .2f * alpha), b.radius, Offset(x, y))
-            drawCircle(Color.White.copy(alpha = .75f * alpha), b.radius, Offset(x, y), style = Stroke(.6f))
+            val r = b.size / 2f * (VIEW_H / 352f)
+            drawCircle(Color.White.copy(alpha = .22f * alpha), r, Offset(x, y))
+            drawCircle(Color(0xFFE1E2FF).copy(alpha = .85f * alpha), r - .5f, Offset(x, y), style = Stroke(1f))
         }
     }
 
@@ -221,6 +208,6 @@ private fun DrawScope.drawWater(surface: Float, t: Float, fizz: List<Bubble>, bu
                 x += 80f
             }
         }
-        drawPath(line, Color.White.copy(alpha = .7f), style = Stroke(1f))
+        drawPath(line, TsuyokuColors.WaterSurface, style = Stroke(1.4f))
     }
 }

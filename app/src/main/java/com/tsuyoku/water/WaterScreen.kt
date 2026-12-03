@@ -56,7 +56,10 @@ import com.tsuyoku.ui.components.NavClearance
 import com.tsuyoku.ui.components.ChartBar
 import com.tsuyoku.ui.components.Corners
 import com.tsuyoku.ui.components.Haptics
-import com.tsuyoku.ui.components.LogoMark
+import com.tsuyoku.ui.components.HeaderChip
+import com.tsuyoku.ui.components.TabFrame
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.SecondaryButton
@@ -73,9 +76,14 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Amounts on the pill picker (Water.dc.html): 100 to 800 ml. */
-private val PickerMl = (1..8).map { it * 100 }
 
+/** Amounts on the Water tab (Water.dc.html). */
+private val Amounts = listOf(150, 250, 500, 750)
+
+/**
+ * The Water tab: percent of today's goal (tap it for the goal, today's drinks and history), the
+ * glass bottle, a rolling total and four amounts to log.
+ */
 @Composable
 fun WaterScreen() {
     val repo = LocalContext.current.appContainer.water
@@ -86,81 +94,53 @@ fun WaterScreen() {
     val total = WaterStats.totalOn(log, today)
     val pct = (WaterStats.progress(total, log.goalMl) * 100).toInt()
     var amount by rememberSaveable { mutableIntStateOf(250) }
-    var burst by remember { mutableIntStateOf(0) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     val shownTotal = rememberSteppedCount(total)
 
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 600.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = NavClearance),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            LogoMark()
-            WaterBottle(
-                fraction = WaterStats.progress(total, log.goalMl),
-                burstKey = burst,
-                contentDescription = "Water bottle, $pct percent of your daily goal",
-                modifier = Modifier.weight(1f).heightIn(min = 160.dp).align(Alignment.CenterHorizontally),
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    RollingNumber(shownTotal.toString(), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
-                    Text("ml so far", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    RollingNumber("${(WaterStats.progress(shownTotal, log.goalMl) * 100).toInt()}%", MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
-                    Text("of ${log.goalMl} ml goal", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
-                }
-            }
-
-            // The deep-blue sheet: pick an amount on the rising pills, then log it.
-            Column(
-                Modifier.fillMaxWidth().background(TsuyokuColors.Deep, Corners.Card).padding(horizontal = 22.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                        RollingNumber(amount.toString(), MaterialTheme.typography.displayMedium, color = TsuyokuColors.White)
-                        Text(" ml", style = MaterialTheme.typography.displayMedium, color = TsuyokuColors.White)
-                    }
-                    SecondaryButton("Goal and log", onClick = { showDetails = true }, container = TsuyokuColors.PillIdle, height = 40.dp)
-                }
-                Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-                    PickerMl.forEachIndexed { i, ml ->
-                        val on = ml <= amount
-                        val color by animateColorAsState(if (on) TsuyokuColors.White else TsuyokuColors.PillIdle, tween(200), label = "pill")
-                        val interaction = remember { MutableInteractionSource() }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(interactionSource = interaction, indication = null, role = Role.Button) { amount = ml; Haptics.tick(view) }
-                                .semantics { contentDescription = "$ml ml"; selected = ml == amount },
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height((20 + (i + 1) * 5.5f).dp)
-                                    .pressScale(interaction)
-                                    .clip(Corners.Bar)
-                                    .background(color),
-                            )
-                        }
-                    }
-                }
-                PrimaryButton(
-                    "Log water",
-                    onClick = {
-                        scope.launch { repo.add(amount) }
-                        burst++
-                        Haptics.confirm(view)
-                    },
-                    height = 60.dp,
-                )
-            }
-
+    TabFrame("Water", trailing = {
+        HeaderChip("$pct% of goal", onClick = { showDetails = true }, modifier = Modifier.semantics { contentDescription = "$pct percent of goal. Goal, today's drinks and history" })
+    }) {
+        WaterBottle(
+            fraction = WaterStats.progress(total, log.goalMl),
+            contentDescription = "Water bottle, $pct percent of your daily goal",
+            modifier = Modifier.weight(1f, fill = false).heightIn(min = 160.dp, max = 352.dp).align(Alignment.CenterHorizontally),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+            RollingNumber(shownTotal.toString(), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
+            Text("  of ${log.goalMl} ml", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 7.dp))
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Amounts.forEach { ml ->
+                val on = ml == amount
+                val bg by animateColorAsState(if (on) TsuyokuColors.White else TsuyokuColors.GlassFaint, tween(250), label = "cupBg")
+                val fg by animateColorAsState(if (on) TsuyokuColors.Ink else TsuyokuColors.White, tween(250), label = "cupFg")
+                val interaction = remember { MutableInteractionSource() }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .height(66.dp)
+                        .pressScale(interaction)
+                        .clip(Corners.Button)
+                        .background(bg)
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), Corners.Button)
+                        .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton) { amount = ml; Haptics.tick(view) }
+                        .semantics { contentDescription = "$ml ml"; selected = on },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text("$ml", style = MaterialTheme.typography.titleLarge, color = fg)
+                    Text("ml", style = MaterialTheme.typography.labelSmall, color = fg)
+                }
+            }
+        }
+        PrimaryButton(
+            "Log $amount ml",
+            onClick = {
+                scope.launch { repo.add(amount) }
+                Haptics.confirm(view)
+            },
+            height = 56.dp,
+        )
     }
 
     if (showDetails) WaterDetailsDialog(onDismiss = { showDetails = false })
@@ -202,7 +182,7 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
             },
             selected = sel,
             onSelect = { picked = it },
-            idle = TsuyokuColors.PillIdle,
+            idle = TsuyokuColors.BarIdle,
             gap = 4.dp,
             modifier = Modifier.fillMaxWidth().height(110.dp),
         )

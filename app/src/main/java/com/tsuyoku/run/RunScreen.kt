@@ -63,7 +63,8 @@ import com.tsuyoku.ui.components.Panel
 import com.tsuyoku.ui.components.ScreenPadding
 import com.tsuyoku.ui.components.Stat
 import com.tsuyoku.ui.components.Corners
-import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.glass
+import com.tsuyoku.ui.components.GlassCard
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.SecondaryButton
@@ -161,7 +162,7 @@ fun RunScreen(
             item { map(snapshot, hasLocation, Modifier.fillMaxWidth().height(300.dp).clip(Corners.Card)) }
 
             item {
-                InkCard(spacing = 8.dp) {
+                GlassCard(spacing = 8.dp) {
                     LiveStats(snapshot)
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         when (snapshot.state) {
@@ -275,7 +276,7 @@ private fun Notice(text: String, actionLabel: String = "Settings", onFix: (() ->
 private fun SavedRunRow(run: SavedRun, onDelete: () -> Unit) {
     val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).background(TsuyokuColors.Ink, Corners.Card).padding(start = 18.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).glass(Corners.Card).padding(start = 18.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -306,7 +307,7 @@ fun RouteSketch(segments: List<List<RunPoint>>, modifier: Modifier = Modifier) {
     val points = segments.flatten()
     val routeColor = TsuyokuColors.BarIdle
     val dotColor = TsuyokuColors.White
-    Box(modifier.background(TsuyokuColors.Ink, Corners.Card), contentAlignment = Alignment.Center) {
+    Box(modifier.glass(Corners.Card), contentAlignment = Alignment.Center) {
         if (points.size < 2) {
             Text(
                 "Your route appears here once GPS has a fix and you start moving.",
