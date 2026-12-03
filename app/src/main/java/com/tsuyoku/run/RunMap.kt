@@ -119,7 +119,7 @@ fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier =
                 s.addSource(GeoJsonSource(ME_SOURCE))
                 s.addLayer(
                     LineLayer("tsuyoku-route-line", ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(TsuyokuColors.Run.toArgb()),
+                        PropertyFactory.lineColor(TsuyokuColors.Route.toArgb()),
                         PropertyFactory.lineWidth(6f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -128,7 +128,7 @@ fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier =
                 s.addLayer(
                     CircleLayer("tsuyoku-me-dot", ME_SOURCE).withProperties(
                         PropertyFactory.circleRadius(8f),
-                        PropertyFactory.circleColor(TsuyokuColors.Vermilion.toArgb()),
+                        PropertyFactory.circleColor(TsuyokuColors.Ink.toArgb()),
                         PropertyFactory.circleStrokeColor(Color.White.toArgb()),
                         PropertyFactory.circleStrokeWidth(3f),
                     )

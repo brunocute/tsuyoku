@@ -21,7 +21,6 @@ import com.tsuyoku.trainer.TrainerScreen
 import com.tsuyoku.ui.history.HistoryScreen
 import com.tsuyoku.ui.home.HomeFeature
 import com.tsuyoku.ui.home.HomeScreen
-import com.tsuyoku.ui.theme.TsuyokuColors
 import com.tsuyoku.water.WaterScreen
 
 object Routes {
@@ -39,13 +38,13 @@ object Routes {
 }
 
 private val homeFeatures = listOf(
-    HomeFeature("Trainer", "Today's plan and rest days", TsuyokuColors.Vermilion, Routes.TRAINER),
-    HomeFeature("Push-ups", "Camera counter, side view", TsuyokuColors.Vermilion, Routes.PUSH_UPS),
-    HomeFeature("Pull-ups", "Camera counter, front view", TsuyokuColors.Gold, Routes.PULL_UPS),
-    HomeFeature("Muscle-ups", "Progression + beta counter", TsuyokuColors.Gold, Routes.MUSCLE_UPS),
-    HomeFeature("Run", "GPS time, distance, pace", TsuyokuColors.Run, Routes.RUN),
-    HomeFeature("Water", "Daily goal and widget", TsuyokuColors.Water, Routes.WATER),
-    HomeFeature("History", "Every saved set", TsuyokuColors.OnSurfaceMuted, Routes.HISTORY),
+    HomeFeature("Trainer", "Plan and rest days", Routes.TRAINER),
+    HomeFeature("Push-ups", "Side view", Routes.PUSH_UPS),
+    HomeFeature("Pull-ups", "Front view", Routes.PULL_UPS),
+    HomeFeature("Muscle-ups", "Steps and counter", Routes.MUSCLE_UPS),
+    HomeFeature("Run", "Time, distance, pace", Routes.RUN),
+    HomeFeature("Water", "Daily goal", Routes.WATER),
+    HomeFeature("History", "No sets yet", Routes.HISTORY),
 )
 
 @Composable

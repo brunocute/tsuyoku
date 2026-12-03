@@ -26,8 +26,8 @@ fun ProgressRing(
     color: Color,
     modifier: Modifier = Modifier,
     diameter: Dp = 200.dp,
-    stroke: Dp = 16.dp,
-    trackColor: Color = color.copy(alpha = 0.15f),
+    stroke: Dp = 6.dp,
+    trackColor: Color = color.copy(alpha = 0.16f),
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val animated by animateFloatAsState(

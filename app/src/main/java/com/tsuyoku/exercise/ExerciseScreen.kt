@@ -234,9 +234,7 @@ private fun RepCount(state: ExerciseUiState, modifier: Modifier = Modifier) {
             text = state.count.toString(),
             color = lerp(Color.White, Tone.START.color, flash.value),
             modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
-            fontSize = 72.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 72.sp,
+            style = MaterialTheme.typography.displayLarge,
         )
         Text(
             text = update?.phaseLabel ?: "READY?",

@@ -1,7 +1,6 @@
 package com.tsuyoku.muscleup
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,9 +26,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.WorkoutStats
-import com.tsuyoku.ui.components.ProgressRing
+import com.tsuyoku.ui.components.GroupHeading
+import com.tsuyoku.ui.components.ProgressLine
+import com.tsuyoku.ui.components.ScreenPadding
 import com.tsuyoku.ui.components.ScreenScaffold
-import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -44,51 +42,59 @@ fun MuscleUpScreen(onBack: () -> Unit, onOpenCounter: () -> Unit) {
     val nextStep = MuscleUpSteps.firstOrNull { it.id !in progress.completedSteps }
 
     ScreenScaffold(title = "Muscle-ups", onBack = onBack) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(padding), contentPadding = ScreenPadding) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressRing(done.toFloat() / MuscleUpSteps.size, TsuyokuColors.Gold, diameter = 110.dp, stroke = 10.dp) {
-                        Text("$done/${MuscleUpSteps.size}", style = MaterialTheme.typography.titleLarge)
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text("Progression", style = MaterialTheme.typography.titleLarge)
+                Column {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("$done/${MuscleUpSteps.size}", style = MaterialTheme.typography.displayMedium)
                         Text(
-                            nextStep?.let { "Next: ${it.title}" } ?: "All steps done. Strong!",
+                            "steps done",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "Best counted set: ${WorkoutStats.bestSet(log.sessions, ExerciseType.MUSCLE_UP)}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
                         )
                     }
+                    Text(
+                        nextStep?.let { "Next: ${it.title}" } ?: "Every step done. Go for the full muscle-up.",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    val best = WorkoutStats.bestSet(log.sessions, ExerciseType.MUSCLE_UP)
+                    if (best > 0) {
+                        Text("Best counted set $best", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    ProgressLine(done.toFloat() / MuscleUpSteps.size)
                 }
             }
             item {
-                Button(onClick = onOpenCounter, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).height(52.dp)) {
-                    Text("Open automatic counter (beta)")
+                OutlinedButton(onClick = onOpenCounter, modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp).height(52.dp)) {
+                    Text("Count muscle-ups with camera (beta)")
                 }
             }
+            item { GroupHeading("Progression") }
             itemsIndexed(MuscleUpSteps, key = { _, s -> s.id }) { index, step ->
                 val checked = step.id in progress.completedSteps
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        scope.launch { container.progress.setStep(step.id, !checked) }
-                    },
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable { scope.launch { container.progress.setStep(step.id, !checked) } }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = checked, onCheckedChange = { scope.launch { container.progress.setStep(step.id, it) } })
-                        Column(Modifier.padding(start = 4.dp)) {
-                            Text("${index + 1}. ${step.title}", style = MaterialTheme.typography.titleMedium)
-                            Text(step.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                    Text(
+                        "${index + 1}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(36.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            step.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(step.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Checkbox(checked = checked, onCheckedChange = { scope.launch { container.progress.setStep(step.id, it) } })
                 }
             }
         }

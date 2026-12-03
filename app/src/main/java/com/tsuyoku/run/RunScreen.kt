@@ -22,15 +22,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -62,8 +61,10 @@ import com.tsuyoku.appContainer
 import com.tsuyoku.data.SavedRun
 import com.tsuyoku.ui.components.ScreenScaffold
 import com.tsuyoku.ui.components.formatDuration
-import com.tsuyoku.ui.home.SummaryStat
-import com.tsuyoku.ui.theme.TsuyokuColors
+import com.tsuyoku.ui.components.GroupHeading
+import com.tsuyoku.ui.components.Panel
+import com.tsuyoku.ui.components.ScreenPadding
+import com.tsuyoku.ui.components.Stat
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -149,12 +150,12 @@ fun RunScreen(
     ScreenScaffold(title = "Run", onBack = onBack) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = ScreenPadding,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { map(snapshot, hasLocation, Modifier.fillMaxWidth().height(380.dp)) }
-
             item { LiveStats(snapshot) }
+
+            item { map(snapshot, hasLocation, Modifier.fillMaxWidth().height(340.dp).clip(MaterialTheme.shapes.large)) }
 
             item {
                 when {
@@ -197,14 +198,15 @@ fun RunScreen(
                 item {
                     Text(
                         "Run saved: ${RunMath.formatKm(snapshot.distanceM)} km in ${formatDuration(snapshot.activeMs)}.",
-                        color = TsuyokuColors.Run,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.titleMedium,
                     )
                 }
             }
 
-            item { Text("Saved runs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+            item { GroupHeading("Saved runs") }
             if (runs.runs.isEmpty()) {
-                item { Text("No runs yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("Finished runs are saved here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(runs.runs.sortedByDescending { it.startedAtMs }, key = { it.id }) { run ->
                 SavedRunRow(run, onDelete = { scope.launch { container.runs.delete(run.id) } })
@@ -218,49 +220,47 @@ private fun StopButton(context: Context, modifier: Modifier) {
     OutlinedButton(
         onClick = { RunService.send(context, RunService.ACTION_STOP) },
         modifier = modifier.height(56.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-    ) { Text("Stop & save") }
+    ) { Text("Stop and save") }
 }
 
 @Composable
 private fun LiveStats(s: RunSnapshot) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(formatDuration(s.activeMs), style = MaterialTheme.typography.displayMedium)
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            when (s.state) {
+                RunState.IDLE -> "Ready"
+                RunState.RUNNING -> "Running"
+                RunState.PAUSED -> "Paused"
+                RunState.FINISHED -> "Finished"
+            },
+            style = MaterialTheme.typography.titleSmall,
+            color = if (s.state == RunState.RUNNING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(formatDuration(s.activeMs), style = MaterialTheme.typography.displayLarge)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Stat(RunMath.formatKm(s.distanceM), "km", Modifier.weight(1f))
+            Stat(RunMath.formatPace(s.averagePace), "average per km", Modifier.weight(1f))
+            Stat(RunMath.formatPace(s.currentPace), "now per km", Modifier.weight(1f))
+        }
+        if (s.state == RunState.RUNNING || s.state == RunState.PAUSED) {
+            Spacer(Modifier.height(8.dp))
             Text(
-                when (s.state) {
-                    RunState.IDLE -> "Ready"
-                    RunState.RUNNING -> "Running"
-                    RunState.PAUSED -> "Paused"
-                    RunState.FINISHED -> "Finished"
-                },
-                color = if (s.state == RunState.RUNNING) TsuyokuColors.Run else MaterialTheme.colorScheme.onSurfaceVariant,
+                "GPS accurate to ${s.lastAccuracyM?.toInt() ?: "?"} m. ${s.acceptedFixes} points kept, ${s.rejectedFixes} filtered" +
+                    (s.lastRejectReason?.let { " (last: $it)" } ?: "") + ".",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                SummaryStat("km", RunMath.formatKm(s.distanceM))
-                SummaryStat("avg /km", RunMath.formatPace(s.averagePace))
-                SummaryStat("now /km", RunMath.formatPace(s.currentPace))
-            }
-            if (s.state == RunState.RUNNING || s.state == RunState.PAUSED) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "GPS ±${s.lastAccuracyM?.toInt() ?: "?"} m · ${s.acceptedFixes} points kept, ${s.rejectedFixes} filtered" +
-                        (s.lastRejectReason?.let { " (last: $it)" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
 
 @Composable
 private fun Notice(text: String, actionLabel: String = "Settings", onFix: (() -> Unit)? = null) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            if (onFix != null) FilledTonalButton(onClick = onFix, modifier = Modifier.padding(start = 8.dp)) { Text(actionLabel) }
+    Panel(color = MaterialTheme.colorScheme.primaryContainer) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            if (onFix != null) Button(onClick = onFix, modifier = Modifier.padding(start = 12.dp)) { Text(actionLabel) }
         }
     }
 }
@@ -268,22 +268,24 @@ private fun Notice(text: String, actionLabel: String = "Settings", onFix: (() ->
 @Composable
 private fun SavedRunRow(run: SavedRun, onDelete: () -> Unit) {
     val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                Text(
-                    "${RunMath.formatKm(run.distanceM)} km · ${formatDuration(run.activeDurationMs)}",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(format) +
-                        " · ${RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs))}/km",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete run") }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            RunMath.formatKm(run.distanceM),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.widthIn(min = 72.dp).padding(end = 12.dp),
+        )
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text(
+                "km in ${formatDuration(run.activeDurationMs)}, ${RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs))} per km",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(format),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete run", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -291,7 +293,9 @@ private fun SavedRunRow(run: SavedRun, onDelete: () -> Unit) {
 @Composable
 fun RouteSketch(segments: List<List<RunPoint>>, modifier: Modifier = Modifier) {
     val points = segments.flatten()
-    Box(modifier.background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
+    val routeColor = MaterialTheme.colorScheme.primary
+    val dotColor = MaterialTheme.colorScheme.onSurface
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
         if (points.size < 2) {
             Text(
                 "Your route appears here once GPS has a fix and you start moving.",
@@ -320,9 +324,9 @@ fun RouteSketch(segments: List<List<RunPoint>>, modifier: Modifier = Modifier) {
                     moveTo(project(segment.first()).x, project(segment.first()).y)
                     segment.drop(1).forEach { project(it).let { o -> lineTo(o.x, o.y) } }
                 }
-                drawPath(path, TsuyokuColors.Run, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, routeColor, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-            drawCircle(TsuyokuColors.Vermilion, 8.dp.toPx(), project(points.last()))
+            drawCircle(dotColor, 7.dp.toPx(), project(points.last()))
         }
     }
 }

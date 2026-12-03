@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFF5A47</color>
-    <color name="window_background">#FF0E0D0C</color>
+    <!-- Ai (Japanese indigo) launcher background; matches TsuyokuColors.Ai. -->
+    <color name="ic_launcher_background">#FF2D4BB3</color>
+    <color name="window_background">#FFF2F3F0</color>
 </resources>
