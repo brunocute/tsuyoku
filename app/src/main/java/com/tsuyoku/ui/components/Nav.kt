@@ -1,5 +1,8 @@
 package com.tsuyoku.ui.components
 
+import androidx.compose.foundation.layout.offset
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -105,46 +108,98 @@ fun RoundIconButton(path: String, label: String, onClick: () -> Unit, modifier: 
 val NavClearance = 96.dp
 
 /**
- * The floating ink nav: the selected tab is a lime pill with icon and label whose width grows
- * from weight 1 to 1.9 on a spring; the others show just their icon.
+ * The floating ink nav. [position] is the pager's live position (0..3, fractional mid-swipe), so
+ * the bar follows a swipe exactly. The selected tab widens (weight 1 to 1.9) to show its label.
+ * The lime pill is liquid: its leading edge rushes toward the new tab on a stiff spring while the
+ * trailing edge follows on a softer, bouncier one, so it stretches and then settles with a bounce.
+ * Icons and labels fade between white and ink as the pill passes, a beat behind it.
  */
 @Composable
-fun TabBar(current: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(TsuyokuColors.Ink, Corners.Nav)
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+fun TabBar(position: () -> Float, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
+    val count = AppTab.entries.size
+    val left = remember { androidx.compose.animation.core.Animatable(position()) }
+    val right = remember { androidx.compose.animation.core.Animatable(position()) }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { position() }.collect { target ->
+            val movingRight = target > (left.value + right.value) / 2
+            val lead = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.9f, stiffness = 900f)
+            val trail = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.55f, stiffness = 260f)
+            launch { left.animateTo(target, if (movingRight) trail else lead) }
+            launch { right.animateTo(target, if (movingRight) lead else trail) }
+        }
+    }
+    val p = position()
+    val weights = List(count) { i -> 1f + 0.9f * (1f - kotlin.math.abs(p - i)).coerceIn(0f, 1f) }
+    BoxWithConstraintsTabs(modifier, weights, left.value, right.value) {
+        for (tab in AppTab.entries) {
+            val near = (1f - kotlin.math.abs(p - tab.ordinal)).coerceIn(0f, 1f)
+            TabButton(tab, weights[tab.ordinal], near) { onSelect(tab) }
+        }
+    }
+}
+
+/** Lays out the tab row with the liquid pill drawn behind it, spanning [leftPos]..[rightPos]. */
+@Composable
+private fun BoxWithConstraintsTabs(modifier: Modifier, weights: List<Float>, leftPos: Float, rightPos: Float, tabs: @Composable RowScope.() -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.Nav).padding(8.dp),
     ) {
-        for (tab in AppTab.entries) TabButton(tab, tab == current) { onSelect(tab) }
+        val gap = 6.dp
+        val avail = maxWidth - gap * (weights.size - 1)
+        val total = weights.sum()
+        fun startOf(i: Int) = (0 until i).fold(0.dp) { acc, j -> acc + avail * (weights[j] / total) + gap }
+        fun widthOf(i: Int) = avail * (weights[i] / total)
+        /** x of a fractional tab position (its left edge), interpolating between tabs. */
+        fun edgeStart(pos: Float): androidx.compose.ui.unit.Dp {
+            val i = pos.coerceIn(0f, (weights.size - 1).toFloat())
+            val a = kotlin.math.floor(i).toInt(); val b = minOf(a + 1, weights.size - 1); val f = i - a
+            return startOf(a) + (startOf(b) - startOf(a)) * f
+        }
+        fun edgeEnd(pos: Float): androidx.compose.ui.unit.Dp {
+            val i = pos.coerceIn(0f, (weights.size - 1).toFloat())
+            val a = kotlin.math.floor(i).toInt(); val b = minOf(a + 1, weights.size - 1); val f = i - a
+            val ea = startOf(a) + widthOf(a); val eb = startOf(b) + widthOf(b)
+            return ea + (eb - ea) * f
+        }
+        val x0 = edgeStart(minOf(leftPos, rightPos))
+        val x1 = edgeEnd(maxOf(leftPos, rightPos))
+        Box(
+            Modifier
+                .offset(x = x0)
+                .width((x1 - x0).coerceAtLeast(52.dp))
+                .height(52.dp)
+                .background(TsuyokuColors.Lime, Corners.NavPill),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) { tabs() }
     }
 }
 
 @Composable
-private fun RowScope.TabButton(tab: AppTab, on: Boolean, onClick: () -> Unit) {
-    val grow by animateFloatAsState(if (on) 1.9f else 1f, tsuSpring(), label = "tabGrow")
-    val bg by animateColorAsState(if (on) TsuyokuColors.Lime else Color.Transparent, tween(300), label = "tabBg")
-    val fg by animateColorAsState(if (on) TsuyokuColors.Ink else TsuyokuColors.White, tween(300), label = "tabFg")
+private fun RowScope.TabButton(tab: AppTab, weight: Float, near: Float, onClick: () -> Unit) {
+    val fg = androidx.compose.ui.graphics.lerp(TsuyokuColors.White, TsuyokuColors.Ink, ((near - 0.35f) / 0.4f).coerceIn(0f, 1f))
     val interaction = remember { MutableInteractionSource() }
     Row(
         Modifier
-            .weight(grow)
+            .weight(weight)
             .height(52.dp)
             .pressScale(interaction)
             .clip(Corners.NavPill)
-            .background(bg)
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = tab.label; selected = on },
+            .semantics { contentDescription = tab.label; selected = near > 0.5f },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LineIcon(tab.icon, fg)
-        AnimatedVisibility(on, enter = fadeIn(tween(400, 100)), exit = fadeOut(tween(150))) {
-            Row {
-                Spacer(Modifier.width(8.dp))
-                Text(tab.label, style = MaterialTheme.typography.titleSmall, color = fg, maxLines = 1, overflow = TextOverflow.Clip)
-            }
+        if (near > 0.2f) {
+            Spacer(Modifier.width((8 * near).dp))
+            Text(
+                tab.label,
+                style = MaterialTheme.typography.titleSmall,
+                color = fg.copy(alpha = ((near - 0.2f) / 0.6f).coerceIn(0f, 1f)),
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                softWrap = false,
+            )
         }
     }
 }

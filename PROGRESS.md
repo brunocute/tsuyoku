@@ -12,11 +12,31 @@ Resume from the first item that isn't done.
 - [x] Part A: notifications
 - [x] Part B: widgets
 - [x] Part C: UI polish (+ wheel pickers for age, height, weight)
-- [ ] Part D: tab switching
+- [x] Part D: tab switching
 - [ ] Part E1: Daybreak animation
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Part D: tab switching
+- The four tabs now live side by side in a HorizontalPager with all of them kept composed (no
+  rebuild on a switch, state kept). Swipe between them with your finger and its velocity; taps on
+  the nav drive the same interruptible spring (damping 0.82, medium-low stiffness), so fast
+  repeated taps redirect the motion instead of queueing. Back from another tab springs home.
+- Home's slot swipe and the water bottle pager still work: their own horizontal drags are
+  handled first, so swiping the slot changes the activity, not the tab (checked on the emulator).
+- The lime nav pill is liquid: its leading edge rushes to the new tab on a stiff spring and the
+  trailing edge follows on a softer, bouncier one, so it stretches across and settles with a
+  bounce. Tab widths, labels and icon colours follow the pager position continuously, a beat
+  behind the pill. Pages ease with slight parallax, scale and fade. A light haptic tick marks
+  each settled change. With "remove animations" on, switches are instant.
+- **Frame timing** (emulator, Pixel 8 image, 12 rapid tab taps, `dumpsys gfxinfo`; the emulator
+  renders far slower than a phone, so compare before vs after, not absolute numbers):
+  before (AnimatedContent, 550 ms tween): 269 frames, 8.2% janky, 50th/90th/95th percentile
+  23/40/65 ms. After (four runs): 1.6% to 7.7% janky, 26/30-34/32-48 ms. The 120 Hz target can only
+  be measured on the Nord 5 (Settings > Developer options > Profile HWUI rendering, or the same
+  gfxinfo command); not done.
+- Fixed while testing: the first parallax version shifted neighbouring tabs into view at the edge.
 
 ## Part C: UI polish
 - **Wheel pickers** (your request): one WheelPicker component, a horizontal drum you drag. The

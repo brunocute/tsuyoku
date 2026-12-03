@@ -1,47 +1,46 @@
 package com.tsuyoku.ui.main
 
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.tsuyoku.ui.components.AppTab
 import com.tsuyoku.ui.components.TabBar
 import com.tsuyoku.ui.components.rememberReduceMotion
 import com.tsuyoku.ui.theme.appBackground
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
-private val Glide = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+/** The spring every tab change rides on: interruptible, slightly bouncy, settles fast. */
+private val TabSpring = spring<Float>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
 
 /**
- * The four tabs under one floating nav. Switching fades the new tab in while it slides 70 dp
- * from the side it lives on and scales up from 0.96 (fade 380 ms, movement 550 ms); the old one
- * does the reverse. Each tab keeps its saved state while you're away.
+ * The four tabs under one floating nav. All four stay composed (state is kept, nothing rebuilds
+ * on a switch) side by side in a pager: swipe between them with your finger and its velocity, or
+ * tap the nav, which drives the same interruptible spring, so fast repeated taps redirect it
+ * mid-flight instead of queueing. Inner horizontal gestures (Home's slot swipe, the water bottles)
+ * are handled by those elements first. Pages ease in with a slight parallax and scale; a light
+ * haptic marks each settled change.
  */
 @Composable
 fun MainScreen(
@@ -49,48 +48,62 @@ fun MainScreen(
     onTabHandled: () -> Unit,
     content: @Composable (tab: AppTab, select: (AppTab) -> Unit) -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(AppTab.HOME) }
-    val holder = rememberSaveableStateHolder()
+    val pager = rememberPagerState { AppTab.entries.size }
+    val scope = rememberCoroutineScope()
     val reduce = rememberReduceMotion()
-    val shift = with(LocalDensity.current) { 70.dp.roundToPx() }
+    val view = LocalView.current
+
+    fun select(tab: AppTab) {
+        scope.launch {
+            if (reduce) pager.scrollToPage(tab.ordinal) else pager.animateScrollToPage(tab.ordinal, animationSpec = TabSpring)
+        }
+    }
 
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
-            tab = requestedTab
+            pager.scrollToPage(requestedTab.ordinal)
             onTabHandled()
         }
     }
-    BackHandler(enabled = tab != AppTab.HOME) { tab = AppTab.HOME }
+    BackHandler(enabled = pager.targetPage != AppTab.HOME.ordinal) { select(AppTab.HOME) }
+
+    // Light tick each time a tab settles.
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.distinctUntilChanged().drop(1).collect {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
 
     // The nav rises in once (mockup: `up .6s` on a spring).
     val navRise = remember { Animatable(if (reduce) 0f else 1f) }
     LaunchedEffect(Unit) { if (!reduce) navRise.animateTo(0f, com.tsuyoku.ui.theme.tsuSpring()) }
 
     Box(Modifier.fillMaxSize().appBackground()) {
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = {
-                if (reduce) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else {
-                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    (fadeIn(tween(380)) +
-                        slideInHorizontally(tween(550, easing = Glide)) { dir * shift } +
-                        scaleIn(tween(550, easing = Glide), initialScale = 0.96f)) togetherWith
-                        (fadeOut(tween(380)) +
-                            slideOutHorizontally(tween(550, easing = Glide)) { -dir * shift } +
-                            scaleOut(tween(550, easing = Glide), targetScale = 0.96f))
-                }
-            },
-            label = "tabs",
-        ) { shown ->
-            holder.SaveableStateProvider(shown.name) {
-                Box(Modifier.fillMaxSize()) { content(shown) { tab = it } }
-            }
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = AppTab.entries.size,
+            flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = TabSpring),
+            key = { AppTab.entries[it].name },
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val tab = AppTab.entries[page]
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    if (!reduce) {
+                        // Distance of this page from the centre, -1..1 while it slides.
+                        val d = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                        // Parallax: content lags its page (pushed away from the centre, never into view).
+                        translationX = -d * size.width * 0.12f
+                        val s = 1f - 0.04f * abs(d)
+                        scaleX = s; scaleY = s
+                        alpha = 1f - 0.35f * abs(d)
+                    }
+                },
+            ) { content(tab) { select(it) } }
         }
         TabBar(
-            current = tab,
-            onSelect = { tab = it },
+            position = { pager.currentPage + pager.currentPageOffsetFraction },
+            onSelect = { select(it) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
