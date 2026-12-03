@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Water screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0}
+a{color:#fff}a:hover{color:#dbe4ff}
+button{transition:transform .35s cubic-bezier(.34,1.8,.64,1)}
+button:active{transform:scale(.93)}
+
+@keyframes inA{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes inB{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes outA{from{transform:translateY(0)}to{transform:translateY(-100%)}}
+@keyframes outB{from{transform:translateY(0)}to{transform:translateY(-100%)}}
+@keyframes wave{to{transform:translateX(-80px)}}
+@keyframes rise{0%{transform:translateY(0);opacity:0}25%{opacity:1}100%{transform:translateY(-45px);opacity:0}}
+@keyframes hop{0%{transform:translateY(0px) scale(1,1)}4.55%{transform:translateY(0px) scale(1.14,0.82)}11.36%{transform:translateY(-10px) scale(0.95,1.06)}18.18%{transform:translateY(0px) scale(1,1)}20.61%{transform:translateY(0px) scale(1.16,0.82)}24.24%{transform:translateY(0px) scale(0.95,1.06)}28.03%,100%{transform:translateY(0px) scale(1,1)}}
+@keyframes spin{0%,4.55%{transform:rotate(0deg)}18.18%,100%{transform:rotate(360deg)}}
+@keyframes lid{0%,18.18%{transform:translateY(0)}21.52%{transform:translateY(14px)}25.76%{transform:translateY(-12px)}29.55%{transform:translateY(5px)}32.58%,100%{transform:translateY(0)}}
+.t{animation-duration:6.6s;animation-delay:1s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.45,0,.35,1)}
+@media (prefers-reduced-motion:reduce){.t{animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:#2457e6;color:#ffffff;font-family:'Space Grotesk',sans-serif">
+<div style="padding:36px 20px 20px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-size:13px;letter-spacing:3px;font-weight:700"><span class="t" role="img" aria-label="Tsuyoku" style="display:block;flex:none;width:32px;height:32px;transform-origin:50% 100%;animation-name:hop">
+<svg class="t" width="32" height="32" viewBox="0 0 200 200" aria-hidden="true" style="display:block;overflow:visible;animation-name:spin">
+<rect width="200" height="200" rx="56" fill="#fff"></rect>
+<g transform="translate(-1 8)"><path d="M96 86V124C96 164 134 172 162 138" fill="none" stroke="#2457e6" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"></path><path class="t" d="M40 60H140C168 60 168 24 138 24C108 24 96 52 96 86" fill="none" stroke="#2457e6" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" style="animation-name:lid"></path></g>
+</svg></span></div>
+<svg width="170" height="352" viewBox="0 0 180 374" role="img" aria-label="Glass water bottle fill level" style="display:block;flex:none;align-self:center">
+<defs>
+<clipPath id="in"><path d="M68 50H112V74C112 98 144 104 144 140V344Q144 366 122 366H58Q36 366 36 344V140C36 104 68 98 68 74Z"></path></clipPath>
+<linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"></stop><stop offset=".12" stop-color="#fff" stop-opacity=".1"></stop><stop offset=".6" stop-color="#fff" stop-opacity=".05"></stop><stop offset=".9" stop-color="#fff" stop-opacity=".16"></stop><stop offset="1" stop-color="#fff" stop-opacity=".55"></stop></linearGradient>
+<linearGradient id="water" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="260"><stop offset="0" stop-color="#d6f2ff" stop-opacity=".62"></stop><stop offset=".3" stop-color="#a9dcfa" stop-opacity=".6"></stop><stop offset="1" stop-color="#6bb4ee" stop-opacity=".72"></stop></linearGradient>
+<linearGradient id="depth" x1="0" x2="1"><stop offset="0" stop-color="#06246b" stop-opacity=".38"></stop><stop offset=".22" stop-color="#06246b" stop-opacity="0"></stop><stop offset=".72" stop-color="#06246b" stop-opacity="0"></stop><stop offset="1" stop-color="#06246b" stop-opacity=".34"></stop></linearGradient>
+<linearGradient id="steel" x1="0" x2="1"><stop offset="0" stop-color="#4a4a4c"></stop><stop offset=".22" stop-color="#f4f4f5"></stop><stop offset=".45" stop-color="#9d9da1"></stop><stop offset=".75" stop-color="#e2e2e5"></stop><stop offset="1" stop-color="#454548"></stop></linearGradient>
+<radialGradient id="shadow"><stop offset="0" stop-color="#000" stop-opacity=".4"></stop><stop offset="1" stop-color="#000" stop-opacity="0"></stop></radialGradient>
+</defs>
+<ellipse cx="90" cy="366" rx="74" ry="8" fill="url(#shadow)"></ellipse>
+<path d="M68 50H112V74C112 98 144 104 144 140V344Q144 366 122 366H58Q36 366 36 344V140C36 104 68 98 68 74Z" fill="url(#glass)"></path>
+<g clip-path="url(#in)">
+<g style="transform:translateY({{ y }});transition:transform .5s linear">
+<path d="M-80 0q20 -7 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0V300H-80Z" fill="#cdeeff" fill-opacity=".35" style="animation:wave 3.4s linear infinite reverse"></path>
+<path d="M-80 2q20 -5 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0V300H-80Z" fill="url(#water)" style="animation:wave 2.6s linear infinite"></path>
+<path d="M-80 2q20 -5 40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0t40 0" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1" style="animation:wave 2.6s linear infinite"></path>
+<circle cx="87" cy="136" r="1.9" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 3.7s ease-in -2.5s infinite"></circle><circle cx="96" cy="82" r="1.4" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.1s ease-in -4.0s infinite"></circle><circle cx="62" cy="99" r="0.9" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.5s ease-in -3.5s infinite"></circle><circle cx="58" cy="197" r="2.0" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.2s ease-in -3.1s infinite"></circle><circle cx="66" cy="57" r="1.4" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 2.7s ease-in -1.0s infinite"></circle><circle cx="72" cy="59" r="1.4" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 3.7s ease-in -4.2s infinite"></circle><circle cx="91" cy="148" r="1.4" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.2s ease-in -2.3s infinite"></circle><circle cx="74" cy="200" r="2.0" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.6s ease-in -3.5s infinite"></circle><circle cx="77" cy="88" r="1.1" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 2.8s ease-in -3.8s infinite"></circle><circle cx="83" cy="178" r="1.3" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.9s ease-in -4.2s infinite"></circle><circle cx="55" cy="85" r="1.9" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 3.7s ease-in -4.9s infinite"></circle><circle cx="83" cy="66" r="1.6" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.5s ease-in -1.3s infinite"></circle><circle cx="61" cy="103" r="2.0" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.4s ease-in -0.6s infinite"></circle><circle cx="72" cy="70" r="0.9" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width=".6" style="animation:rise 4.5s ease-in -0.9s infinite"></circle>
+</g>
+<rect x="36" y="50" width="108" height="316" fill="url(#depth)"></rect>
+<rect x="36" y="350" width="108" height="16" fill="#fff" opacity=".35"></rect>
+<rect x="45" y="132" width="7" height="210" rx="3.5" fill="#fff" opacity=".28"></rect>
+<rect x="59" y="140" width="2" height="196" rx="1" fill="#fff" opacity=".35"></rect>
+<rect x="130" y="136" width="3" height="204" rx="1.5" fill="#fff" opacity=".22"></rect>
+</g>
+<path d="M68 50H112V74C112 98 144 104 144 140V344Q144 366 122 366H58Q36 366 36 344V140C36 104 68 98 68 74Z" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="2"></path>
+<path d="M39 346Q42 363 60 363H120Q138 363 141 346" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2"></path>
+<rect x="66" y="48" width="48" height="8" rx="3" fill="#fff" opacity=".8"></rect>
+<rect x="63" y="8" width="54" height="42" rx="9" fill="url(#steel)"></rect>
+<path d="M64 38H116M64 43H116" stroke="#333" stroke-opacity=".35" stroke-width="1"></path>
+<path transform="translate(59.7 105) scale(.3)" d="M40 60H140C168 60 168 24 138 24C108 24 96 52 96 86V124C96 164 134 172 162 138" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"></path>
+<text x="92" y="171" text-anchor="middle" font-family="'Space Grotesk',sans-serif" font-size="12" font-weight="700" letter-spacing="4" fill="#fff">TSUYOKU</text>
+</svg>
+<div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div style="font-size:40px;font-weight:700;line-height:1"><span role="img" aria-label="{{ total }}" style="display:flex;height:1em;line-height:1"><sc-for list="{{ digits }}" as="d" hint-placeholder-count="3"><span aria-hidden="true" style="position:relative;display:block;overflow:hidden;height:1em;width:{{ d.w }}"><span style="position:absolute;left:0;right:0;text-align:center;animation:{{ d.inn }}">{{ d.c }}</span><span style="position:absolute;left:0;right:0;text-align:center;transform:translateY(-100%);animation:{{ d.out }}">{{ d.p }}</span></span></sc-for></span></div><div style="font-size:13px">ml so far</div></div><div style="text-align:right"><div style="font-size:40px;font-weight:700;line-height:1">{{ pct }}</div><div style="font-size:13px">of daily goal</div></div></div>
+<div style="margin-top:auto;background:#1a3fae;border-radius:34px;padding:18px 22px;display:flex;flex-direction:column;gap:14px">
+<div style="font-size:44px;font-weight:700">{{ amt }} ml</div>
+<div style="display:flex;gap:6px;align-items:flex-end;height:64px"><sc-for list="{{ ticks }}" as="t" hint-placeholder-count="8"><button type="button" onClick="{{ t.pick }}" aria-label="{{ t.label }}" style="flex:1;height:64px;border:0;background:transparent;padding:0;display:flex;align-items:flex-end"><span style="display:block;width:100%;height:{{ t.h }};border-radius:12px;background:{{ t.c }};transition:background .2s"></span></button></sc-for></div>
+<button type="button" onClick="{{ log }}" style="height:60px;border:0;border-radius:30px;background:#fff;color:#1a3fae;font-family:inherit;font-size:18px;font-weight:700">Log water</button>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { total: 750, prev: 750, target: 750, tick: 0, inc: 25, amt: 250 };
+log() {
+this.setState({target:this.state.target+this.state.amt, inc:this.state.amt/10});
+if (this.timer) return;
+this.timer=setInterval(()=>{const s=this.state; if(s.total>=s.target){this.stop(); return;} this.setState({prev:s.total,total:Math.min(s.target,s.total+s.inc),tick:s.tick+1});},140);
+}
+renderVals() {
+const s=this.state;
+const ticks=[1,2,3,4,5,6,7,8].map(k=>({label:(k*100)+' ml',h:(20+k*5.5)+'px',c:k*100<=s.amt?'#ffffff':'#5276dc',pick:()=>this.setState({amt:k*100})}));
+const p=Math.min(100,Math.round(s.total/25));
+return {ticks,amt:s.amt,total:s.total,digits:this.digitsFor(s.total,s.prev,s.tick,5),pct:p+'%',y:(360-p*2.5)+'px',log:()=>this.log()};
+}
+digitsFor(value, prev, tick, size) {
+const c=String(value).padStart(size,' '), p=String(prev).padStart(size,' '), k=tick%2?'A':'B';
+return c.split('').map((ch,i)=>{const same=ch===p[i];return {c:ch,p:p[i],w:ch===' '?'0em':'.64em',inn:same?'none':'in'+k+' .12s ease-out both',out:same?'outA 0s both':'out'+k+' .12s ease-out both'};});
+}
+stop() { clearInterval(this.timer); this.timer=null; }
+componentWillUnmount() { this.stop(); }
+}
+</script>
+</body>
+</html>
