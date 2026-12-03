@@ -58,6 +58,43 @@ and notifications when asked.
 `adb logcat -s ExerciseTrace` prints one line per camera frame (angles, phase, count, fps):
 send me that output if counting is off.
 
+## UI redesign (design/DESIGN.md)
+Every screen now follows `design/DESIGN.md` and its three mockups, rebuilt natively in Compose
+(no web views). UI only: counting, tracking and storage logic are unchanged, and every number
+on screen comes from your saved data. Built and unit-tested after each stage (all tests pass),
+each stage committed locally, not pushed. Checked on the Pixel 8 emulator; **not yet checked on
+your Nord 5**.
+
+1. **Theme and logo:** blue #2457E6 with ink cards and deep-blue nav, Space Grotesk bundled
+   (OFL licence in `assets/licenses`), squarish corners, springy 0.93 press. Looped-T logo mark
+   with the hop / spin / lid idle animation; new launcher icon (plus a themed monochrome icon).
+2. **Reps home:** tall D / W / M bars of saved reps (tap a bar), ink card with rolling count,
+   sets, best set, day streak and Start set, deep-blue bottom nav (Reps, Water, History). An
+   Exercises screen picks which exercise Reps shows and opens Trainer, Run and muscle-up steps.
+3. **Water:** glass bottle drawn from the mockup's paths, water only slightly darker than the
+   background, two-layer waves, 36 fizzing bubbles plus a burst when you log water, rising
+   100–800 ml pills and Log water. Goal, today's drinks and the last 14 days are in a dialog.
+4. **Exercise screens:** full-screen camera with an ink card (huge rolling count, set number,
+   best set, depth bar, guidance, squarish buttons). Trainer and muscle-up steps as ink cards.
+5. **Run, History, set video, permission and empty states:** same language. History uses the
+   same tall bar chart for all exercises and lists the sets in the picked bar.
+6. **Launch intro:** the logo draws itself, the O becomes a switch, everything settles into
+   the side-by-side logo; about 5 s, tap to skip, then it fades into Reps.
+
+Rolling numbers move from the highest place to the lowest, each trailing the one before
+(260 ms soft ease-out with a light fade); water counts up in steps.
+
+**Decisions:**
+- Daily goal and percent on Reps come from the trainer's plan for today and are hidden when
+  there's no plan (the app has no other daily rep goal).
+- All features are visible again (they were hidden to focus on push-ups); the water widget is
+  back on.
+- The intro is skipped after rotation, when a widget or notification opens a specific screen,
+  and when the phone's "Remove animations" setting is on.
+- No settings screen exists, so none was designed; dialogs and the permission screen follow the
+  design.
+- Rep haptics stay off (the phone lies on the floor); taps, saves and deletes buzz.
+
 # Stage log
 
 Decisions made without asking are marked **Decision**.
