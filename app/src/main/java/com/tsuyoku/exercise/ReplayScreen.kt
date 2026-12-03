@@ -24,6 +24,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.ui.components.ScreenScaffold
+import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.theme.TsuyokuColors
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.clip
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,25 +42,28 @@ fun ReplayScreen(sessionId: String, onBack: () -> Unit) {
     val session = log.sessions.firstOrNull { it.id == sessionId }
     val file = session?.recording?.let { RecordingFiles.file(context, it) }
 
-    ScreenScaffold(title = "Replay", onBack = onBack) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+    ScreenScaffold(title = "Set video", onBack = onBack) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             if (session == null || file == null || !file.exists()) {
-                Text(
-                    "This recording isn't available any more.",
-                    modifier = Modifier.fillMaxWidth().padding(32.dp),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                InkCard {
+                    Text("This video isn't on the phone any more.", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
+                    Text("It may have been deleted with its set.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
+                }
                 return@Column
             }
             val format = remember { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT) }
-            Text(
-                "${session.reps} ${session.type.label.lowercase()} · " +
-                    Instant.ofEpochMilli(session.startedAtMs).atZone(ZoneId.systemDefault()).format(format),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+                Text("${session.reps}", style = MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
+                Column(Modifier.padding(start = 12.dp, bottom = 4.dp)) {
+                    Text(if (session.reps == 1) session.type.singular else session.type.label.lowercase(), style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
+                    Text(
+                        Instant.ofEpochMilli(session.startedAtMs).atZone(ZoneId.systemDefault()).format(format),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TsuyokuColors.White.copy(alpha = 0.8f),
+                    )
+                }
+            }
+            Box(Modifier.fillMaxSize().clip(Corners.Card).background(TsuyokuColors.Ink), contentAlignment = Alignment.Center) {
                 val videoView = remember {
                     VideoView(context).apply {
                         val controls = MediaController(context)

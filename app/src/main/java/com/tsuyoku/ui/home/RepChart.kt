@@ -22,7 +22,7 @@ data class RepPeriod(
 )
 
 /**
- * Buckets saved sets of one exercise into the bars of the D / W / M chart:
+ * Buckets saved sets (of one exercise, or all) into the bars of the D / W / M chart:
  * - Day: today in six windows (before 9 am, then every 3 hours), labelled 6a … 9p.
  * - Week: the last 7 days, today last.
  * - Month: the last 4 weeks of 7 days, this week (W4) last.
@@ -34,13 +34,14 @@ object RepChart {
 
     fun periods(
         sessions: List<WorkoutSession>,
-        type: ExerciseType,
+        /** One exercise, or null for every exercise together (History). */
+        type: ExerciseType?,
         range: ChartRange,
         today: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
     ): List<RepPeriod> {
-        val sets = sessions.filter { it.type == type }
+        val sets = sessions.filter { type == null || it.type == type }
         fun period(label: String, description: String, startMs: Long, endMs: Long): RepPeriod {
             val inside = sets.filter { it.startedAtMs in startMs until endMs }
             return RepPeriod(label, description, startMs, endMs, inside.sumOf { it.reps }, inside.size)

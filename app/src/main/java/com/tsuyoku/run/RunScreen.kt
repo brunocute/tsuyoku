@@ -28,12 +28,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +62,13 @@ import com.tsuyoku.ui.components.GroupHeading
 import com.tsuyoku.ui.components.Panel
 import com.tsuyoku.ui.components.ScreenPadding
 import com.tsuyoku.ui.components.Stat
+import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.PrimaryButton
+import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.SecondaryButton
+import com.tsuyoku.ui.theme.TsuyokuColors
+import androidx.compose.foundation.layout.width
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -153,9 +157,38 @@ fun RunScreen(
             contentPadding = ScreenPadding,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { LiveStats(snapshot) }
+            // Map on top, then the ink card with the live numbers and the run controls.
+            item { map(snapshot, hasLocation, Modifier.fillMaxWidth().height(300.dp).clip(Corners.Card)) }
 
-            item { map(snapshot, hasLocation, Modifier.fillMaxWidth().height(340.dp).clip(MaterialTheme.shapes.large)) }
+            item {
+                InkCard(spacing = 8.dp) {
+                    LiveStats(snapshot)
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (snapshot.state) {
+                            RunState.IDLE, RunState.FINISHED -> PrimaryButton(
+                                if (snapshot.state == RunState.FINISHED) "Start another run" else "Start run",
+                                onClick = ::startRun,
+                                modifier = Modifier.weight(1f),
+                            )
+                            RunState.RUNNING -> {
+                                SecondaryButton("Pause", onClick = { RunService.send(context, RunService.ACTION_PAUSE) }, modifier = Modifier.weight(1f), height = 54.dp)
+                                StopButton(context, Modifier.weight(1f))
+                            }
+                            RunState.PAUSED -> {
+                                SecondaryButton("Resume", onClick = { RunService.send(context, RunService.ACTION_RESUME) }, modifier = Modifier.weight(1f), height = 54.dp)
+                                StopButton(context, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    if (snapshot.state == RunState.FINISHED) {
+                        Text(
+                            "Run saved: ${RunMath.formatKm(snapshot.distanceM)} km in ${formatDuration(snapshot.activeMs)}.",
+                            color = TsuyokuColors.BarIdle,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
 
             item {
                 when {
@@ -175,38 +208,9 @@ fun RunScreen(
                 }
             }
 
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (snapshot.state) {
-                        RunState.IDLE, RunState.FINISHED -> Button(
-                            onClick = ::startRun,
-                            modifier = Modifier.weight(1f).height(56.dp),
-                        ) { Text(if (snapshot.state == RunState.FINISHED) "Start another run" else "Start run") }
-                        RunState.RUNNING -> {
-                            FilledTonalButton(onClick = { RunService.send(context, RunService.ACTION_PAUSE) }, Modifier.weight(1f).height(56.dp)) { Text("Pause") }
-                            StopButton(context, Modifier.weight(1f))
-                        }
-                        RunState.PAUSED -> {
-                            Button(onClick = { RunService.send(context, RunService.ACTION_RESUME) }, Modifier.weight(1f).height(56.dp)) { Text("Resume") }
-                            StopButton(context, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            if (snapshot.state == RunState.FINISHED) {
-                item {
-                    Text(
-                        "Run saved: ${RunMath.formatKm(snapshot.distanceM)} km in ${formatDuration(snapshot.activeMs)}.",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-
             item { GroupHeading("Saved runs") }
             if (runs.runs.isEmpty()) {
-                item { Text("Finished runs are saved here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("Finished runs are saved here.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White.copy(alpha = 0.85f)) }
             }
             items(runs.runs.sortedByDescending { it.startedAtMs }, key = { it.id }) { run ->
                 SavedRunRow(run, onDelete = { scope.launch { container.runs.delete(run.id) } })
@@ -217,10 +221,7 @@ fun RunScreen(
 
 @Composable
 private fun StopButton(context: Context, modifier: Modifier) {
-    OutlinedButton(
-        onClick = { RunService.send(context, RunService.ACTION_STOP) },
-        modifier = modifier.height(56.dp),
-    ) { Text("Stop and save") }
+    PrimaryButton("Stop and save", onClick = { RunService.send(context, RunService.ACTION_STOP) }, modifier = modifier)
 }
 
 @Composable
@@ -234,12 +235,15 @@ private fun LiveStats(s: RunSnapshot) {
                 RunState.FINISHED -> "Finished"
             },
             style = MaterialTheme.typography.titleSmall,
-            color = if (s.state == RunState.RUNNING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (s.state == RunState.RUNNING) TsuyokuColors.BarIdle else TsuyokuColors.Muted,
         )
-        Text(formatDuration(s.activeMs), style = MaterialTheme.typography.displayLarge)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Stat(RunMath.formatKm(s.distanceM), "km", Modifier.weight(1f))
+        // Distance leads, like the rep count on the other cards; time and pace roll beside it.
+        Row(verticalAlignment = Alignment.Bottom) {
+            RollingNumber(RunMath.formatKm(s.distanceM), MaterialTheme.typography.displayLarge, color = TsuyokuColors.White)
+            Text(" km", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 10.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Stat(formatDuration(s.activeMs), "time", Modifier.weight(1f))
             Stat(RunMath.formatPace(s.averagePace), "average per km", Modifier.weight(1f))
             Stat(RunMath.formatPace(s.currentPace), "now per km", Modifier.weight(1f))
         }
@@ -249,7 +253,7 @@ private fun LiveStats(s: RunSnapshot) {
                 "GPS accurate to ${s.lastAccuracyM?.toInt() ?: "?"} m. ${s.acceptedFixes} points kept, ${s.rejectedFixes} filtered" +
                     (s.lastRejectReason?.let { " (last: $it)" } ?: "") + ".",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = TsuyokuColors.Muted,
             )
         }
     }
@@ -257,10 +261,12 @@ private fun LiveStats(s: RunSnapshot) {
 
 @Composable
 private fun Notice(text: String, actionLabel: String = "Settings", onFix: (() -> Unit)? = null) {
-    Panel(color = MaterialTheme.colorScheme.primaryContainer) {
+    Panel(color = TsuyokuColors.Deep) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            if (onFix != null) Button(onClick = onFix, modifier = Modifier.padding(start = 12.dp)) { Text(actionLabel) }
+            Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            if (onFix != null) {
+                PrimaryButton(actionLabel, onClick = onFix, modifier = Modifier.padding(start = 12.dp).width(120.dp), height = 44.dp)
+            }
         }
     }
 }
@@ -268,24 +274,29 @@ private fun Notice(text: String, actionLabel: String = "Settings", onFix: (() ->
 @Composable
 private fun SavedRunRow(run: SavedRun, onDelete: () -> Unit) {
     val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).background(TsuyokuColors.Ink, Corners.Card).padding(start = 18.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             RunMath.formatKm(run.distanceM),
             style = MaterialTheme.typography.headlineMedium,
+            color = TsuyokuColors.White,
             modifier = Modifier.widthIn(min = 72.dp).padding(end = 12.dp),
         )
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
                 "km in ${formatDuration(run.activeDurationMs)}, ${RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs))} per km",
                 style = MaterialTheme.typography.titleMedium,
+                color = TsuyokuColors.White,
             )
             Text(
                 Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(format),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = TsuyokuColors.Muted,
             )
         }
-        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete run", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete run", tint = TsuyokuColors.Muted) }
     }
 }
 
@@ -293,13 +304,13 @@ private fun SavedRunRow(run: SavedRun, onDelete: () -> Unit) {
 @Composable
 fun RouteSketch(segments: List<List<RunPoint>>, modifier: Modifier = Modifier) {
     val points = segments.flatten()
-    val routeColor = MaterialTheme.colorScheme.primary
-    val dotColor = MaterialTheme.colorScheme.onSurface
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
+    val routeColor = TsuyokuColors.BarIdle
+    val dotColor = TsuyokuColors.White
+    Box(modifier.background(TsuyokuColors.Ink, Corners.Card), contentAlignment = Alignment.Center) {
         if (points.size < 2) {
             Text(
                 "Your route appears here once GPS has a fix and you start moving.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = TsuyokuColors.Muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(24.dp),
             )

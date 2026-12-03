@@ -92,6 +92,7 @@ import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.ui.components.Corners
 import com.tsuyoku.ui.components.InkCard
 import com.tsuyoku.ui.components.LogoMark
+import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.theme.TsuyokuColors
@@ -446,29 +447,23 @@ private fun RecordingBadge(sinceMs: Long, notice: String?) {
 @Composable
 private fun PermissionRequest(title: String, blocked: Boolean, onBack: () -> Unit, onRequest: () -> Unit) {
     ScreenScaffold(title = title, onBack = onBack) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text("Camera access needed", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "Tsuyoku watches your reps through the camera to count them. Video is processed " +
-                    "on this phone and never sent anywhere.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val interaction = remember { MutableInteractionSource() }
-            Button(
-                onClick = onRequest,
-                interactionSource = interaction,
-                modifier = Modifier.fillMaxWidth().height(56.dp).pressScale(interaction, 0.96f),
-            ) { Text(if (blocked) "Open Settings" else "Allow camera", style = MaterialTheme.typography.titleMedium) }
-            if (blocked) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
+            InkCard(spacing = 12.dp) {
+                Text("Camera access needed", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
                 Text(
-                    "Android won't ask again. In Settings, open Permissions, then Camera, and choose Allow.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Tsuyoku watches your reps through the camera to count them. Video is processed " +
+                        "on this phone and never sent anywhere.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TsuyokuColors.Muted,
                 )
+                PrimaryButton(if (blocked) "Open Settings" else "Allow camera", onClick = onRequest, modifier = Modifier.padding(top = 8.dp))
+                if (blocked) {
+                    Text(
+                        "Android won't ask again. In Settings, open Permissions, then Camera, and choose Allow.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TsuyokuColors.Muted,
+                    )
+                }
             }
         }
     }

@@ -138,7 +138,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             )
         }
         composable(Routes.HISTORY) { entry ->
-            HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
+            HistoryScreen(onTab = { nav.tabFrom(entry, it) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
         }
         composable(Routes.PUSH_UPS) { entry ->
             ExerciseRoute(ExerciseType.PUSH_UP, onBack = { nav.backFrom(entry) })

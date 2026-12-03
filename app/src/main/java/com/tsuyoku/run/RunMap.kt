@@ -10,7 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
+import com.tsuyoku.ui.components.SecondaryButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -159,7 +159,7 @@ fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier =
         if (follow && me != null) map?.animateCamera(CameraUpdateFactory.newCameraPosition(followCamera(snapshot, me)), 800)
     }
 
-    Box(modifier.clip(MaterialTheme.shapes.medium)) {
+    Box(modifier.clip(com.tsuyoku.ui.components.Corners.Card)) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         Text(
             MAP_ATTRIBUTION,
@@ -172,13 +172,16 @@ fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier =
                 .padding(horizontal = 4.dp, vertical = 1.dp),
         )
         if (!follow) {
-            FilledTonalButton(
+            SecondaryButton(
+                "Re-center",
                 onClick = {
                     follow = true
                     snapshot.lastFix?.let { map?.animateCamera(CameraUpdateFactory.newCameraPosition(followCamera(snapshot, it)), 800) }
                 },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-            ) { Text("Re-center") }
+                container = TsuyokuColors.Ink,
+                height = 44.dp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+            )
         }
     }
 }
