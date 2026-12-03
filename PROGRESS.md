@@ -11,12 +11,31 @@ Resume from the first item that isn't done.
 - [x] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
 - [x] Part A: notifications
 - [x] Part B: widgets
-- [ ] Part C: UI polish (+ wheel pickers for age, height, weight)
+- [x] Part C: UI polish (+ wheel pickers for age, height, weight)
 - [ ] Part D: tab switching
 - [ ] Part E1: Daybreak animation
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Part C: UI polish
+- **Wheel pickers** (your request): one WheelPicker component, a horizontal drum you drag. The
+  centre value is large and sharp; neighbours shrink, fade, blur (Android 12+) and turn away like a
+  wheel bent away from you. It flings with momentum, snaps to each value, uses tabular digits so
+  spacing never jumps, and clicks with a sound and a haptic tick as each value passes the centre.
+  Tap a value to pick it. TalkBack reads it and can adjust it. With animations off: no blur or
+  tilt. Used for age, height and weight (About you, in setup and Settings), the step and water
+  goals in Settings, and the Workout tab's daily-goal and log-amount dialogs. A field that isn't
+  set says "Not set: drag or tap to choose" and saves nothing until you do.
+- Checked at 1.3x font on all four tabs and on a small 360x640 dp screen at 1.3x font. Fixed:
+  "Log by hand" clipped at large text (now sizes to its text), the Workout hint row overlapping
+  History and + on narrow screens (now one row where the hint shortens first), quiet hours
+  "to" floating oddly (From and Until rows), the 2x1 streak widget clipping its number.
+- **Calories consistency:** the Steps tab showed a generic 0.04 kcal per step that ignored your
+  details. It now uses the same estimate as the Calories screen, and says "add details" instead
+  of a number when details are missing (test added).
+- On a very short screen (360x640 dp) with large text the Workout chart has no room and is
+  left out rather than squeezed; the Nord 5 is much taller.
 
 ## Part B: widgets
 Ten widgets built with Jetpack Glance 1.1.1, on the app's indigo gradient card (opaque, so they

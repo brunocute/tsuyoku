@@ -123,6 +123,7 @@ fun StepsScreen() {
     val context = LocalContext.current
     val container = context.appContainer
     val settings by container.settings.state.collectAsStateWithLifecycle()
+    val profile by container.profile.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val reduce = rememberReduceMotion()
     val source = settings.stepSource ?: StepSource.HEALTH_CONNECT
@@ -239,7 +240,9 @@ fun StepsScreen() {
         GlassCard {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 EstimateStat(if (history == null) "–" else String.format(Locale.getDefault(), "%.1f", StepMath.km(value)), "km")
-                EstimateStat(if (history == null) "–" else StepMath.kcal(value).toString(), "kcal")
+                // Same estimate as the Calories screen; needs your details rather than guessing.
+                val kcal = if (history == null) null else com.tsuyoku.data.Calories.forSteps(value, profile)
+                EstimateStat(kcal?.let { "${Math.round(it)}" } ?: "–", if (kcal == null && history != null) "kcal (add details)" else "kcal")
                 EstimateStat(if (history == null) "–" else StepMath.activeMinutes(value).toString(), "active min")
             }
             Text("Estimated from steps", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)

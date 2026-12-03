@@ -25,6 +25,9 @@ import com.tsuyoku.appContainer
 import com.tsuyoku.data.Profile
 import com.tsuyoku.data.Sex
 import com.tsuyoku.ui.components.TsuDialog
+import com.tsuyoku.ui.components.WheelPicker
+import com.tsuyoku.ui.components.glass
+import androidx.compose.foundation.layout.padding
 import com.tsuyoku.ui.setup.OptionCard
 import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.launch
@@ -41,16 +44,24 @@ fun ProfileFields(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NumberField("Age", profile.ageOn(java.time.LocalDate.now())?.toString(), "years", Modifier.weight(1f)) { text ->
-                text.toIntOrNull()?.takeIf { it in Profile.MIN_AGE..Profile.MAX_AGE }?.let { scope.launch { repo.setAge(it) }; true } ?: false
-            }
-            NumberField("Height", profile.heightCm?.toString(), "cm", Modifier.weight(1f)) { text ->
-                text.toIntOrNull()?.takeIf { it in 100..230 }?.let { scope.launch { repo.setHeight(it) }; true } ?: false
-            }
-            NumberField("Weight", profile.weightKg?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }, "kg", Modifier.weight(1f), decimal = true) { text ->
-                text.replace(',', '.').toDoubleOrNull()?.takeIf { it in 15.0..250.0 }?.let { scope.launch { repo.setWeight(it) }; true } ?: false
-            }
+        val today = java.time.LocalDate.now()
+        WheelField("Age", profile.ageOn(today)?.let { "$it years" }) {
+            WheelPicker(
+                values = Ages, selected = profile.ageOn(today) ?: 30, label = { "$it" }, unit = "years", description = "Age",
+                onSelect = { scope.launch { repo.setAge(it) } },
+            )
+        }
+        WheelField("Height", profile.heightCm?.let { "$it cm" }) {
+            WheelPicker(
+                values = Heights, selected = profile.heightCm ?: 170, label = { "$it" }, unit = "cm", description = "Height", itemWidth = 84.dp,
+                onSelect = { scope.launch { repo.setHeight(it) } },
+            )
+        }
+        WheelField("Weight", profile.weightKg?.let { "${formatKg(it)} kg" }) {
+            WheelPicker(
+                values = Weights, selected = profile.weightKg ?: 70.0, label = { formatKg(it) }, unit = "kg", description = "Weight", itemWidth = 92.dp,
+                onSelect = { scope.launch { repo.setWeight(it) } },
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (sex in Sex.entries) {
@@ -80,30 +91,22 @@ fun ProfileFields(modifier: Modifier = Modifier) {
     }
 }
 
-/** A number box that saves when the text is valid and shows a hint when it isn't. */
+private val Ages = (Profile.MIN_AGE..Profile.MAX_AGE).toList()
+private val Heights = (100..230).toList()
+private val Weights = (30..500).map { it / 2.0 } // 15.0 to 250.0 kg in half kilos
+
+private fun formatKg(kg: Double) = if (kg % 1.0 == 0.0) kg.toInt().toString() else "%.1f".format(kg)
+
+/** A title with the saved value (or "not set, drag or tap to choose") above its wheel. */
 @Composable
-private fun NumberField(label: String, value: String?, unit: String, modifier: Modifier, decimal: Boolean = false, onValid: (String) -> Boolean) {
-    var text by remember(value) { mutableStateOf(value ?: "") }
-    var bad by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { t ->
-            text = t.filter { it.isDigit() || (decimal && (it == '.' || it == ',')) }.take(5)
-            bad = text.isNotEmpty() && !onValid(text)
-        },
-        label = { Text(label) },
-        suffix = { Text(unit) },
-        singleLine = true,
-        isError = bad,
-        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = ImeAction.Next),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = TsuyokuColors.White, unfocusedTextColor = TsuyokuColors.White,
-            focusedBorderColor = TsuyokuColors.Lime, unfocusedBorderColor = TsuyokuColors.GlassBorder,
-            focusedLabelColor = TsuyokuColors.Lime, unfocusedLabelColor = TsuyokuColors.Muted,
-            cursorColor = TsuyokuColors.Lime, focusedSuffixColor = TsuyokuColors.Muted, unfocusedSuffixColor = TsuyokuColors.Muted,
-        ),
-        modifier = modifier,
-    )
+private fun WheelField(title: String, value: String?, wheel: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().glass(com.tsuyoku.ui.components.Corners.Card).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+            Text(value ?: "Not set: drag or tap to choose", style = MaterialTheme.typography.labelSmall, color = if (value == null) TsuyokuColors.Lime else TsuyokuColors.Muted)
+        }
+        wheel()
+    }
 }
 
 /** The details in a dialog (Home's one-time card, the Calories screen). */

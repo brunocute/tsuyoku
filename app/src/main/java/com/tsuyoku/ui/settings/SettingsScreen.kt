@@ -166,14 +166,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Section("Daily goals")
-            GoalRow("Steps", "%,d".format(settings.stepGoal),
-                onMinus = { scope.launch { container.settings.setStepGoal((settings.stepGoal - 500).coerceIn(1_000, 40_000)) } },
-                onPlus = { scope.launch { container.settings.setStepGoal((settings.stepGoal + 500).coerceIn(1_000, 40_000)) } },
-            )
-            GoalRow("Water", "${water.goalMl} ml",
-                onMinus = { scope.launch { container.water.setGoal((water.goalMl - 250).coerceIn(500, 6_000)) } },
-                onPlus = { scope.launch { container.water.setGoal((water.goalMl + 250).coerceIn(500, 6_000)) } },
-            )
+            GoalWheel("Steps", StepGoals, settings.stepGoal.coerceIn(1_000, 40_000) / 500 * 500, { "%,d".format(it) }, "steps", 92.dp) {
+                scope.launch { container.settings.setStepGoal(it) }
+            }
+            GoalWheel("Water", WaterGoals, water.goalMl.coerceIn(500, 6_000) / 250 * 250, { "%,d".format(it) }, "ml", 92.dp) {
+                scope.launch { container.water.setGoal(it) }
+            }
 
             Section("Timetable")
             SlotActivity.entries.forEachIndexed { index, activity ->
@@ -492,3 +490,15 @@ private val WidgetChoices: List<Pair<String, Class<*>>> = listOf(
     "Sun and weather (4×2)" to com.tsuyoku.widgets.SkyWidgetReceiver::class.java,
     "Dashboard (4×4)" to com.tsuyoku.widgets.DashboardWidgetReceiver::class.java,
 )
+
+private val StepGoals = (1_000..40_000 step 500).toList()
+private val WaterGoals = (500..6_000 step 250).toList()
+
+/** A daily goal on a drag wheel (Settings.dc.html daily goals, as a wheel). */
+@Composable
+private fun GoalWheel(label: String, values: List<Int>, selected: Int, format: (Int) -> String, unit: String, itemWidth: androidx.compose.ui.unit.Dp, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().glass(Corners.Card).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
+        com.tsuyoku.ui.components.WheelPicker(values = values, selected = selected, onSelect = onSelect, label = format, unit = unit, itemWidth = itemWidth, description = "$label goal")
+    }
+}

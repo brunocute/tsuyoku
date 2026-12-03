@@ -90,7 +90,6 @@ class StepMathTest {
     @Test
     fun estimates() {
         assertEquals(7.5, StepMath.km(10_000), 1e-9)
-        assertEquals(400, StepMath.kcal(10_000))
         assertEquals(91, StepMath.activeMinutes(10_000))
     }
 }

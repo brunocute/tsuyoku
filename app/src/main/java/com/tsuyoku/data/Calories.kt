@@ -185,6 +185,13 @@ object Calories {
         if (speed < 0.5) 0.0 else cadence * ms / 60_000.0
     }
 
+    /** Active kcal for [steps] of everyday walking (null when profile details are missing). */
+    fun forSteps(steps: Int, p: Profile, day: LocalDate = LocalDate.now()): Double? {
+        val rest = restingKcalPerDay(p, day) ?: return null
+        val age = p.ageOn(day) ?: return null
+        return activeKcal(metFor(Kind.WALK_STEPS, age), rest, steps / EVERYDAY_STEPS_PER_MIN)
+    }
+
     /** Estimated active time of a strength set: the counted set's own duration, else ~3 s per rep. */
     fun strengthMinutes(s: WorkoutSession): Double {
         val measured = (s.endedAtMs - s.startedAtMs) / 60_000.0

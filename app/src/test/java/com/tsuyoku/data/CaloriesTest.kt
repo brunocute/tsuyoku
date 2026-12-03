@@ -122,4 +122,11 @@ class CaloriesTest {
         assertEquals("about 220 kcal", Calories.format(218.4))
         assertEquals("about 56 kcal", Calories.format(56.1))
     }
+
+    @Test
+    fun stepsTabUsesTheSameEstimate() {
+        // 10,000 steps = 100 min of everyday walking (3.8): 2.8 × 1648.75 / 1440 × 100 = 320.59
+        assertEquals(320.59, Calories.forSteps(10_000, man, day)!!, 0.01)
+        assertNull(Calories.forSteps(10_000, Profile(), day))
+    }
 }

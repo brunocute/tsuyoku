@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -202,21 +203,22 @@ fun WorkoutScreen(
                         editing = it
                     },
                 )
-                Box(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                Row(
-                    Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (extra != null) {
-                        Text(
-                            extra.chip,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                            color = TsuyokuColors.Ink,
-                            modifier = Modifier.background(TsuyokuColors.White, Corners.Chip).padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    } else {
-                        Text("Hold a workout to change it", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                // Hint (or the workout picked with +), History, then the + tucked at the end. The
+                // hint gives way first on narrow screens or large text, so nothing overlaps.
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        if (extra != null) {
+                            Text(
+                                extra.chip,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                color = TsuyokuColors.Ink,
+                                maxLines = 1,
+                                modifier = Modifier.background(TsuyokuColors.White, Corners.Chip).padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        } else {
+                            Text("Hold a workout to change it", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(
@@ -229,11 +231,11 @@ fun WorkoutScreen(
                             "History",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                             color = TsuyokuColors.White,
+                            maxLines = 1,
                             modifier = Modifier.glass(Corners.Chip).padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
-                }
-                PlusButton(onClick = { choosing = true }, modifier = Modifier.align(Alignment.CenterEnd))
+                    PlusButton(onClick = { choosing = true })
                 }
             }
 
@@ -296,7 +298,7 @@ fun WorkoutScreen(
                     modifier = Modifier.weight(1f),
                 )
                 // Camera counting can always be skipped: log the set by hand instead.
-                if (type.camera) SecondaryButton("Log by hand", onClick = { showLog = true }, height = 54.dp, modifier = Modifier.width(132.dp))
+                if (type.camera) SecondaryButton("Log by hand", onClick = { showLog = true }, height = 54.dp, modifier = Modifier.widthIn(min = 120.dp))
             }
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable(role = Role.Button) { onStartCounter(null) },
@@ -342,11 +344,14 @@ fun WorkoutScreen(
                 showGoal = false
             },
         ) {
-            Stepper(
-                value = draft.toString(),
+            val goalValues = remember(type) { (Goals.step(type)..type.measure.max step Goals.step(type)).toList() }
+            com.tsuyoku.ui.components.WheelPicker(
+                values = goalValues,
+                selected = goalValues.minByOrNull { kotlin.math.abs(it - draft) } ?: draft,
+                onSelect = { draft = it },
+                label = { it.toString() },
                 unit = type.measure.short,
-                onMinus = { draft = Goals.clamp(type, draft - Goals.step(type)) },
-                onPlus = { draft = Goals.clamp(type, draft + Goals.step(type)) },
+                description = "Daily goal",
             )
             if (planned) {
                 Text(
@@ -371,11 +376,14 @@ fun WorkoutScreen(
                 showLog = false
             },
         ) {
-            Stepper(
-                value = amount.toString(),
+            val logValues = remember(type) { (m.logStep..m.max step m.logStep).toList() }
+            com.tsuyoku.ui.components.WheelPicker(
+                values = logValues,
+                selected = logValues.minByOrNull { kotlin.math.abs(it - amount) } ?: amount,
+                onSelect = { amount = it },
+                label = { it.toString() },
                 unit = m.short,
-                onMinus = { amount = max(m.logStep, amount - m.logStep) },
-                onPlus = { amount = minOf(m.max, amount + m.logStep) },
+                description = "Amount",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (add in m.quickAdds) {

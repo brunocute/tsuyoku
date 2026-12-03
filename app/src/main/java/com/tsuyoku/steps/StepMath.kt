@@ -118,7 +118,6 @@ object StepMath {
 
     // Estimates, as the brief defines them.
     fun km(steps: Int): Double = steps * 0.00075
-    fun kcal(steps: Int): Int = (steps * 0.04).roundToInt()
     fun activeMinutes(steps: Int): Int = (steps / 110.0).roundToInt()
 }
 
