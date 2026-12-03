@@ -4,7 +4,7 @@
 Resume from the first item that isn't done.
 
 - [x] Phase 1: runs, GPS and calories
-- [ ] Phase 2: muscle-up counter (bar lock, video testing, zero-count tests)
+- [x] Phase 2: muscle-up counter (bar lock, video testing, zero-count tests)
 - [ ] Phase 3: camera counting for squats, sit-ups, dips, lunges, plank (one at a time)
 - [ ] Phase 4: 3-4 more camera exercises
 - [ ] Phase 5: app shortcuts
@@ -17,6 +17,33 @@ Resume from the first item that isn't done.
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Phase 2: muscle-up counter (still beta)
+- **Bug proved:** standing and raising the arms straight up, then straight down, counted 3
+  muscle-ups in 4 tries with the old tracker (MuscleUpTrackerTest.armRaisesWhileStandingNeverCount).
+- **Rebuilt tracker:** uses the pull-up BarLock (hang still with hands above the shoulders; the
+  bar is where the hands stay). A rep must go hang (straight arms) → pull → transition (shoulders
+  at the bar) → support lockout (shoulders above the bar, straight arms) → hang. Hands moving off
+  the bar drops the rep. Joints hidden by the bar for up to 1.5 s keep the rep alive. Works from
+  the front or the side (one arm visible; body scale falls back to upper-arm length).
+  Rejections say why: no lockout on top, pull higher and turn over, hands left the bar, too fast.
+- **Zero-count tests (synthetic):** arm raises, pull-ups only, dips only, swinging while
+  hanging, jumping to support then dropping off, walking past. Counting tests: front view, side
+  view with one arm, joints hidden mid-turnover, each strictness level.
+- **"Test with a video"** (camera screen, every camera exercise): pick a video, it runs the same
+  ML Kit pose model and counter at 15 frames per second, then shows the count, each frame with its
+  skeleton (scrub slider), a phase timeline with counted and rejected ticks, what happened when,
+  and "Export pose trace". Checked on the emulator with a screen recording (no person, counted 0;
+  about 30 s to analyse 5 s there). Not tried with real exercise footage.
+- **Traces as fixtures:** PoseTrace format and a test that replays every
+  `src/test/resources/posetraces/<exercise>__count<N>__*.csv` through the matching counter.
+- **Footage needed to drop the beta label** (filmed with permission, or openly licensed, e.g.
+  CC BY on Wikimedia Commons; nothing was downloaded): at least 3 different people, each filming
+  5+ strict muscle-ups and 5+ kipping ones, from the front and from the side (phone 3 m away,
+  bar and whole upper body in frame, 1080p, steady). Plus failures that must count 0 from the
+  same setups: pull-ups that don't turn over, chicken-wing attempts, jumping to support,
+  negatives only. Run each through "Test with a video", export the trace, name it
+  `muscle_up__count<N>__<note>.csv` and add it to the test fixtures.
 
 ## Phase 1: runs, GPS and calories (design/NEXT.md)
 Checked on the Pixel 8 emulator with GPX routes; **not yet run outdoors on the Nord 5**.

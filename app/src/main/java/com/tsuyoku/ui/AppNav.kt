@@ -46,6 +46,8 @@ object Routes {
     const val RUN = "run"
     const val SETTINGS = "settings"
     const val CALORIES = "calories"
+    const val VIDEO_TEST = "videotest/{type}"
+    fun videoTest(type: ExerciseType) = "videotest/${type.name}"
     const val TRAINER = "trainer"
     const val MUSCLE_UPS = "muscleups"
     const val REPLAY = "replay/{id}"
@@ -131,20 +133,24 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
         }
+        composable(Routes.VIDEO_TEST) { entry ->
+            val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.PUSH_UP)
+            com.tsuyoku.exercise.VideoTestScreen(type, onBack = { nav.backFrom(entry) })
+        }
         composable(Routes.PUSH_UPS) { entry ->
-            ExerciseRoute(ExerciseType.PUSH_UP, onBack = { nav.backFrom(entry) })
+            ExerciseRoute(ExerciseType.PUSH_UP, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(ExerciseType.PUSH_UP)) })
         }
         composable(Routes.REPLAY) { entry ->
             ReplayScreen(sessionId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.backFrom(entry) })
         }
         composable(Routes.PULL_UPS) { entry ->
-            ExerciseRoute(ExerciseType.PULL_UP, onBack = { nav.backFrom(entry) })
+            ExerciseRoute(ExerciseType.PULL_UP, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(ExerciseType.PULL_UP)) })
         }
         composable(Routes.MUSCLE_UPS) { entry ->
             MuscleUpScreen(onBack = { nav.backFrom(entry) }, onOpenCounter = { nav.openFrom(entry, Routes.MUSCLE_UP_COUNTER) })
         }
         composable(Routes.MUSCLE_UP_COUNTER) { entry ->
-            ExerciseRoute(ExerciseType.MUSCLE_UP, onBack = { nav.backFrom(entry) })
+            ExerciseRoute(ExerciseType.MUSCLE_UP, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(ExerciseType.MUSCLE_UP)) })
         }
         composable(Routes.TRAINER) { entry ->
             TrainerScreen(onBack = { nav.backFrom(entry) }, onOpenExercise = { type ->

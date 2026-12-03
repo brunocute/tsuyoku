@@ -191,7 +191,7 @@ class StrictnessTest {
             }
             return muPose(above, bend)
         }
-        repeat(10) { feed(at(0.0)) }
+        repeat(20) { feed(at(0.0)) } // hang still first so the bar lock takes
         repeat(reps) {
             for (i in 1..20) feed(at(i / 20.0))
             repeat(6) { feed(at(1.0)) }

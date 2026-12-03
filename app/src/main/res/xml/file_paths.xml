@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Only the raw GPS logs can be shared. -->
+    <!-- Only raw GPS logs and exported pose traces can be shared. -->
     <files-path name="gpslogs" path="gpslogs/" />
+    <files-path name="posetraces" path="posetraces/" />
 </paths>

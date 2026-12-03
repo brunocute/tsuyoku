@@ -111,7 +111,7 @@ import kotlinx.coroutines.launch
 
 /** Camera rep counter for any [ExerciseType]: asks for camera permission, then counts. */
 @Composable
-fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit) {
+fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit, onVideoTest: (() -> Unit)? = null) {
     val viewModel: ExerciseViewModel = viewModel(key = "exercise-$type", factory = ExerciseViewModel.factory(type))
     val context = LocalContext.current
     fun hasCamera() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -135,7 +135,7 @@ fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit) {
     }
 
     if (granted) {
-        ExerciseScreen(viewModel, onBack)
+        ExerciseScreen(viewModel, onBack, onVideoTest)
     } else {
         PermissionRequest(
             title = type.label,
@@ -157,7 +157,7 @@ fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @androidx.annotation.OptIn(TransformExperimental::class)
 @Composable
-private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
+private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onVideoTest: (() -> Unit)?) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_FRONT) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
@@ -307,6 +307,7 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
                         onClick = { Haptics.tick(view); viewModel.toggleModel() },
                         height = 46.dp,
                     )
+                    onVideoTest?.let { SecondaryButton("Test with a video", onClick = it, enabled = recordingSinceMs == null, height = 46.dp) }
                 }
             }
         }
