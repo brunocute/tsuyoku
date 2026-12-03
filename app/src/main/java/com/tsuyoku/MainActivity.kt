@@ -12,6 +12,11 @@ import androidx.compose.material3.Surface
 import android.provider.Settings
 import androidx.compose.runtime.mutableStateOf
 import com.tsuyoku.ui.intro.IntroHost
+import com.tsuyoku.ui.setup.SetupScreen
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.tsuyoku.ui.AppNav
 import com.tsuyoku.ui.theme.TsuyokuTheme
@@ -40,8 +45,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             TsuyokuTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val settings by appContainer.settings.state.collectAsState()
                     IntroHost(play = playIntro) {
-                        AppNav(requestedRoute = requestedRoute.value, onRouteHandled = { requestedRoute.value = null })
+                        // First launch (also the first after updating) goes to Setup, then the app.
+                        Crossfade(targetState = settings.setupDone, animationSpec = tween(500), label = "setup") { done ->
+                            if (done) {
+                                AppNav(requestedRoute = requestedRoute.value, onRouteHandled = { requestedRoute.value = null })
+                            } else {
+                                SetupScreen(onDone = {})
+                            }
+                        }
                     }
                 }
             }

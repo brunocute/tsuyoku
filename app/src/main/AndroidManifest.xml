@@ -20,11 +20,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Required on Android 11+ to bind to the system text-to-speech engine. -->
+    <!-- Steps: read-only access to step totals in Health Connect, or this phone's step sensor. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
     <queries>
+        <!-- Required on Android 11+ to bind to the system text-to-speech engine. -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Health Connect app (Android 13 and older; built into the system from Android 14). -->
+        <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
     <application
@@ -44,6 +50,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Explains how step data is used; Health Connect links here from its permission screen. -->
+        <activity
+            android:name=".steps.PermissionsRationaleActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Tsuyoku">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <!-- Android 14+: the same explanation from the system's health permission settings. -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".steps.PermissionsRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".run.RunService"

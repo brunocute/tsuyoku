@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.tsuyoku"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.tsuyoku"
@@ -38,6 +38,11 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.health.connect)
+    implementation(libs.androidx.work.runtime)
+    // Health Connect brings Guava at runtime; declaring the same version keeps CameraX's
+    // ListenableFuture visible at compile time (otherwise an empty placeholder wins).
+    implementation(libs.guava)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
