@@ -1,5 +1,78 @@
 # Progress
 
+## Overnight checklist (design/OVERNIGHT.md)
+Resume from the first item that isn't done.
+
+- [x] Phase 1: runs, GPS and calories
+- [ ] Phase 2: muscle-up counter (bar lock, video testing, zero-count tests)
+- [ ] Phase 3: camera counting for squats, sit-ups, dips, lunges, plank (one at a time)
+- [ ] Phase 4: 3-4 more camera exercises
+- [ ] Phase 5: app shortcuts
+- [ ] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
+- [ ] Part A: notifications
+- [ ] Part B: widgets
+- [ ] Part C: UI polish (+ wheel pickers for age, height, weight)
+- [ ] Part D: tab switching
+- [ ] Part E1: Daybreak animation
+- [ ] Part E2: intro zoom fix
+- [ ] MORNING.md
+- Phase 7 (watches): skipped, as asked.
+
+## Phase 1: runs, GPS and calories (design/NEXT.md)
+Checked on the Pixel 8 emulator with GPX routes; **not yet run outdoors on the Nord 5**.
+
+**Bugs, each confirmed with a failing test first (RunBugsTest):** chunky line (16 points in
+120 s of walking), bad first fix adding a false 150 m jump (747 m for 600 m), current pace
+stuck after stopping (5'33" after 20 s still). Not unit-testable as written and fixed by
+reading the code: no location before a run (the screen now listens itself), GPS-off error
+wiped every second (now kept until GPS returns, checked on the emulator), map inside a
+scrolling list (now full screen), camera spinning on noisy bearings (smoothed), run lost on
+process death (checkpoint every 5 s; checked by reinstalling mid-run on the emulator).
+
+**GPS pipeline (run/GpsSmoother.kt):** waits for 3 agreeing fixes before counting; Kalman
+filter (constant velocity, per-axis, weighted by accuracy, Doppler velocity when the phone gives
+speed + speed accuracy); innovation gate rejects jumps, 4 agreeing outliers re-anchor without
+adding distance; distance only while moving (Doppler speed, or filter speed plus 20 s net
+travel). Found on the emulator: it sends a stuck speed of 0.00 while moving, which first made
+every run 0 m; Doppler is now ignored when it contradicts clear travel (test added).
+
+**Replay tests (GpsReplayTest)** with fixtures in the exported log format
+(tools/make_gps_fixtures.py, correlated ~4 m noise): straight 1 km within 3%, two 80 m laps
+within 4%, standing 5 min adds < 3 m, tunnel (60 s gap) within 4% with no re-anchor, bad first
+fix within 4% starting at the real start, restore from checkpoint. Without Doppler speed the
+filter can only use position: standing 5 min then adds up to ~60 m and the loop reads +7%.
+The debug view (tap the GPS chip) shows "GPS speed: yes/no" so this can be checked outdoors.
+
+**Location provider choice:** recording uses GPS_PROVIDER (1 Hz raw GNSS with Doppler speed,
+speed accuracy and bearing; no Play Services). The fused provider can blend in Wi-Fi/cell fixes,
+hold or snap positions when still and doesn't always pass speed accuracy, which makes distance
+harder to trust. The run screen uses the platform fused provider (Android 12+) only for the
+quick "you are here" dot before a run.
+
+**Run screen:** full-screen map, stats/controls/notices/saved runs in a bottom sheet; dot with
+accuracy circle; Re-center jumps to the newest fix or shows "Waiting for GPS"; Follow / North up
+toggle with smoothed heading. While running, a dimmed map-free stats screen saves battery (Show
+map brings it back); it shows over the lock screen, and Back while locked asks to unlock. The
+notification is public, so distance, time, current and average pace and calories show on the lock
+screen, with Pause/Resume and Stop. GPS quality in plain words; counters in the debug view.
+Interrupted runs: Resume / Save it / Discard (confirm). Battery help: opens Android's "allow
+background use" prompt when updates stall, after a restore, or as a tip before a run.
+Raw GPS log per run in private storage; "Export raw GPS log" shares it (FileProvider).
+Not checked: the real lock screen (the emulator has no lock), notification actions with the
+screen off, screen-off recording on OnePlus, sticky restart after a real kill.
+
+**Calories (data/Calories.kt, Profile.kt):** profile (age, height, weight, sex) on the phone
+only, asked in setup (skippable page 4 of 5), in Settings, and once on Home for existing users.
+Resting energy Mifflin-St Jeor (18+) or Schofield weight-only (under 18); MET values from the
+2024 Adult Compendium pages (running/walking/conditioning) and METy from the Youth Compendium
+manuscript table (both read from the sources, codes noted in the code). Active kcal =
+(MET - 1) x resting kcal/min x minutes. Runs use time per GPS speed bucket (moving only), logged
+runs/brisk walks use self-paced values, strength uses set time (or ~3 s/rep), rougher. Steps a run
+or logged walk/run would produce are subtracted from the day's steps first. Climb is not used:
+phone GPS altitude is too noisy to trust. Shown as "about N kcal": live on the run screen, in
+the run summary and saved runs, on Home, and a Calories screen with D/W/M and a breakdown.
+No targets for anyone; under 18 says so. Missing details ask for them instead of a number.
+
 All 9 stages of PLAN.md are built, each committed locally (not pushed). Every stage passed
 `./gradlew testDebugUnitTest assembleDebug` (71 unit tests at the end).
 

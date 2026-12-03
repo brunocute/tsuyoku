@@ -88,6 +88,7 @@ import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Goals
 import com.tsuyoku.data.SlotActivity
 import com.tsuyoku.data.WaterStats
+import com.tsuyoku.data.Calories
 import com.tsuyoku.data.WeatherParse
 import com.tsuyoku.data.WeatherState
 import com.tsuyoku.data.WorkoutStats
@@ -163,7 +164,7 @@ private val Orbit = CubicBezierEasing(0.3f, 1.2f, 0.4f, 1f)
  * sun and moon dial, today's overall score, a seven-day strip and "Start next set".
  */
 @Composable
-fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: () -> Unit, onOpenSettings: () -> Unit = {}) {
+fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: () -> Unit, onOpenSettings: () -> Unit = {}, onOpenCalories: () -> Unit = {}) {
     val context = LocalContext.current
     val container = context.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
@@ -171,6 +172,8 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
     val runs by container.runs.log.collectAsStateWithLifecycle()
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val progress by container.progress.state.collectAsStateWithLifecycle()
+    val profile by container.profile.state.collectAsStateWithLifecycle()
+    var editingProfile by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val is24 = DateFormat.is24HourFormat(context)
@@ -376,11 +379,34 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
                 }
             }
 
+            // Calories for the picked day; existing users are asked for their details once.
+            if (!profile.asked) {
+                com.tsuyoku.ui.components.GlassCard(spacing = 10.dp) {
+                    Text("See calories burned", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
+                    Text("Add your age, height, weight and sex. They stay on this phone.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton("Add details", onClick = { editingProfile = true }, modifier = Modifier.weight(1f), height = 44.dp)
+                        com.tsuyoku.ui.components.SecondaryButton("Not now", onClick = { scope.launch { container.profile.markAsked() } }, modifier = Modifier.weight(1f), height = 44.dp)
+                    }
+                }
+            } else {
+                val kcal = Calories.forDay(shownDay, profile, runs.runs, log.sessions, steps?.on(shownDay))
+                MiniCard(
+                    "Calories" + if (shownDay == today) "" else " " + shownDay.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                    kcal?.let { Calories.format(it.total) } ?: "add details",
+                    progress = 0f,
+                    showBar = false,
+                    onClick = onOpenCalories,
+                )
+            }
+
             WeekStrip(week, scores, pickedDay) { pickedDay = it }
 
             PrimaryButton("Start next set", onClick = { onTab(AppTab.WORKOUT) }, height = 52.dp)
         }
     }
+
+    if (editingProfile) com.tsuyoku.ui.settings.ProfileDialog(onDismiss = { editingProfile = false })
 
     if (editingSlot) {
         val current = settings.slotMinutes[activity] ?: HomeMath.nextHalfHour(minuteNow.toLocalTime()).let { it.hour * 60 + it.minute }
@@ -698,7 +724,7 @@ private fun TickDial(percent: Int, label: String, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun MiniCard(title: String, value: String, progress: Float, onClick: () -> Unit) {
+private fun MiniCard(title: String, value: String, progress: Float, showBar: Boolean = true, onClick: () -> Unit) {
     val fill by animateFloatAsState(progress.coerceIn(0f, 1f), tween(500), label = "mini")
     val interaction = remember { MutableInteractionSource() }
     Column(
@@ -715,7 +741,7 @@ private fun MiniCard(title: String, value: String, progress: Float, onClick: () 
             Text(title, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
             Text(value, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp), color = TsuyokuColors.White)
         }
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.2f))) {
+        if (showBar) Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.2f))) {
             Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(TsuyokuColors.Lime))
         }
     }

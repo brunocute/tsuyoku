@@ -83,17 +83,18 @@ object IconPaths {
         "M17.5 7A2.5 2.5 0 1 1 12.5 7A2.5 2.5 0 1 1 17.5 7Z" +
         "M11.5 17A2.5 2.5 0 1 1 6.5 17A2.5 2.5 0 1 1 11.5 17Z"
     const val CLOSE = "M6 6L18 18M18 6L6 18"
+    const val BACK = "M15 5L8 12L15 19"
 }
 
 /** A 44 dp round glass button holding a line icon (settings on Home, close on Settings). */
 @Composable
-fun RoundIconButton(path: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun RoundIconButton(path: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         modifier
             .size(44.dp)
             .pressScale(interaction)
-            .glass(androidx.compose.foundation.shape.CircleShape)
+            .then(if (dark) Modifier.background(TsuyokuColors.Ink, androidx.compose.foundation.shape.CircleShape) else Modifier.glass(androidx.compose.foundation.shape.CircleShape))
             .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

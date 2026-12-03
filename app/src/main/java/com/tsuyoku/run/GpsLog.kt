@@ -1,0 +1,72 @@
+package com.tsuyoku.run
+
+import java.io.File
+import java.util.Locale
+
+/**
+ * The raw GPS log kept for each run: every fix exactly as the phone reported it, before any
+ * filtering. It stays in the app's private storage until you choose "Export raw GPS log", and
+ * exported logs double as replay test fixtures (see app/src/test/resources/gps).
+ *
+ * Format: CSV with a `#` header line and these columns (empty = the phone didn't report it):
+ * `elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider`
+ */
+object GpsLog {
+    const val HEADER = "# tsuyoku raw gps log v1\nelapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider"
+
+    fun line(fix: GpsFix, altitudeM: Double? = null, provider: String = ""): String = buildString {
+        append(fix.timeMs).append(',')
+        append(fix.wallTimeMs).append(',')
+        append(String.format(Locale.US, "%.7f", fix.lat)).append(',')
+        append(String.format(Locale.US, "%.7f", fix.lon)).append(',')
+        append(num(fix.accuracyM)).append(',')
+        append(num(fix.speedMps)).append(',')
+        append(num(fix.speedAccMps)).append(',')
+        append(num(fix.bearingDeg)).append(',')
+        append(altitudeM?.let { String.format(Locale.US, "%.1f", it) } ?: "").append(',')
+        append(provider.replace(",", ""))
+    }
+
+    /** Reads a log back into fixes, skipping comments, the column header and broken lines. */
+    fun parse(text: String): List<GpsFix> = text.lineSequence().mapNotNull { raw ->
+        val l = raw.trim()
+        if (l.isEmpty() || l.startsWith("#") || l.startsWith("elapsedMs")) return@mapNotNull null
+        val c = l.split(',')
+        if (c.size < 5) return@mapNotNull null
+        runCatching {
+            GpsFix(
+                lat = c[2].toDouble(),
+                lon = c[3].toDouble(),
+                accuracyM = c[4].toFloat(),
+                timeMs = c[0].toLong(),
+                wallTimeMs = c[1].toLong(),
+                speedMps = c.getOrNull(5)?.toFloatOrNull(),
+                speedAccMps = c.getOrNull(6)?.toFloatOrNull(),
+                bearingDeg = c.getOrNull(7)?.toFloatOrNull(),
+            )
+        }.getOrNull()
+    }.toList()
+
+    /** Appends lines to a run's log file, creating it with the header first. */
+    class Writer(val file: File) {
+        init {
+            file.parentFile?.mkdirs()
+            if (!file.exists()) file.writeText(HEADER + "\n")
+        }
+
+        fun append(fix: GpsFix, altitudeM: Double?, provider: String) {
+            runCatching { file.appendText(line(fix, altitudeM, provider) + "\n") }
+        }
+    }
+
+    private fun num(v: Float?): String = v?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.2f", it) } ?: ""
+
+    /** Replays fixes through a fresh tracker, as a run that starts at the first fix. */
+    fun replay(fixes: List<GpsFix>, tracker: RunTracker = RunTracker()): RunTracker {
+        if (fixes.isEmpty()) return tracker
+        tracker.start(fixes.first().timeMs)
+        for (f in fixes) tracker.onFix(f)
+        tracker.stop(fixes.last().timeMs)
+        return tracker
+    }
+}

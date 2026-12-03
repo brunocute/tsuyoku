@@ -12,7 +12,7 @@
   was tested that way.
 - Existing saved data must still load.
 
-## Phase 1: runs and GPS, until it is solid
+## Phase 1: runs, GPS and calories, until it is solid
 Suspected problems, found by reading the code:
 1. Location only reaches the run screen from RunService, so before a run there is no "you are
    here" dot, and Re-center does nothing (it only moves if snapshot.lastFix exists). While the run
@@ -41,6 +41,21 @@ a debug view). Match the current theme.
 Testing: add an "Export raw GPS log" option for each run (stays on the phone until I share it).
 Use those logs and emulator GPX routes as replay tests: a straight line, a loop, standing still
 for 5 minutes, a tunnel gap, and a bad first fix.
+
+### Calorie tracking (part of Phase 1, build after the GPS fixes work)
+
+Calories burned, calculated by Tsuyoku itself. Do not copy calorie figures from Health Connect or other health apps.
+
+- Profile: age, height, weight and sex (the formulas need them). Ask in setup (skippable), editable in Settings, stored on the phone only. Existing users are asked once. If details are missing, ask for them instead of showing a made-up number.
+- Resting energy: Mifflin-St Jeor for 18+, Schofield (age and sex specific) for under 18.
+- Activity: MET values from the 2024 Adult Compendium for 18+, and the Youth Compendium (METy) for under 18. Active calories come from the MET value, my resting energy rate and the active time. Check the exact formulas and values against the published sources and note them in the code.
+- Runs and walks: pick the MET from GPS speed; use climb only if altitude is reliable. Show calories live on the run screen, in the run summary and in run history. Paused time, GPS jumps and standing still must not add running calories.
+- Steps outside a recorded run or walk count once, never twice.
+- Strength sets: use active time, not just rep count, and mark it as a rougher estimate.
+- Show as estimates ("about 220 kcal"), with a breakdown by activity and D/W/M views.
+- Under 18: show calories burned only, with no calorie targets, deficits or weight-loss goals.
+- Food logging is not part of this.
+- Unit tests with hand-worked examples. Watch heart rate can improve this later.
 
 ## Phase 2: muscle-up counter
 I cannot do muscle-ups, so testing has to work without me doing one.
@@ -98,7 +113,7 @@ wall sit, side plank, pike push-ups, hanging leg raises, burpees. For each say h
 phone camera can realistically be. Make adding an exercise a small, consistent change (config,
 tracker, tests) and keep the picker usable with a long list.
 
-## Later: app shortcuts (not now, only build when I ask)
+## Phase 5: app shortcuts (only build when I ask)
 
 Android app shortcuts, shown on long-pressing the Tsuyoku icon:
 
@@ -114,7 +129,7 @@ Android app shortcuts, shown on long-pressing the Tsuyoku icon:
 - The menu's look comes from the phone; the app only sets names, icons and actions.
 - When built: build, run tests, commit without pushing, update PROGRESS.md, and list what to test on the OnePlus Nord 5.
 
-## Later: auto-detect (not now, only build when I ask)
+## Phase 6: auto-detect (only build when I ask)
 
 Walking and running (after Phase 1 is solid):
 - Use Android's Activity Recognition Transition API to notice when I start or stop walking or running. Ignore vehicles and cycling, and ignore very short walks.
@@ -127,7 +142,7 @@ Camera exercise detection (after Phase 3):
 - Don't count until it is reasonably sure. Picking the exercise by hand stays available.
 - Test with videos of each exercise, plus people just standing or moving around, which must count nothing.
 
-## Later: watches (not now, only build when I ask)
+## Phase 7: watches, very late (only build when I ask)
 
 My likely watch: Garmin Forerunner 965 (not bought yet). It does not run Wear OS, so no Wear OS app.
 
@@ -137,18 +152,3 @@ In this order:
 3. Later, optional: a Garmin Connect IQ watch app (Monkey C) with the Connect IQ Mobile SDK for Android: start/stop runs and sets from the watch, show pace and rep count, sync back to the phone.
 
 Check Garmin's current documentation before building. Apple Watch is out of scope. Nothing counts as working until tested on the real watch.
-
-## Later: calorie tracking (not now, only build when I ask)
-
-Calories burned, calculated by Tsuyoku itself. Do not copy calorie figures from Health Connect or other health apps.
-
-- Profile: age, height, weight and sex (the formulas need them). Ask in setup (skippable), editable in Settings, stored on the phone only. Existing users are asked once. If details are missing, ask for them instead of showing a made-up number.
-- Resting energy: Mifflin-St Jeor for 18+, Schofield (age and sex specific) for under 18.
-- Activity: MET values from the 2024 Adult Compendium for 18+, and the Youth Compendium (METy) for under 18. Active calories come from the MET value, my resting energy rate and the active time. Check the exact formulas and values against the published sources and note them in the code.
-- Runs and walks: pick the MET from GPS speed; use climb only if altitude is reliable.
-- Steps outside a recorded run or walk count once, never twice.
-- Strength sets: use active time, not just rep count, and mark it as a rougher estimate.
-- Show as estimates ("about 220 kcal"), with a breakdown by activity and D/W/M views.
-- Under 18: show calories burned only, with no calorie targets, deficits or weight-loss goals.
-- Food logging is not part of this.
-- Unit tests with hand-worked examples. Watch heart rate can improve this later.

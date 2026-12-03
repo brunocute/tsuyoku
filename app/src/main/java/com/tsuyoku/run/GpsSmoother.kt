@@ -1,0 +1,291 @@
+package com.tsuyoku.run
+
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+data class SmootherConfig(
+    /** Fixes less accurate than this are ignored. */
+    val maxAccuracyM: Float = 25f,
+    /** Moving faster than this (about 43 km/h) is a GPS jump, not running. */
+    val maxSpeedMps: Double = 12.0,
+    /** Consecutive consistent fixes needed before distance starts (also after a resume). */
+    val lockFixes: Int = 3,
+    /** Kalman process noise: how quickly speed may change, in m²/s³. Running pace changes are gentle. */
+    val accelNoise: Double = 1.5,
+    /** A fix this many standard deviations from where the filter expected is an outlier... */
+    val gateSigma: Double = 3.5,
+    /** ...but never reject a fix closer than this (metres). */
+    val gateMinM: Double = 15.0,
+    /** This many outliers in a row that agree with each other mean the anchor was wrong: re-anchor there. */
+    val reanchorAfter: Int = 4,
+    /** Moving means at least this speed (m/s); slower is standing still. */
+    val movingSpeedMps: Double = 0.5,
+    /** The phone's own (Doppler) speed is trusted when its stated accuracy is this good or better. */
+    val dopplerMaxSpeedAccMps: Float = 1.5f,
+    /**
+     * Without Doppler speed, movement must also show as net travel over [windowMs] of at least
+     * this, and at least the fix accuracy. GPS error drifts slowly, so a short window can't tell
+     * drift from slow walking; real phones nearly always give Doppler speed, which is exact.
+     */
+    val windowMinM: Double = 8.0,
+    val windowMs: Long = 20_000,
+    /** Fixes in a row that agree before switching between moving and still. */
+    val toMovingFixes: Int = 2,
+    val toStillFixes: Int = 3,
+)
+
+/**
+ * Turns raw GPS fixes into a smoothed position, the distance to add and whether you are moving.
+ *
+ * - **Stable start:** distance starts only after [SmootherConfig.lockFixes] accurate fixes that
+ *   agree with each other, so a stale or wild first fix is skipped.
+ * - **Kalman filter:** constant-velocity model per axis in local metres; each fix is weighted by
+ *   its accuracy, and the phone's Doppler speed and bearing (very precise on real GNSS) update
+ *   the velocity when available. This replaces the old "move more than the accuracy" rule, so the
+ *   line follows every fix smoothly instead of jumping in big chunks.
+ * - **Jumps:** a fix far outside what the filter expects (or needing over 43 km/h) is rejected.
+ *   If several rejected fixes agree with each other, the start point was wrong: the filter
+ *   re-anchors there and starts a new segment, adding no distance for the jump.
+ * - **Standing still:** distance only adds while moving (Doppler speed, or filter speed plus net
+ *   travel over a window). While still, the counted point stays put, so jitter adds nothing;
+ *   when you move off, the straight line from it is added, so the first metres aren't lost.
+ */
+class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
+
+    sealed interface Result {
+        /** Waiting for a stable first fix; nothing is counted. */
+        data class Acquiring(val reason: String) : Result
+        data class Rejected(val reason: String) : Result
+        data class Accepted(
+            val lat: Double,
+            val lon: Double,
+            /** Distance to add to the run (0 while still or on a new segment). */
+            val stepM: Double,
+            val moving: Boolean,
+            /** True on the first point of a new segment (start, resume or re-anchor). */
+            val newSegment: Boolean,
+            val speedMps: Double,
+            /** Direction of travel from the filter, degrees from north; null when too slow to know. */
+            val bearingDeg: Double?,
+        ) : Result
+    }
+
+    private class Axis(var p: Double, var v: Double, var pp: Double, var pv: Double, var vv: Double) {
+        fun predict(dt: Double, q: Double) {
+            p += v * dt
+            val dt2 = dt * dt
+            val npp = pp + 2 * dt * pv + dt2 * vv + q * dt2 * dt / 3
+            val npv = pv + dt * vv + q * dt2 / 2
+            val nvv = vv + q * dt
+            pp = npp; pv = npv; vv = nvv
+        }
+
+        fun updatePosition(z: Double, r: Double) {
+            val s = pp + r
+            val kp = pp / s
+            val kv = pv / s
+            val y = z - p
+            p += kp * y
+            v += kv * y
+            val npp = (1 - kp) * pp
+            val npv = (1 - kp) * pv
+            val nvv = vv - kv * pv
+            pp = npp; pv = npv; vv = nvv
+        }
+
+        fun updateVelocity(z: Double, r: Double) {
+            val s = vv + r
+            val kp = pv / s
+            val kv = vv / s
+            val y = z - v
+            p += kp * y
+            v += kv * y
+            val npp = pp - kp * pv
+            val npv = pv - kp * vv
+            val nvv = (1 - kv) * vv
+            pp = npp; pv = npv; vv = nvv
+        }
+    }
+
+    private var lat0 = 0.0
+    private var lon0 = 0.0
+    private var kx = 1.0
+    private var hasOrigin = false
+
+    private var x: Axis? = null
+    private var y: Axis? = null
+    private var lastTimeMs = 0L
+
+    private val pending = ArrayDeque<GpsFix>()
+    private val outliers = ArrayDeque<GpsFix>()
+    private val window = ArrayDeque<Triple<Long, Double, Double>>()
+
+    private var countedX = 0.0
+    private var countedY = 0.0
+    var moving = false
+        private set
+    private var streak = 0
+
+    val locked: Boolean get() = x != null
+
+    /** Starts over (after a pause): the next fixes must lock again, and nothing bridges the gap. */
+    fun breakSegment() {
+        x = null; y = null
+        pending.clear(); outliers.clear(); window.clear()
+        moving = false; streak = 0
+    }
+
+    fun offer(fix: GpsFix): Result {
+        if (!fix.accuracyM.isFinite() || fix.accuracyM > config.maxAccuracyM) {
+            return if (locked) Result.Rejected("weak GPS") else Result.Acquiring("waiting for a better GPS fix")
+        }
+        if (!locked) return acquire(fix)
+
+        val ax = x!!; val ay = y!!
+        val dt = (fix.timeMs - lastTimeMs) / 1000.0
+        if (dt <= 0) return Result.Rejected("out of order")
+        val prevX = ax.p; val prevY = ay.p
+        ax.predict(dt, config.accelNoise); ay.predict(dt, config.accelNoise)
+        lastTimeMs = fix.timeMs
+
+        val (zx, zy) = local(fix.lat, fix.lon)
+        val r = fix.accuracyM.toDouble().let { it * it }
+        val innovation = hypot(zx - ax.p, zy - ay.p)
+        val gate = maxOf(config.gateMinM, config.gateSigma * sqrt((ax.pp + ay.pp) / 2 + r))
+        val impliedSpeed = hypot(zx - prevX, zy - prevY) / dt
+        if (innovation > gate || impliedSpeed > config.maxSpeedMps) {
+            outliers.addLast(fix)
+            trimToConsistent(outliers)
+            if (outliers.size >= config.reanchorAfter) {
+                val at = outliers.last()
+                outliers.clear()
+                start(at)
+                return accepted(at, stepM = 0.0, newSegment = true)
+            }
+            return Result.Rejected("jump of ${innovation.toInt()} m")
+        }
+        outliers.clear()
+
+        ax.updatePosition(zx, r); ay.updatePosition(zy, r)
+        window.addLast(Triple(fix.timeMs, zx, zy))
+        while (window.isNotEmpty() && fix.timeMs - window.first().first > config.windowMs) window.removeFirst()
+        // Doppler speed is exact on real GNSS, but some sources (the emulator, for one) send a
+        // stuck 0. If it says "still" while the position has clearly travelled, ignore it.
+        val travel = windowTravel()
+        val doppler = trustedSpeed(fix)?.takeUnless { it < config.movingSpeedMps && travel >= maxOf(15.0, 2.0 * fix.accuracyM) }
+        if (doppler != null && fix.bearingDeg != null && doppler >= 0.3) {
+            val b = Math.toRadians(fix.bearingDeg.toDouble())
+            val rv = (fix.speedAccMps ?: 0.5f).toDouble().coerceAtLeast(0.2).let { it * it }
+            ax.updateVelocity(doppler * sin(b), rv)
+            ay.updateVelocity(doppler * cos(b), rv)
+        }
+        // A Doppler "standing" reading isn't fed to the filter: it only decides moving vs still
+        // below. Forcing the velocity to zero made the filter lag a moving position until it
+        // re-anchored, over and over, when a source sent a stuck zero (seen on the emulator).
+
+        val speed = hypot(ax.v, ay.v)
+        val nowMoving = if (doppler != null) doppler >= config.movingSpeedMps
+        else speed >= config.movingSpeedMps && travel >= maxOf(config.windowMinM, fix.accuracyM.toDouble())
+        if (nowMoving != moving) {
+            streak++
+            if (streak >= (if (nowMoving) config.toMovingFixes else config.toStillFixes)) {
+                moving = nowMoving
+                streak = 0
+            }
+        } else streak = 0
+
+        var step = 0.0
+        if (moving) {
+            step = hypot(ax.p - countedX, ay.p - countedY)
+            countedX = ax.p; countedY = ay.p
+        }
+        return accepted(fix, step, newSegment = false)
+    }
+
+    private fun acquire(fix: GpsFix): Result {
+        val last = pending.lastOrNull()
+        if (last != null && (fix.timeMs <= last.timeMs || !consistent(last, fix))) pending.clear()
+        pending.addLast(fix)
+        if (pending.size < config.lockFixes) return Result.Acquiring("waiting for a steady GPS fix")
+        val at = pending.last()
+        pending.clear()
+        start(at)
+        return accepted(at, stepM = 0.0, newSegment = true)
+    }
+
+    private fun start(fix: GpsFix) {
+        if (!hasOrigin) {
+            lat0 = fix.lat; lon0 = fix.lon; kx = cos(Math.toRadians(lat0)); hasOrigin = true
+        }
+        val (zx, zy) = local(fix.lat, fix.lon)
+        val r = fix.accuracyM.toDouble().let { it * it }
+        val doppler = trustedSpeed(fix)
+        val b = fix.bearingDeg?.let { Math.toRadians(it.toDouble()) }
+        val vx = if (doppler != null && b != null) doppler * sin(b) else 0.0
+        val vy = if (doppler != null && b != null) doppler * cos(b) else 0.0
+        x = Axis(zx, vx, r, 0.0, 4.0)
+        y = Axis(zy, vy, r, 0.0, 4.0)
+        lastTimeMs = fix.timeMs
+        countedX = zx; countedY = zy
+        window.clear()
+        window.addLast(Triple(fix.timeMs, zx, zy))
+        moving = false; streak = 0
+    }
+
+    private fun accepted(fix: GpsFix, stepM: Double, newSegment: Boolean): Result.Accepted {
+        val ax = x!!; val ay = y!!
+        val speed = hypot(ax.v, ay.v)
+        val (lat, lon) = toLatLon(ax.p, ay.p)
+        val bearing = if (speed >= 1.0) (Math.toDegrees(atan2(ax.v, ay.v)) + 360) % 360 else null
+        return Result.Accepted(lat, lon, stepM, moving, newSegment, speed, bearing)
+    }
+
+    /** Net travel across the window: centroid of its first half to centroid of its second half. */
+    private fun windowTravel(): Double {
+        if (window.size < 4) return 0.0
+        val t0 = window.first().first
+        val t1 = window.last().first
+        if (t1 - t0 < config.windowMs / 3) return 0.0
+        val mid = (t0 + t1) / 2
+        val a = window.filter { it.first <= mid }
+        val b = window.filter { it.first > mid }
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        return hypot(b.map { it.second }.average() - a.map { it.second }.average(), b.map { it.third }.average() - a.map { it.third }.average())
+    }
+
+    private fun trustedSpeed(fix: GpsFix): Double? {
+        val s = fix.speedMps ?: return null
+        val acc = fix.speedAccMps ?: return null
+        return if (acc <= config.dopplerMaxSpeedAccMps && s.isFinite()) s.toDouble() else null
+    }
+
+    /** Could you get from [a] to [b] at running speed, given both fixes' accuracy? */
+    private fun consistent(a: GpsFix, b: GpsFix): Boolean {
+        val dt = (b.timeMs - a.timeMs) / 1000.0
+        if (dt <= 0) return false
+        val d = RunMath.haversineM(a.lat, a.lon, b.lat, b.lon)
+        return d <= a.accuracyM + b.accuracyM + config.maxSpeedMps * dt
+    }
+
+    private fun trimToConsistent(list: ArrayDeque<GpsFix>) {
+        while (list.size >= 2 && !consistent(list[list.size - 2], list.last())) list.removeFirst()
+    }
+
+    private fun local(lat: Double, lon: Double): Pair<Double, Double> {
+        if (!hasOrigin) return 0.0 to 0.0
+        return (lon - lon0) * kx * M_PER_DEG to (lat - lat0) * M_PER_DEG
+    }
+
+    private fun toLatLon(px: Double, py: Double): Pair<Double, Double> =
+        (lat0 + py / M_PER_DEG) to (lon0 + px / (kx * M_PER_DEG))
+
+    private companion object {
+        /** Metres per degree on the same sphere as [RunMath.haversineM]. */
+        const val M_PER_DEG = 6_371_008.8 * Math.PI / 180.0
+
+    }
+}

@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
@@ -22,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.tsuyoku.MainActivity
 import com.tsuyoku.R
 import com.tsuyoku.appContainer
+import com.tsuyoku.data.AppJson
 import com.tsuyoku.data.SavedRun
 import com.tsuyoku.ui.components.formatDuration
 import kotlinx.coroutines.CoroutineScope
@@ -35,22 +37,38 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
 
-/** What the run screen and map show. Published by [RunService]. */
+/** What the run screen, map and notification show. Published by [RunService]. */
 data class RunSnapshot(
     val state: RunState = RunState.IDLE,
     val activeMs: Long = 0,
     val distanceM: Double = 0.0,
+    val movingMs: Long = 0,
     val averagePace: Double? = null,
     val currentPace: Double? = null,
     val segments: List<List<RunPoint>> = emptyList(),
-    /** Latest raw fix (even if filtered out), for "follow my location" and GPS status. */
-    val lastFix: RunPoint? = null,
-    val lastAccuracyM: Float? = null,
+    /** Newest position: smoothed once locked, otherwise the latest raw fix. */
+    val position: RunPoint? = null,
+    val accuracyM: Float? = null,
+    /** Smoothed heading for the map camera; null while too slow to know. */
+    val headingDeg: Double? = null,
+    /** GPS quality in plain words. */
+    val quality: String = "Looking for GPS",
+    val gpsOn: Boolean = true,
+    /** Stays until resolved (GPS back on, a fix arrives). */
+    val error: String? = null,
+    /** No fix for 30 s while GPS is on: Android may be holding back updates. */
+    val stalled: Boolean = false,
+    /** The run was carried on after Android closed the app. */
+    val restored: Boolean = false,
     val acceptedFixes: Int = 0,
     val rejectedFixes: Int = 0,
-    val lastRejectReason: String? = null,
-    val error: String? = null,
+    val lastReason: String? = null,
+    val kcal: Double? = null,
+    /** The latest fix carried Doppler speed with an accuracy (needed to ignore standing jitter best). */
+    val doppler: Boolean = false,
     val savedRunId: String? = null,
 )
 
@@ -61,25 +79,82 @@ class RunSession {
 
     /** Clears a finished run so a new one can start. */
     fun clearFinished() {
-        if (mutable.value.state == RunState.FINISHED || mutable.value.error != null) mutable.value = RunSnapshot()
+        if (mutable.value.state == RunState.FINISHED || (mutable.value.state == RunState.IDLE && mutable.value.error != null)) mutable.value = RunSnapshot()
     }
 }
 
+/** Where the run in progress and raw GPS logs live. */
+object RunFiles {
+    fun checkpoint(context: Context) = File(context.filesDir, "data/run_in_progress.json")
+    fun logs(context: Context) = File(context.filesDir, "gpslogs")
+    fun log(context: Context, name: String) = File(logs(context), name)
+
+    fun readCheckpoint(context: Context): RunCheckpoint? = runCatching {
+        AppJson.decodeFromString(RunCheckpoint.serializer(), checkpoint(context).readText())
+    }.getOrNull()
+
+    fun writeCheckpoint(context: Context, cp: RunCheckpoint) {
+        runCatching {
+            val f = checkpoint(context)
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(AppJson.encodeToString(RunCheckpoint.serializer(), cp))
+            tmp.renameTo(f)
+        }
+    }
+
+    fun clearCheckpoint(context: Context) {
+        checkpoint(context).delete()
+    }
+
+    /** A saved run built from an interrupted run's checkpoint ("Save it"). */
+    fun runFrom(cp: RunCheckpoint, kcal: Double?): SavedRun = SavedRun(
+        id = cp.runId,
+        startedAtMs = cp.startedAtWallMs,
+        endedAtMs = cp.savedAtWallMs,
+        activeDurationMs = cp.activeMs,
+        distanceM = cp.distanceM,
+        segments = cp.segments.filter { it.isNotEmpty() },
+        movingMs = cp.movingMs,
+        speedBuckets = cp.speedBuckets,
+        kcal = kcal,
+        rawLogFile = cp.rawLogFile,
+    )
+}
+
 /**
- * Foreground service that records a run with the platform GPS provider (no Play Services).
- * Survives the screen turning off; the notification shows live stats with pause/stop actions.
- * If the system kills the process, the run in progress is lost (documented limitation).
+ * Foreground service that records a run with the platform GPS provider at 1 Hz.
+ *
+ * Why GPS_PROVIDER and not the fused provider for recording: raw GNSS gives one fix a second with
+ * Doppler speed, speed accuracy and bearing, which the [GpsSmoother] relies on, and it needs no
+ * Play Services. The fused provider blends in Wi-Fi and cell positions, may hold or snap
+ * positions when it thinks you're still, and doesn't always pass speed accuracy through, which
+ * makes distance harder to trust. The run screen uses the fused provider only for the quick "you
+ * are here" dot before a run.
+ *
+ * Survives the screen turning off. Every 5 s (and on pause) the run is checkpointed, so if
+ * Android kills the app it can be resumed or saved; with START_STICKY the service also tries to
+ * carry on by itself. The notification shows live stats on the lock screen with pause/stop.
  */
 class RunService : Service(), LocationListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** One thread for checkpoint writes and clears, so they happen in order. */
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var tracker: RunTracker? = null
+    private var runId = ""
     private var startedAtWallMs = 0L
     private var ticker: Job? = null
-    private var accepted = 0
-    private var rejected = 0
-    private var lastRejectReason: String? = null
-    private var lastFix: RunPoint? = null
-    private var lastAccuracy: Float? = null
+    private var log: GpsLog.Writer? = null
+    private val heading = BearingSmoother()
+
+    private var rawPosition: RunPoint? = null
+    private var rawAccuracy: Float? = null
+    private var doppler = false
+    private var lastRawFixMs: Long? = null
+    private var gpsOn = true
+    private var error: String? = null
+    private var restored = false
+    private var lastCheckpointMs = 0L
 
     private val session get() = appContainer.runSession
     private val locationManager get() = getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -88,15 +163,18 @@ class RunService : Service(), LocationListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> start()
-            ACTION_PAUSE -> tracker?.let { it.pause(now()); publish() }
-            ACTION_RESUME -> tracker?.let { it.resume(now()); publish() }
+            ACTION_START -> start(resumeFrom = null)
+            ACTION_RESUME_SAVED -> RunFiles.readCheckpoint(this)?.let { start(resumeFrom = it) } ?: stopSelf()
+            ACTION_PAUSE -> tracker?.let { it.pause(now()); checkpoint(force = true); publish(); updateNotification() }
+            ACTION_RESUME -> tracker?.let { it.resume(now()); checkpoint(force = true); publish(); updateNotification() }
             ACTION_STOP -> stop()
+            // Restarted by Android after it closed the app (START_STICKY): carry on if a run was going.
+            null -> RunFiles.readCheckpoint(this)?.takeIf { tracker == null }?.let { start(resumeFrom = it) } ?: stopSelf()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
-    private fun start() {
+    private fun start(resumeFrom: RunCheckpoint?) {
         if (tracker != null) return
         val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fine) {
@@ -105,10 +183,31 @@ class RunService : Service(), LocationListener {
             return
         }
         createChannel()
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } catch (e: Exception) {
+            // Android may refuse to start location tracking from the background (e.g. a sticky
+            // restart). The checkpoint stays, and the run screen offers to resume or save it.
+            stopSelf()
+            return
+        }
 
-        tracker = RunTracker().also { it.start(now()) }
-        startedAtWallMs = System.currentTimeMillis()
+        if (resumeFrom != null) {
+            tracker = RunTracker.restore(resumeFrom).also { if (resumeFrom.state == RunState.RUNNING) it.resume(now()) }
+            runId = resumeFrom.runId
+            startedAtWallMs = resumeFrom.startedAtWallMs
+            restored = true
+            log = GpsLog.Writer(RunFiles.log(this, resumeFrom.rawLogFile ?: "$runId.csv"))
+        } else {
+            tracker = RunTracker().also { it.start(now()) }
+            runId = UUID.randomUUID().toString()
+            startedAtWallMs = System.currentTimeMillis()
+            restored = false
+            log = GpsLog.Writer(RunFiles.log(this, "$runId.csv"))
+        }
+        error = null
+        gpsOn = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(true)
+        if (!gpsOn) error = GPS_OFF
         try {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, this, Looper.getMainLooper())
         } catch (e: Exception) {
@@ -116,10 +215,12 @@ class RunService : Service(), LocationListener {
             stopEverything()
             return
         }
+        checkpoint(force = true)
         ticker = scope.launch {
             while (isActive) {
                 publish()
                 updateNotification()
+                checkpoint(force = false)
                 delay(1_000)
             }
         }
@@ -127,17 +228,33 @@ class RunService : Service(), LocationListener {
     }
 
     private fun stop() {
-        val t = tracker ?: run { stopEverything(); return }
+        val t = tracker ?: run {
+            // Nothing running in this process (e.g. the notification outlived it): save any checkpoint.
+            RunFiles.readCheckpoint(this)?.let { cp ->
+                val container = appContainer
+                container.appScope.launch { container.runs.add(RunFiles.runFrom(cp, RunCalories.forCheckpoint(cp, container.profile.value))) }
+                io.execute { RunFiles.clearCheckpoint(this) }
+            }
+            stopEverything()
+            return
+        }
         t.stop(now())
         val run = SavedRun(
+            id = runId,
             startedAtMs = startedAtWallMs,
             endedAtMs = System.currentTimeMillis(),
             activeDurationMs = t.activeDurationMs(now()),
             distanceM = t.distanceM,
             segments = t.segments.filter { it.isNotEmpty() },
+            movingMs = t.movingMs,
+            speedBuckets = t.speedBuckets.toMap(),
+            kcal = kcalFor(t),
+            rawLogFile = log?.file?.name,
         )
         val container = appContainer
         container.appScope.launch { container.runs.add(run) }
+        ticker?.cancel()
+        io.execute { RunFiles.clearCheckpoint(this) }
         publish(savedRunId = run.id)
         stopEverything()
     }
@@ -151,49 +268,83 @@ class RunService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        val t = tracker ?: return
         val fix = GpsFix(
             lat = location.latitude,
             lon = location.longitude,
             accuracyM = if (location.hasAccuracy()) location.accuracy else Float.MAX_VALUE,
             timeMs = location.elapsedRealtimeNanos / 1_000_000L,
             wallTimeMs = location.time,
+            speedMps = if (location.hasSpeed()) location.speed else null,
+            speedAccMps = if (Build.VERSION.SDK_INT >= 26 && location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null,
+            bearingDeg = if (location.hasBearing()) location.bearing else null,
         )
-        lastFix = RunPoint(fix.lat, fix.lon, fix.wallTimeMs)
-        lastAccuracy = if (location.hasAccuracy()) location.accuracy else null
-        if (t.state == RunState.RUNNING) {
-            if (t.onFix(fix)) accepted++ else {
-                rejected++
-                lastRejectReason = GpsFilterReason.lastFor(fix, lastAccuracy)
-            }
-        }
+        log?.append(fix, if (location.hasAltitude()) location.altitude else null, location.provider ?: "")
+        rawPosition = RunPoint(fix.lat, fix.lon, fix.wallTimeMs)
+        rawAccuracy = if (location.hasAccuracy()) location.accuracy else null
+        doppler = fix.speedMps != null && fix.speedAccMps != null
+        lastRawFixMs = now()
+        if (!gpsOn) { gpsOn = true }
+        if (error == GPS_OFF) error = null
+        val t = tracker ?: return
+        t.onFix(fix)
+        t.position?.let { heading.update(it.bearingDeg, it.speedMps) }
         publish()
     }
 
     @Deprecated("Required on older APIs")
     override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
-    override fun onProviderEnabled(provider: String) = Unit
-    override fun onProviderDisabled(provider: String) {
-        session.mutable.value = session.mutable.value.copy(error = "GPS was turned off. Turn location back on to keep tracking.")
+
+    override fun onProviderEnabled(provider: String) {
+        gpsOn = true
+        if (error == GPS_OFF) error = null
+        publish()
     }
+
+    override fun onProviderDisabled(provider: String) {
+        gpsOn = false
+        error = GPS_OFF
+        publish()
+    }
+
+    private fun kcalFor(t: RunTracker): Double? = RunCalories.forRun(t.speedBuckets, appContainer.profile.value)
 
     private fun publish(savedRunId: String? = null) {
         val t = tracker ?: return
         val n = now()
+        val age = lastRawFixMs?.let { n - it }
+        val smoothed = t.position?.let { RunPoint(it.lat, it.lon, 0L) }
         session.mutable.value = RunSnapshot(
             state = t.state,
             activeMs = t.activeDurationMs(n),
             distanceM = t.distanceM,
+            movingMs = t.movingMs,
             averagePace = t.averagePaceSecPerKm(n),
-            currentPace = t.currentPaceSecPerKm(),
+            currentPace = t.currentPaceSecPerKm(n),
             segments = t.segments.map { it.toList() },
-            lastFix = lastFix,
-            lastAccuracyM = lastAccuracy,
-            acceptedFixes = accepted,
-            rejectedFixes = rejected,
-            lastRejectReason = lastRejectReason,
+            position = smoothed ?: rawPosition,
+            accuracyM = rawAccuracy,
+            headingDeg = heading.update(null, 0.0),
+            quality = GpsQuality.describe(rawAccuracy, age, gpsOn, t.acquiring),
+            gpsOn = gpsOn,
+            error = error,
+            stalled = t.state == RunState.RUNNING && gpsOn && (age == null || age > 30_000) && t.activeDurationMs(n) > 30_000,
+            restored = restored,
+            acceptedFixes = t.acceptedFixes,
+            rejectedFixes = t.rejectedFixes,
+            lastReason = t.lastReason,
+            kcal = kcalFor(t),
+            doppler = doppler,
             savedRunId = savedRunId,
         )
+    }
+
+    private fun checkpoint(force: Boolean) {
+        val t = tracker ?: return
+        val n = now()
+        if (!force && n - lastCheckpointMs < 5_000) return
+        lastCheckpointMs = n
+        val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), n, log?.file?.name)
+        io.execute { RunFiles.writeCheckpoint(this@RunService, cp) }
     }
 
     private fun now() = SystemClock.elapsedRealtime()
@@ -202,7 +353,8 @@ class RunService : Service(), LocationListener {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Run tracking", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows time and distance while a run is recorded"
+                description = "Live time, distance and pace while a run is recorded, also on the lock screen"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
     }
@@ -220,21 +372,24 @@ class RunService : Service(), LocationListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val paused = snap.state == RunState.PAUSED
+        val now = RunMath.formatPace(snap.currentPace)
+        val text = "${RunMath.formatKm(snap.distanceM)} km   ${formatDuration(snap.activeMs)}   $now /km now"
+        val big = "$text\nAverage ${RunMath.formatPace(snap.averagePace)} /km" +
+            (snap.kcal?.let { "   about ${it.toInt()} kcal" } ?: "") + "\n${snap.error ?: snap.quality}"
+        // Public: these stats (no location) show in full on the lock screen.
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_run)
             .setContentTitle(if (paused) "Run paused" else "Running")
-            .setContentText(
-                "${formatDuration(snap.activeMs)} · ${RunMath.formatKm(snap.distanceM)} km · ${RunMath.formatPace(snap.averagePace)}/km"
-            )
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(big))
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setContentIntent(open)
-            .addAction(
-                0,
-                if (paused) "Resume" else "Pause",
-                action(if (paused) ACTION_RESUME else ACTION_PAUSE, 11),
-            )
-            .addAction(0, "Stop", action(ACTION_STOP, 12))
+            .addAction(0, if (paused) "Resume" else "Pause", action(if (paused) ACTION_RESUME else ACTION_PAUSE, 11))
+            .addAction(0, "Stop and save", action(ACTION_STOP, 12))
             .build()
     }
 
@@ -244,6 +399,12 @@ class RunService : Service(), LocationListener {
     }
 
     override fun onDestroy() {
+        // Killed or stopped: a run still in progress keeps its checkpoint for resume/save.
+        tracker?.let { t ->
+            val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), now(), log?.file?.name)
+            io.execute { RunFiles.writeCheckpoint(this, cp) }
+        }
+        io.shutdown()
         scope.cancel()
         runCatching { locationManager.removeUpdates(this) }
         super.onDestroy()
@@ -251,21 +412,17 @@ class RunService : Service(), LocationListener {
 
     companion object {
         const val ACTION_START = "com.tsuyoku.run.START"
+        const val ACTION_RESUME_SAVED = "com.tsuyoku.run.RESUME_SAVED"
         const val ACTION_PAUSE = "com.tsuyoku.run.PAUSE"
         const val ACTION_RESUME = "com.tsuyoku.run.RESUME"
         const val ACTION_STOP = "com.tsuyoku.run.STOP"
         private const val CHANNEL_ID = "run"
         private const val NOTIFICATION_ID = 42
+        private const val GPS_OFF = "GPS was turned off. Turn location back on to keep tracking."
 
         fun send(context: Context, action: String) {
             val intent = Intent(context, RunService::class.java).setAction(action)
-            if (action == ACTION_START) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
+            if (action == ACTION_START || action == ACTION_RESUME_SAVED) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
         }
     }
-}
-
-/** Human-readable reason for the status line; the filter itself stays pure. */
-private object GpsFilterReason {
-    fun lastFor(fix: GpsFix, accuracy: Float?): String =
-        if (accuracy == null || accuracy > GpsFilterConfig().maxAccuracyM) "weak GPS (±${accuracy?.toInt() ?: "?"} m)" else "standing still or jump"
 }

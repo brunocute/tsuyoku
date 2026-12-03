@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,7 @@ fun SetupScreen(onDone: () -> Unit) {
     }
     val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { page = 3 }
     val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { page = 3 }
+    val profile by context.appContainer.profile.state.collectAsState()
 
     fun next() {
         if (picks.size < 3) return
@@ -121,6 +123,8 @@ fun SetupScreen(onDone: () -> Unit) {
                     if (perm != null && !StepAccess.hasActivityPermission(context)) activityLauncher.launch(perm) else page = 3
                 }
             }
+            // About you is optional: leaving it either way counts as asked.
+            3 -> { scope.launch { context.appContainer.profile.markAsked() }; page = 4 }
             else -> finish(saveTimes = true)
         }
     }
@@ -134,7 +138,7 @@ fun SetupScreen(onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TsuHeader("Tsuyoku", trailing = {
-            Text("${page + 1} of 4", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
+            Text("${page + 1} of 5", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
         })
 
         // The pages sit side by side (40 dp apart) and slide on a spring.
@@ -160,7 +164,8 @@ fun SetupScreen(onDone: () -> Unit) {
             }
             Page(1) { StrictnessPage(strictness) { strictness = it } }
             Page(2) { SourcePage(source, hcProblem) { source = it } }
-            Page(3) { TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } } }
+            Page(3) { AboutYouPage() }
+            Page(4) { TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } } }
         }
 
         if (page > 0) {
@@ -169,7 +174,7 @@ fun SetupScreen(onDone: () -> Unit) {
                     Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { page -= 1 },
                     contentAlignment = Alignment.Center,
                 ) { Text("Back", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
-                if (page == 3) {
+                if (page == 4) {
                     Box(
                         Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { finish(saveTimes = false) },
                         contentAlignment = Alignment.Center,
@@ -179,7 +184,8 @@ fun SetupScreen(onDone: () -> Unit) {
         }
         PrimaryButton(
             text = when {
-                page == 3 -> "Start training"
+                page == 4 -> "Start training"
+                page == 3 && profile.missing().isNotEmpty() -> "Skip for now"
                 page > 0 -> "Next"
                 picks.size < 3 -> "Pick ${3 - picks.size} more"
                 else -> "Next"
@@ -227,7 +233,21 @@ internal fun StrictnessOptions(level: Strictness, onPick: (Strictness) -> Unit, 
     }
 }
 
-/** Page 4: a daily time for each activity, or "Later" to set them on Home. */
+/** Page 4: age, height, weight and sex for calorie estimates; skippable. */
+@Composable
+private fun AboutYouPage() {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        RiseIn(0) {
+            Column {
+                Text("About you.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+                Text("For estimating calories burned. Stored only on this phone. Skip it if you like; you can add it in Settings.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            }
+        }
+        RiseIn(1) { com.tsuyoku.ui.settings.ProfileFields() }
+    }
+}
+
+/** Page 5: a daily time for each activity, or "Later" to set them on Home. */
 @Composable
 private fun TimetablePage(times: List<Int>, onChange: (Int, Int) -> Unit) {
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)

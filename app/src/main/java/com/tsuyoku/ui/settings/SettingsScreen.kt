@@ -81,6 +81,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val container = context.appContainer
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val water by container.water.log.collectAsStateWithLifecycle()
+    val profile by container.profile.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val is24 = android.text.format.DateFormat.is24HourFormat(context)
@@ -154,6 +155,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                     onSuggest = { scope.launch { container.settings.setSlot(activity, SuggestedTimes[index]) } },
                     onClear = { scope.launch { container.settings.clearSlot(activity) } },
                 )
+            }
+
+            Section("About you")
+            Text("For calorie estimates only. Stored on this phone.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            ProfileFields()
+            if (profile.ageYears != null || profile.weightKg != null || profile.heightCm != null || profile.sex != null) {
+                SecondaryButton("Clear details", onClick = { scope.launch { container.profile.clear() } }, height = 44.dp)
             }
 
             Section("Weather")

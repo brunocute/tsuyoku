@@ -1,6 +1,7 @@
 package com.tsuyoku.run
 
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
@@ -8,13 +9,19 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A location fix. [timeMs] must be monotonic (elapsed-realtime based), not wall clock. */
+/**
+ * A location fix. [timeMs] must be monotonic (elapsed-realtime based), not wall clock. Speed,
+ * its accuracy and bearing come from the GNSS Doppler measurement when the phone provides them.
+ */
 data class GpsFix(
     val lat: Double,
     val lon: Double,
     val accuracyM: Float,
     val timeMs: Long,
     val wallTimeMs: Long = timeMs,
+    val speedMps: Float? = null,
+    val speedAccMps: Float? = null,
+    val bearingDeg: Float? = null,
 )
 
 @Serializable
@@ -55,73 +62,63 @@ object RunMath {
     fun formatKm(distanceM: Double): String = "%.2f".format(distanceM / 1000.0)
 }
 
-data class GpsFilterConfig(
-    /** Fixes with a worse horizontal accuracy than this are ignored. */
-    val maxAccuracyM: Float = 25f,
-    /** Implied speed above this (≈ 43 km/h) is a GPS jump, not running. */
-    val maxSpeedMps: Double = 12.0,
-    /**
-     * Movement below max(this, the fix accuracy) is treated as standing-still jitter. The
-     * anchor only moves on accepted fixes, so slow real movement still adds up, in bigger steps.
-     */
-    val minStepM: Double = 4.0,
+enum class RunState { IDLE, RUNNING, PAUSED, FINISHED }
+
+/** A run in progress, saved every few seconds so it survives Android closing the app. */
+@Serializable
+data class RunCheckpoint(
+    val runId: String,
+    val startedAtWallMs: Long,
+    val savedAtWallMs: Long,
+    /** RUNNING or PAUSED when it was saved. */
+    val state: RunState,
+    val activeMs: Long,
+    val distanceM: Double,
+    val movingMs: Long,
+    val segments: List<List<RunPoint>>,
+    /** Moving time per speed bucket (decimetres per second → ms), for calories. */
+    val speedBuckets: Map<Int, Long> = emptyMap(),
+    val rawLogFile: String? = null,
 )
 
 /**
- * Rejects bad GPS fixes and stationary jitter. Keeps an anchor (last accepted point); a new
- * fix is accepted only if it is accurate, moved far enough from the anchor to be real, and
- * didn't require an impossible speed to get there.
+ * Pure run bookkeeping: active time excluding pauses, smoothed distance from [GpsSmoother], the
+ * route as segments (a pause or re-anchor starts a new one so the line doesn't jump), current
+ * pace, and time spent moving at each speed. All times are monotonic milliseconds.
  */
-class GpsFilter(private val config: GpsFilterConfig = GpsFilterConfig()) {
-    private var anchor: GpsFix? = null
-
-    sealed interface Result {
-        /** Accepted; [stepM] is the distance from the previous accepted point (0 for a new segment). */
-        data class Accepted(val stepM: Double) : Result
-        data class Rejected(val reason: String) : Result
-    }
-
-    fun offer(fix: GpsFix): Result {
-        if (fix.accuracyM > config.maxAccuracyM) return Result.Rejected("accuracy ${fix.accuracyM} m")
-        val prev = anchor
-        if (prev == null) {
-            anchor = fix
-            return Result.Accepted(0.0)
-        }
-        if (fix.timeMs <= prev.timeMs) return Result.Rejected("out of order")
-        val d = RunMath.haversineM(prev.lat, prev.lon, fix.lat, fix.lon)
-        val dt = (fix.timeMs - prev.timeMs) / 1000.0
-        if (d / dt > config.maxSpeedMps) return Result.Rejected("jump ${"%.0f".format(d)} m in ${"%.1f".format(dt)} s")
-        if (d < maxOf(config.minStepM, fix.accuracyM.toDouble())) return Result.Rejected("jitter")
-        anchor = fix
-        return Result.Accepted(d)
-    }
-
-    /** Start a new segment: the next good fix becomes the anchor without adding distance. */
-    fun breakSegment() {
-        anchor = null
-    }
-}
-
-enum class RunState { IDLE, RUNNING, PAUSED, FINISHED }
-
-/**
- * Pure run bookkeeping: active time excluding pauses, filtered distance, and the route as
- * segments (a pause starts a new segment so the line doesn't jump across where you walked).
- * All times are monotonic milliseconds.
- */
-class RunTracker(private val filter: GpsFilter = GpsFilter()) {
+class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     var state = RunState.IDLE
         private set
     var distanceM = 0.0
+        private set
+    /** Time actually moving (standing still and pauses excluded). */
+    var movingMs = 0L
         private set
     private val _segments = mutableListOf<MutableList<RunPoint>>()
     val segments: List<List<RunPoint>> get() = _segments
 
     private var activeBeforeMs = 0L
     private var runningSinceMs: Long? = null
-    /** Recent accepted points (monotonic time, cumulative distance) for current pace. */
+    /** (monotonic time, cumulative distance) for current pace. */
     private val recent = ArrayDeque<Pair<Long, Double>>()
+    private var lastMovingMs: Long? = null
+    private var lastAcceptedMs: Long? = null
+    private val buckets = mutableMapOf<Int, Long>()
+
+    /** The newest smoothed position. */
+    var position: GpsSmoother.Result.Accepted? = null
+        private set
+    var acceptedFixes = 0
+        private set
+    var rejectedFixes = 0
+        private set
+    var lastReason: String? = null
+        private set
+    val acquiring: Boolean get() = !smoother.locked
+    val moving: Boolean get() = smoother.moving
+
+    /** Moving time per speed bucket (dm/s → ms). */
+    val speedBuckets: Map<Int, Long> get() = buckets
 
     fun start(nowMs: Long) {
         check(state == RunState.IDLE) { "already started" }
@@ -136,13 +133,15 @@ class RunTracker(private val filter: GpsFilter = GpsFilter()) {
         runningSinceMs = null
         state = RunState.PAUSED
         recent.clear()
+        lastMovingMs = null
     }
 
     fun resume(nowMs: Long) {
         if (state != RunState.PAUSED) return
         state = RunState.RUNNING
         runningSinceMs = nowMs
-        filter.breakSegment()
+        smoother.breakSegment()
+        lastAcceptedMs = null
         _segments += mutableListOf<RunPoint>()
     }
 
@@ -153,29 +152,124 @@ class RunTracker(private val filter: GpsFilter = GpsFilter()) {
 
     fun activeDurationMs(nowMs: Long): Long = activeBeforeMs + (runningSinceMs?.let { nowMs - it } ?: 0L)
 
-    /** Returns true if the fix was accepted into the route. Ignored unless running. */
+    /** Returns true if the fix was accepted. Ignored unless running. */
     fun onFix(fix: GpsFix): Boolean {
         if (state != RunState.RUNNING) return false
-        val result = filter.offer(fix)
-        if (result !is GpsFilter.Result.Accepted) return false
-        distanceM += result.stepM
-        _segments.last() += RunPoint(fix.lat, fix.lon, fix.wallTimeMs)
-        recent.addLast(fix.timeMs to distanceM)
-        while (recent.size > 2 && fix.timeMs - recent.first().first > RECENT_WINDOW_MS) recent.removeFirst()
-        return true
+        when (val r = smoother.offer(fix)) {
+            is GpsSmoother.Result.Acquiring -> { lastReason = r.reason; return false }
+            is GpsSmoother.Result.Rejected -> { rejectedFixes++; lastReason = r.reason; return false }
+            is GpsSmoother.Result.Accepted -> {
+                acceptedFixes++
+                position = r
+                if (r.newSegment && _segments.last().isNotEmpty()) _segments += mutableListOf<RunPoint>()
+                val dtMs = lastAcceptedMs?.let { fix.timeMs - it } ?: 0L
+                lastAcceptedMs = fix.timeMs
+                if (r.moving && !r.newSegment) {
+                    distanceM += r.stepM
+                    // A long gap (tunnel) still counts as moving time, up to two minutes.
+                    val moveMs = dtMs.coerceIn(0, 120_000)
+                    movingMs += moveMs
+                    if (moveMs > 0) {
+                        val bucket = ((r.stepM / (moveMs / 1000.0)) * 10).toInt().coerceIn(0, 120)
+                        buckets[bucket] = (buckets[bucket] ?: 0L) + moveMs
+                    }
+                    lastMovingMs = fix.timeMs
+                }
+                val seg = _segments.last()
+                val last = seg.lastOrNull()
+                if (r.newSegment || (r.moving && (last == null || RunMath.haversineM(last.lat, last.lon, r.lat, r.lon) >= 1.0))) {
+                    seg += RunPoint(r.lat, r.lon, fix.wallTimeMs)
+                }
+                recent.addLast(fix.timeMs to distanceM)
+                while (recent.size > 2 && fix.timeMs - recent.first().first > PACE_WINDOW_MS) recent.removeFirst()
+                lastReason = null
+                return true
+            }
+        }
     }
 
     fun averagePaceSecPerKm(nowMs: Long): Double? = RunMath.paceSecPerKm(distanceM, activeDurationMs(nowMs))
 
-    /** Pace over roughly the last 30 s of accepted points. */
-    fun currentPaceSecPerKm(): Double? {
+    /**
+     * Pace over about the last 20 s, or null ("–") once you haven't moved for
+     * [STOPPED_AFTER_MS], including when no fix has arrived for that long.
+     */
+    fun currentPaceSecPerKm(nowMs: Long): Double? {
+        val moved = lastMovingMs ?: return null
+        if (nowMs - moved > STOPPED_AFTER_MS) return null
         if (recent.size < 2) return null
         val (t0, d0) = recent.first()
         val (t1, d1) = recent.last()
         return RunMath.paceSecPerKm(d1 - d0, t1 - t0, minDistanceM = 10.0)
     }
 
-    private companion object {
-        const val RECENT_WINDOW_MS = 30_000L
+    fun checkpoint(runId: String, startedAtWallMs: Long, nowWallMs: Long, nowMs: Long, rawLogFile: String?): RunCheckpoint =
+        RunCheckpoint(
+            runId = runId,
+            startedAtWallMs = startedAtWallMs,
+            savedAtWallMs = nowWallMs,
+            state = if (state == RunState.PAUSED) RunState.PAUSED else RunState.RUNNING,
+            activeMs = activeDurationMs(nowMs),
+            distanceM = distanceM,
+            movingMs = movingMs,
+            segments = _segments.map { it.toList() },
+            speedBuckets = buckets.toMap(),
+            rawLogFile = rawLogFile,
+        )
+
+    companion object {
+        const val PACE_WINDOW_MS = 20_000L
+        const val STOPPED_AFTER_MS = 5_000L
+
+        /**
+         * A tracker carrying on from [cp], paused. Time while the app was closed isn't counted;
+         * resuming starts a new segment, so the line doesn't jump across the gap.
+         */
+        fun restore(cp: RunCheckpoint, smoother: GpsSmoother = GpsSmoother()): RunTracker = RunTracker(smoother).apply {
+            state = RunState.PAUSED
+            activeBeforeMs = cp.activeMs
+            distanceM = cp.distanceM
+            movingMs = cp.movingMs
+            _segments += cp.segments.map { it.toMutableList() }
+            if (_segments.isEmpty()) _segments += mutableListOf<RunPoint>()
+            buckets += cp.speedBuckets
+        }
+    }
+}
+
+/** Smooths the map's heading so noisy bearings don't spin the camera. */
+class BearingSmoother(private val alpha: Double = 0.15, private val minSpeedMps: Double = 1.2, private val minChangeDeg: Double = 6.0) {
+    var bearing: Double? = null
+        private set
+    private var shown: Double? = null
+
+    /** Feed a raw bearing; returns the heading the camera should use (unchanged while slow). */
+    fun update(rawDeg: Double?, speedMps: Double): Double? {
+        if (rawDeg == null || speedMps < minSpeedMps) return shown
+        val current = bearing
+        bearing = if (current == null) rawDeg else (current + alpha * angleDiff(current, rawDeg) + 360) % 360
+        val b = bearing!!
+        val s = shown
+        if (s == null || abs(angleDiff(s, b)) >= minChangeDeg) shown = b
+        return shown
+    }
+
+    companion object {
+        /** Signed shortest difference from [from] to [to], -180..180. */
+        fun angleDiff(from: Double, to: Double): Double = ((to - from + 540) % 360) - 180
+    }
+}
+
+/** GPS quality in plain words for the run screen. */
+object GpsQuality {
+    fun describe(accuracyM: Float?, fixAgeMs: Long?, gpsOn: Boolean, acquiring: Boolean): String = when {
+        !gpsOn -> "Location is off"
+        accuracyM == null || fixAgeMs == null -> "Looking for GPS"
+        fixAgeMs > 10_000 -> "GPS signal lost"
+        accuracyM > 25f -> "Weak GPS, distance paused"
+        acquiring -> "Getting a steady GPS fix"
+        accuracyM <= 8f -> "Strong GPS"
+        accuracyM <= 15f -> "Good GPS"
+        else -> "Fair GPS"
     }
 }

@@ -45,6 +45,7 @@ object Routes {
     const val WATER = "water"
     const val RUN = "run"
     const val SETTINGS = "settings"
+    const val CALORIES = "calories"
     const val TRAINER = "trainer"
     const val MUSCLE_UPS = "muscleups"
     const val REPLAY = "replay/{id}"
@@ -115,6 +116,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
                         onOpenRun = { nav.openFrom(entry, Routes.RUN) },
                         onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
+                        onOpenCalories = { nav.openFrom(entry, Routes.CALORIES) },
                     )
                     AppTab.WORKOUT -> WorkoutScreen(
                         onStartCounter = { type -> counterRoute(type)?.let { nav.openFrom(entry, it) } },
@@ -154,6 +156,9 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(onBack = { nav.backFrom(entry) })
+        }
+        composable(Routes.CALORIES) { entry ->
+            com.tsuyoku.ui.calories.CaloriesScreen(onBack = { nav.backFrom(entry) })
         }
     }
 }

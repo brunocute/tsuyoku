@@ -157,4 +157,28 @@ class SavedDataCompatTest {
         repo.runSetupAgain()
         assertEquals(before.copy(setupDone = false), repo.value)
     }
+
+    @Test
+    fun runsFromBeforeCaloriesAndLogsStillLoad() {
+        val json = """{"runs":[{"id":"r1","startedAtMs":1000,"endedAtMs":601000,"activeDurationMs":600000,"distanceM":1800.0,
+            "segments":[[{"lat":51.5,"lon":-0.1,"tMs":1000},{"lat":51.51,"lon":-0.1,"tMs":601000}]]}]}"""
+        val log = load("runs.json", json) { JsonStore(it, RunLog.serializer(), RunLog()) }
+        val r = log.runs.single()
+        assertEquals(1800.0, r.distanceM, 0.0)
+        assertEquals(0L, r.movingMs)
+        assertTrue(r.speedBuckets.isEmpty())
+        assertNull(r.kcal)
+        assertNull(r.rawLogFile)
+        // Older runs still get a calorie estimate from their average speed (3 m/s for 10 min).
+        val p = Profile(ageYears = 30, heightCm = 175, weightKg = 70.0, sex = Sex.MALE, asked = true)
+        val day = WorkoutStats.localDate(1000)
+        assertTrue(Calories.forDay(day, p, log.runs, emptyList(), 0)!!.runs > 0)
+    }
+
+    @Test
+    fun missingProfileMeansNotAskedYet() {
+        val p = JsonStore(File(tmp.root, "profile.json"), Profile.serializer(), Profile()).value
+        assertFalse(p.asked)
+        assertEquals(listOf("age", "sex", "weight", "height"), p.missing())
+    }
 }

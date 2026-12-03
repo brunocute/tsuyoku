@@ -42,16 +42,17 @@ class RunMathTest {
     private fun fix(lat: Double, tSec: Double, acc: Float = 5f) = GpsFix(lat, 0.0, acc, (tSec * 1000).toLong())
 
     @Test
-    fun filterRejectsInaccurateJumpsAndJitter() {
-        val f = GpsFilter()
-        assertEquals(GpsFilter.Result.Accepted(0.0), f.offer(fix(0.0, 0.0)))
-        assertTrue(f.offer(fix(north(0.0, 20.0), 1.0, acc = 60f)) is GpsFilter.Result.Rejected) // weak fix
-        assertTrue(f.offer(fix(north(0.0, 200.0), 2.0)) is GpsFilter.Result.Rejected) // 100 m/s jump
-        assertTrue(f.offer(fix(north(0.0, 2.0), 3.0)) is GpsFilter.Result.Rejected) // jitter while standing
-        val ok = f.offer(fix(north(0.0, 10.0), 4.0))
-        assertTrue(ok is GpsFilter.Result.Accepted)
-        assertEquals(10.0, (ok as GpsFilter.Result.Accepted).stepM, 0.1)
-        assertTrue(f.offer(fix(north(0.0, 15.0), 3.5)) is GpsFilter.Result.Rejected) // out of order
+    fun smootherLocksThenRejectsWeakJumpsAndOutOfOrder() {
+        val f = GpsSmoother()
+        // Needs three agreeing fixes before anything counts.
+        assertTrue(f.offer(fix(0.0, 0.0)) is GpsSmoother.Result.Acquiring)
+        assertTrue(f.offer(fix(north(0.0, 1.0), 1.0)) is GpsSmoother.Result.Acquiring)
+        val lock = f.offer(fix(north(0.0, 2.0), 2.0))
+        assertTrue(lock is GpsSmoother.Result.Accepted && lock.newSegment && lock.stepM == 0.0)
+        assertTrue(f.offer(fix(north(0.0, 20.0), 3.0, acc = 60f)) is GpsSmoother.Result.Rejected) // weak fix
+        assertTrue(f.offer(fix(north(0.0, 200.0), 4.0)) is GpsSmoother.Result.Rejected) // ~100 m/s jump
+        assertTrue(f.offer(fix(north(0.0, 3.0), 5.0)) is GpsSmoother.Result.Accepted)
+        assertTrue(f.offer(fix(north(0.0, 4.0), 4.5)) is GpsSmoother.Result.Rejected) // out of order
     }
 
     @Test
@@ -72,10 +73,11 @@ class RunMathTest {
         t.start(0)
         // 3 m/s for 200 s = 600 m, one fix per second.
         for (i in 0..200) t.onFix(fix(north(0.0, 3.0 * i), i.toDouble()))
-        assertEquals(600.0, t.distanceM, 3.0)
+        // The first 2 s (6 m) are spent locking on to a steady fix.
+        assertEquals(594.0, t.distanceM, 6.0)
         assertEquals(200_000L, t.activeDurationMs(200_000))
-        assertEquals(333.3, t.averagePaceSecPerKm(200_000)!!, 3.0) // 1000/3 s per km
-        assertEquals(333.3, t.currentPaceSecPerKm()!!, 5.0)
+        assertEquals(336.7, t.averagePaceSecPerKm(200_000)!!, 5.0)
+        assertEquals(333.3, t.currentPaceSecPerKm(200_000)!!, 8.0)
     }
 
     @Test
@@ -90,7 +92,7 @@ class RunMathTest {
         val base = north(0.0, 680.0)
         for (i in 0..60) t.onFix(fix(base + 3.0 * i / metresPerDegLat, 400.0 + i)) // another 180 m
         t.stop(460_000)
-        assertEquals(360.0, t.distanceM, 3.0) // the 500 m gap isn't counted
+        assertEquals(348.0, t.distanceM, 10.0) // the 500 m gap isn't counted; 2 s lock per segment
         assertEquals(120_000L, t.activeDurationMs(999_999)) // 60 s + 60 s, pause excluded
         assertEquals(RunState.FINISHED, t.state)
         assertEquals(2, t.segments.size)

@@ -1,17 +1,10 @@
 package com.tsuyoku.run
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Context
-import android.content.pm.PackageManager
-import android.location.LocationManager
-import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import com.tsuyoku.ui.components.SecondaryButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,17 +12,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -38,10 +30,12 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -50,6 +44,9 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** OpenFreeMap: free vector tiles, no API key. Its Liberty style includes a 3D building layer. */
 const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
@@ -57,33 +54,41 @@ const val MAP_ATTRIBUTION = "© OpenFreeMap © OpenMapTiles © OpenStreetMap con
 
 private const val ROUTE_SOURCE = "tsuyoku-route"
 private const val ME_SOURCE = "tsuyoku-me"
+private const val ACCURACY_SOURCE = "tsuyoku-accuracy"
 private const val FOLLOW_ZOOM = 16.5
-private const val FOLLOW_TILT = 60.0
+private const val FOLLOW_TILT = 55.0
+
+/** How the camera moves: follow you facing your direction, follow you with north up, or stay where you panned. */
+enum class CameraMode { FOLLOW, NORTH_UP, FREE }
 
 /**
- * Tilted 3D map (MapLibre Native) with the live route line and the current position.
- * Follows your location until you pan the map; "Re-center" turns following back on.
- * Attribution is always shown as text at the bottom, plus MapLibre's own (i) button.
+ * Full-screen MapLibre map with the route, your position (dot plus accuracy circle) and a camera
+ * that glides after you. Panning switches to [CameraMode.FREE] via [onPanned]. With [fitRoute],
+ * it frames a whole saved route instead.
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier = Modifier) {
+fun RunMap(
+    segments: List<List<RunPoint>>,
+    position: RunPoint?,
+    accuracyM: Float?,
+    headingDeg: Double?,
+    mode: CameraMode,
+    onPanned: () -> Unit,
+    modifier: Modifier = Modifier,
+    fitRoute: Boolean = false,
+    bottomPaddingPx: Int = 0,
+    recenterTick: Int = 0,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember {
         MapLibre.getInstance(context)
-        MapView(context).apply {
-            onCreate(null)
-            // Let the map, not the surrounding scrolling list, own drags that start on it.
-            setOnTouchListener { v, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) v.parent?.requestDisallowInterceptTouchEvent(true)
-                false
-            }
-        }
+        MapView(context).apply { onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
-    var follow by remember { mutableStateOf(true) }
+    val panned by rememberUpdatedState(onPanned)
 
     DisposableEffect(lifecycle, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -96,6 +101,8 @@ fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier =
             }
         }
         lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStart()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
         onDispose {
             lifecycle.removeObserver(observer)
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onPause()
@@ -111,25 +118,34 @@ fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier =
             m.uiSettings.isLogoEnabled = true
             m.uiSettings.isCompassEnabled = true
             m.addOnCameraMoveStartedListener { reason ->
-                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) follow = false
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) panned()
             }
-            m.cameraPosition = initialCamera(context)
+            m.cameraPosition = position?.let { CameraPosition.Builder().target(LatLng(it.lat, it.lon)).zoom(FOLLOW_ZOOM).build() }
+                ?: CameraPosition.Builder().target(LatLng(20.0, 0.0)).zoom(1.0).build()
             m.setStyle(Style.Builder().fromUri(MAP_STYLE_URL)) { s ->
                 s.addSource(GeoJsonSource(ROUTE_SOURCE))
+                s.addSource(GeoJsonSource(ACCURACY_SOURCE))
                 s.addSource(GeoJsonSource(ME_SOURCE))
                 s.addLayer(
                     LineLayer("tsuyoku-route-line", ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(TsuyokuColors.Route.toArgb()),
+                        PropertyFactory.lineColor(TsuyokuColors.Blue.toArgb()),
                         PropertyFactory.lineWidth(6f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                     )
                 )
                 s.addLayer(
+                    FillLayer("tsuyoku-accuracy-fill", ACCURACY_SOURCE).withProperties(
+                        PropertyFactory.fillColor(TsuyokuColors.Blue.toArgb()),
+                        PropertyFactory.fillOpacity(0.15f),
+                        PropertyFactory.fillOutlineColor(TsuyokuColors.Blue.toArgb()),
+                    )
+                )
+                s.addLayer(
                     CircleLayer("tsuyoku-me-dot", ME_SOURCE).withProperties(
                         PropertyFactory.circleRadius(8f),
-                        PropertyFactory.circleColor(TsuyokuColors.Ink.toArgb()),
-                        PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+                        PropertyFactory.circleColor(TsuyokuColors.Lime.toArgb()),
+                        PropertyFactory.circleStrokeColor(TsuyokuColors.Ink.toArgb()),
                         PropertyFactory.circleStrokeWidth(3f),
                     )
                 )
@@ -138,82 +154,67 @@ fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier =
         }
     }
 
-    // Permission granted after the map opened: jump to the last known position instead of the world view.
-    LaunchedEffect(map, locationGranted) {
-        val m = map ?: return@LaunchedEffect
-        if (locationGranted && follow && snapshot.lastFix == null) m.cameraPosition = initialCamera(context)
-    }
+    LaunchedEffect(map, bottomPaddingPx) { map?.setPadding(0, 0, 0, bottomPaddingPx) }
 
-    LaunchedEffect(style, snapshot.segments, snapshot.lastFix) {
+    // Route, dot and accuracy circle.
+    LaunchedEffect(style, segments, position, accuracyM) {
         val s = style ?: return@LaunchedEffect
-        val lines = snapshot.segments.filter { it.size >= 2 }.map { seg -> seg.map { Point.fromLngLat(it.lon, it.lat) } }
+        val lines = segments.filter { it.size >= 2 }.map { seg -> seg.map { Point.fromLngLat(it.lon, it.lat) } }
         s.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(
             if (lines.isEmpty()) FeatureCollection.fromFeatures(emptyList())
             else FeatureCollection.fromFeature(Feature.fromGeometry(MultiLineString.fromLngLats(lines)))
         )
-        val me = snapshot.lastFix
         s.getSourceAs<GeoJsonSource>(ME_SOURCE)?.setGeoJson(
-            if (me == null) FeatureCollection.fromFeatures(emptyList())
-            else FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(me.lon, me.lat)))
+            if (position == null || fitRoute) FeatureCollection.fromFeatures(emptyList())
+            else FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(position.lon, position.lat)))
         )
-        if (follow && me != null) map?.animateCamera(CameraUpdateFactory.newCameraPosition(followCamera(snapshot, me)), 800)
+        s.getSourceAs<GeoJsonSource>(ACCURACY_SOURCE)?.setGeoJson(
+            if (position == null || accuracyM == null || fitRoute || accuracyM > 500f) FeatureCollection.fromFeatures(emptyList())
+            else FeatureCollection.fromFeature(Feature.fromGeometry(circle(position, accuracyM.toDouble())))
+        )
     }
 
-    Box(modifier.clip(com.tsuyoku.ui.components.Corners.Card)) {
+    // Camera: frame a saved route, or glide after the newest position.
+    LaunchedEffect(map, fitRoute, segments.firstOrNull()?.firstOrNull()) {
+        val m = map ?: return@LaunchedEffect
+        if (!fitRoute) return@LaunchedEffect
+        val pts = segments.flatten()
+        if (pts.size >= 2) {
+            val b = LatLngBounds.Builder().apply { pts.forEach { include(LatLng(it.lat, it.lon)) } }.build()
+            m.animateCamera(CameraUpdateFactory.newLatLngBounds(b, 80), 700)
+        } else pts.firstOrNull()?.let { m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lon), FOLLOW_ZOOM), 700) }
+    }
+    LaunchedEffect(map, position, headingDeg, mode, fitRoute, recenterTick) {
+        val m = map ?: return@LaunchedEffect
+        val p = position ?: return@LaunchedEffect
+        if (fitRoute || mode == CameraMode.FREE) return@LaunchedEffect
+        val cam = CameraPosition.Builder().target(LatLng(p.lat, p.lon)).zoom(maxOf(m.cameraPosition.zoom, 15.0).let { if (it < 15.5) FOLLOW_ZOOM else it })
+        if (mode == CameraMode.FOLLOW) cam.tilt(FOLLOW_TILT).bearing(headingDeg ?: m.cameraPosition.bearing)
+        else cam.tilt(0.0).bearing(0.0)
+        m.animateCamera(CameraUpdateFactory.newCameraPosition(cam.build()), 900)
+    }
+
+    Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         Text(
             MAP_ATTRIBUTION,
             fontSize = 10.sp,
             color = Color.Black,
-            // Top-left so it never covers MapLibre's own logo and (i) attribution button.
-            modifier = Modifier.align(Alignment.TopStart)
-                .padding(start = 4.dp, top = 4.dp, end = 56.dp)
+            modifier = Modifier.align(Alignment.BottomStart)
+                .padding(start = 4.dp, bottom = 4.dp, end = 56.dp)
                 .background(Color.White.copy(alpha = 0.75f))
                 .padding(horizontal = 4.dp, vertical = 1.dp),
         )
-        if (!follow) {
-            SecondaryButton(
-                "Re-center",
-                onClick = {
-                    follow = true
-                    snapshot.lastFix?.let { map?.animateCamera(CameraUpdateFactory.newCameraPosition(followCamera(snapshot, it)), 800) }
-                },
-                container = TsuyokuColors.Ink,
-                height = 44.dp,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-            )
-        }
     }
 }
 
-/** Heading along the most recent movement so the tilted view looks ahead. */
-private fun followCamera(snapshot: RunSnapshot, me: RunPoint): CameraPosition {
-    val recent = snapshot.segments.lastOrNull { it.size >= 2 }?.takeLast(2)
-    val builder = CameraPosition.Builder().target(LatLng(me.lat, me.lon)).zoom(FOLLOW_ZOOM).tilt(FOLLOW_TILT)
-    if (recent != null) builder.bearing(RunMath.bearingDeg(recent[0].lat, recent[0].lon, recent[1].lat, recent[1].lon))
-    return builder.build()
-}
-
-private fun initialCamera(context: Context): CameraPosition {
-    val last = lastKnownLocation(context)
-    return if (last != null) {
-        CameraPosition.Builder().target(LatLng(last.first, last.second)).zoom(FOLLOW_ZOOM).tilt(FOLLOW_TILT).build()
-    } else {
-        CameraPosition.Builder().target(LatLng(20.0, 0.0)).zoom(1.0).build()
+/** A 48-sided polygon of [radiusM] around [c], for the accuracy circle. */
+private fun circle(c: RunPoint, radiusM: Double): Polygon {
+    val mPerDegLat = 111_195.0
+    val mPerDegLon = mPerDegLat * cos(Math.toRadians(c.lat))
+    val ring = (0..48).map { i ->
+        val a = 2 * Math.PI * i / 48
+        Point.fromLngLat(c.lon + radiusM * sin(a) / mPerDegLon, c.lat + radiusM * cos(a) / mPerDegLat)
     }
-}
-
-private fun lastKnownLocation(context: Context): Pair<Double, Double>? {
-    if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
-    ) return null
-    val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    return try {
-        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-            .maxByOrNull { it.time }
-            ?.let { it.latitude to it.longitude }
-    } catch (_: SecurityException) {
-        null
-    }
+    return Polygon.fromLngLats(listOf(ring))
 }

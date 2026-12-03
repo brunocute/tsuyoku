@@ -14,6 +14,14 @@ data class SavedRun(
     val distanceM: Double,
     /** Route as segments; a pause starts a new segment. */
     val segments: List<List<RunPoint>> = emptyList(),
+    /** Time actually moving. 0 in runs saved before this was recorded. */
+    val movingMs: Long = 0,
+    /** Moving time per speed bucket (dm/s → ms), for calories. Empty in older runs. */
+    val speedBuckets: Map<Int, Long> = emptyMap(),
+    /** Active calories when saved; null if profile details were missing then. */
+    val kcal: Double? = null,
+    /** This run's raw GPS log in the app's private gpslogs folder, if one was kept. */
+    val rawLogFile: String? = null,
 )
 
 @Serializable
@@ -24,6 +32,10 @@ class RunRepository(private val store: JsonStore<RunLog>) {
 
     suspend fun add(run: SavedRun) {
         store.update { it.copy(runs = it.runs + run) }
+    }
+
+    suspend fun update(run: SavedRun) {
+        store.update { log -> log.copy(runs = log.runs.map { if (it.id == run.id) run else it }) }
     }
 
     suspend fun delete(id: String) {
