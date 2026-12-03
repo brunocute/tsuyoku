@@ -49,6 +49,8 @@ class AppContainer(private val context: Context) {
     val water = WaterRepository(JsonStore(File(dir, "water.json"), WaterLog.serializer(), WaterLog()))
     val runs = RunRepository(JsonStore(File(dir, "runs.json"), RunLog.serializer(), RunLog()))
     val runSession = RunSession()
+    /** A workout a shortcut asked to log by hand; the Workout tab opens it and clears this. */
+    val pendingLog = kotlinx.coroutines.flow.MutableStateFlow<com.tsuyoku.data.ExerciseType?>(null)
     val progress = ProgressRepository(JsonStore(File(dir, "progress.json"), ProgressState.serializer(), ProgressState()))
     val settings = SettingsRepository(JsonStore(File(dir, "settings.json"), AppSettings.serializer(), AppSettings()))
     val weather = WeatherRepository(context.applicationContext, File(dir, "weather.json"))
@@ -60,6 +62,12 @@ class AppContainer(private val context: Context) {
         val app = context.applicationContext
         appScope.launch {
             water.log.drop(1).collect { WaterWidgetProvider.updateAll(app) }
+        }
+        // Launcher shortcuts follow the first favourite workout.
+        appScope.launch {
+            settings.state.map { it.favourites.firstOrNull() }.distinctUntilChanged().collect { fav ->
+                fav?.let { AppShortcuts.publish(app, it) }
+            }
         }
         // Background step sampling runs only while "This phone" is the step source.
         appScope.launch {

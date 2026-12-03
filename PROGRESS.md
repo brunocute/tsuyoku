@@ -7,7 +7,7 @@ Resume from the first item that isn't done.
 - [x] Phase 2: muscle-up counter (bar lock, video testing, zero-count tests)
 - [x] Phase 3: camera counting for squats, sit-ups, dips, lunges, plank (one at a time)
 - [x] Phase 4: 3-4 more camera exercises
-- [ ] Phase 5: app shortcuts
+- [x] Phase 5: app shortcuts
 - [ ] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
 - [ ] Part A: notifications
 - [ ] Part B: widgets
@@ -17,6 +17,16 @@ Resume from the first item that isn't done.
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Phase 5: app shortcuts
+Long-press the launcher icon: "Start <first favourite>" (camera workouts open the counter,
+hand-logged ones open the Workout tab's log dialog), "Start run" (opens the run screen, doesn't
+start), "Log water" (Water tab), "Steps" (Steps tab). Round lime icons with ink glyphs. Published
+as dynamic shortcuts and republished when the favourites change. They use the same route extra
+as widgets and notifications, so the intro is skipped, setup shows first if unfinished, and a run
+or camera set in progress is never ended (screens open on top). Checked on the emulator: all four
+are published and the log route opens the right dialog. The launcher's long-press menu itself
+wasn't opened there.
 
 ## Phase 4: more camera exercises (all beta)
 Chosen without waiting, as asked, for how reliably one phone camera can judge them:

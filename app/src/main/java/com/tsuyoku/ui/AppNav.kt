@@ -1,5 +1,6 @@
 package com.tsuyoku.ui
 
+import com.tsuyoku.appContainer
 import com.tsuyoku.ui.settings.SettingsScreen
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -83,6 +84,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
     var requestedTab by rememberSaveable { mutableStateOf<AppTab?>(null) }
 
+    val pendingLog = androidx.compose.ui.platform.LocalContext.current.appContainer.pendingLog
     LaunchedEffect(requestedRoute) {
         if (requestedRoute != null) {
             when {
@@ -90,6 +92,16 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                 requestedRoute == Routes.WATER -> {
                     nav.popBackStack(Routes.HOME, inclusive = false)
                     requestedTab = AppTab.WATER
+                }
+                // Shortcuts: a tab, or a hand-logged workout's log dialog on the Workout tab.
+                requestedRoute.startsWith("tab/") -> {
+                    nav.popBackStack(Routes.HOME, inclusive = false)
+                    requestedTab = runCatching { AppTab.valueOf(requestedRoute.removePrefix("tab/")) }.getOrNull()
+                }
+                requestedRoute.startsWith("log/") -> {
+                    nav.popBackStack(Routes.HOME, inclusive = false)
+                    requestedTab = AppTab.WORKOUT
+                    pendingLog.value = runCatching { ExerciseType.valueOf(requestedRoute.removePrefix("log/")) }.getOrNull()
                 }
                 requestedRoute != Routes.HOME && Features.isVisible(requestedRoute) &&
                     nav.currentDestination?.route != requestedRoute -> nav.navigate(requestedRoute) { launchSingleTop = true }

@@ -131,6 +131,15 @@ fun WorkoutScreen(
     var choosing by remember { mutableStateOf(false) }
     var showGoal by rememberSaveable { mutableStateOf(false) }
     var showLog by rememberSaveable { mutableStateOf(false) }
+    // Opened from the "Start <workout>" shortcut for a hand-logged favourite: show its log dialog.
+    val pending by container.pendingLog.collectAsStateWithLifecycle()
+    LaunchedEffect(pending) {
+        pending?.let { t ->
+            if (t in settings.favourites) { slot = settings.favourites.indexOf(t); chosen = null } else chosen = t
+            showLog = true
+            container.pendingLog.value = null
+        }
+    }
 
     val favourites = settings.favourites
     val extra = chosen?.takeIf { it !in favourites }
