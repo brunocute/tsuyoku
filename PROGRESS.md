@@ -31,3 +31,15 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
 - Unit tests: `CycleCounterTest`, `PullUpTrackerTest` (synthetic front-view poses).
 - **Not tested on a real bar.** ML Kit's pose model is trained mostly on upright people, so
   hanging should be fine; the nose may be hidden by the bar at the top for some grips.
+
+## Stage 3: water tracker
+- Daily goal (500–6000 ml, ±250 steps), quick-add buttons (150/250/330/500 ml), today's log
+  with delete, 14-day bar history, goal streak, animated progress ring.
+- Home screen widget "Tsuyoku Water": today's total, progress bar and a one-tap **+250 ml**
+  button; tapping the widget opens the water screen. The widget writes to the same local store;
+  the app refreshes widgets whenever the log changes, and the system refreshes every 30 min
+  so the total resets after midnight.
+- **Decision:** classic `AppWidgetProvider` + RemoteViews instead of Glance, to avoid another
+  dependency for a single small widget.
+- Smoke-tested on the emulator (screen, quick add, persistence). **Widget not tested on a phone:**
+  add it via long-press on the home screen → Widgets → Tsuyoku.

@@ -3,6 +3,11 @@ package com.tsuyoku
 import android.app.Application
 import android.content.Context
 import com.tsuyoku.data.JsonStore
+import com.tsuyoku.data.WaterLog
+import com.tsuyoku.data.WaterRepository
+import com.tsuyoku.water.WaterWidgetProvider
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import com.tsuyoku.data.WorkoutLog
 import com.tsuyoku.data.WorkoutRepository
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +17,11 @@ import java.io.File
 
 class TsuyokuApp : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        container.startBackgroundSync(this)
+    }
 }
 
 /** Manual dependency container: everything is local, so there's very little to wire. */
@@ -22,6 +32,15 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val workouts = WorkoutRepository(JsonStore(File(dir, "workouts.json"), WorkoutLog.serializer(), WorkoutLog()))
+    val water = WaterRepository(JsonStore(File(dir, "water.json"), WaterLog.serializer(), WaterLog()))
+
+    /** Keeps the home screen widget in step with the water log, whoever changed it. */
+    fun startBackgroundSync(context: Context) {
+        val app = context.applicationContext
+        appScope.launch {
+            water.log.drop(1).collect { WaterWidgetProvider.updateAll(app) }
+        }
+    }
 }
 
 val Context.appContainer: AppContainer
