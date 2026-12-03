@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.exercise.RecordingFiles
 import com.tsuyoku.data.WorkoutSession
 import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.ui.components.ScreenScaffold
@@ -39,7 +40,8 @@ import java.time.format.FormatStyle
 
 @Composable
 fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
-    val container = LocalContext.current.appContainer
+    val context = LocalContext.current
+    val container = context.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val days = WorkoutStats.byDay(log.sessions)
@@ -82,7 +84,10 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                                Text("${session.reps} ${session.type.label.lowercase()}", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "${session.reps} ${session.type.label.lowercase()}" + if (session.recording != null) "  ● video" else "",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
                                 val time = java.time.Instant.ofEpochMilli(session.startedAtMs)
                                     .atZone(java.time.ZoneId.systemDefault()).toLocalTime().format(timeFormat)
                                 Text(
@@ -96,7 +101,11 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = "Replay set")
                                 }
                             }
-                            IconButton(onClick = { scope.launch { container.workouts.delete(session.id) } }) {
+                            IconButton(onClick = {
+                                // Deleting a set also deletes its recording from the phone.
+                                session.recording?.let { RecordingFiles.file(context, it).delete() }
+                                scope.launch { container.workouts.delete(session.id) }
+                            }) {
                                 Icon(Icons.Filled.Delete, contentDescription = "Delete set")
                             }
                         }

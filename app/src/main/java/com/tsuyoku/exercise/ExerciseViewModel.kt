@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 data class ExerciseUiState(
     val type: ExerciseType,
@@ -96,18 +97,48 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     }
 
     // Runs on analysisExecutor. Returns the number of reps saved.
-    private fun saveCurrentSet(): Int {
+    private fun saveCurrentSet(recording: String? = null): Int {
         val reps = tracker.count
         val start = setStartedAtMs
         setStartedAtMs = null
-        if (reps <= 0 || start == null) return 0
-        val session = WorkoutSession(type = type, startedAtMs = start, endedAtMs = System.currentTimeMillis(), reps = reps)
+        if (reps <= 0 && recording == null) return 0
+        val now = System.currentTimeMillis()
+        val session = WorkoutSession(
+            type = type,
+            startedAtMs = start ?: now,
+            endedAtMs = now,
+            reps = reps,
+            recording = recording,
+        )
         appScope.launch { workouts.add(session) }
         return reps
     }
 
+    private val framesReceived = AtomicLong()
+
+    /** Lets the screen detect a camera that stops delivering analysis frames while recording. */
+    fun framesReceived(): Long = framesReceived.get()
+
+    fun onRecordingStarted() = analysisExecutor.execute {
+        if (setStartedAtMs == null) setStartedAtMs = System.currentTimeMillis()
+    }
+
+    /** Stopping a recording ends the set: it is saved with the video attached. */
+    fun onRecordingSaved(fileName: String) = analysisExecutor.execute {
+        val reps = saveCurrentSet(recording = fileName)
+        tracker.reset()
+        lastFeedback = "Saved set of $reps with recording, replay it from History"
+        _state.update { it.copy(update = it.update?.copy(count = 0), lastFeedback = lastFeedback) }
+    }
+
+    fun onRecordingMessage(message: String) = analysisExecutor.execute {
+        lastFeedback = message
+        _state.update { it.copy(lastFeedback = message) }
+    }
+
     // Runs on analysisExecutor.
     private fun onFrame(frame: PoseFrame) {
+        framesReceived.incrementAndGet()
         updateFps(frame.timestampMs)
         val update = tracker.onFrame(frame)
         when (val event = update.event) {

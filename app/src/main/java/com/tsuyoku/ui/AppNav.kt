@@ -7,6 +7,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.exercise.ExerciseRoute
+import com.tsuyoku.exercise.ReplayScreen
 import com.tsuyoku.muscleup.MuscleUpScreen
 import com.tsuyoku.run.RunScreen
 import com.tsuyoku.ui.history.HistoryScreen
@@ -23,6 +24,8 @@ object Routes {
     const val WATER = "water"
     const val RUN = "run"
     const val MUSCLE_UPS = "muscleups"
+    const val REPLAY = "replay/{id}"
+    fun replay(id: String) = "replay/$id"
     const val MUSCLE_UP_COUNTER = "muscleups/counter"
 }
 
@@ -52,7 +55,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             HomeScreen(features = homeFeatures, onOpen = { nav.navigate(it) })
         }
         composable(Routes.HISTORY) {
-            HistoryScreen(onBack = back, onReplay = { })
+            HistoryScreen(onBack = back, onReplay = { nav.navigate(Routes.replay(it.id)) })
         }
         composable(Routes.PUSH_UPS) {
             ExerciseRoute(ExerciseType.PUSH_UP, onBack = back)
@@ -68,6 +71,9 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.MUSCLE_UP_COUNTER) {
             ExerciseRoute(ExerciseType.MUSCLE_UP, onBack = back)
+        }
+        composable(Routes.REPLAY) { entry ->
+            ReplayScreen(sessionId = entry.arguments?.getString("id").orEmpty(), onBack = back)
         }
         composable(Routes.RUN) {
             RunScreen(onBack = back)

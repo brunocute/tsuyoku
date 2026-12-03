@@ -57,6 +57,7 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.camera.video)
 
     // Bundled models (fast + accurate): run fully on-device, no Play Services download.
     implementation(libs.mlkit.pose.detection)

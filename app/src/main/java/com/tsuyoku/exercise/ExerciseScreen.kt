@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +34,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,6 +95,44 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val controller = rememberExerciseCameraController(lensFacing)
     val update = state.update
+    val context = LocalContext.current
+    val recorder = remember(controller) { SetRecorder(context, controller) }
+    var recordingSinceMs by remember { mutableStateOf<Long?>(null) }
+    var recordingNotice by remember { mutableStateOf<String?>(null) }
+
+    fun toggleRecording() {
+        if (recorder.isRecording) {
+            recorder.stop()
+            return
+        }
+        when (val outcome = recorder.start(state.type) { finished ->
+            recordingSinceMs = null
+            recordingNotice = null
+            when (finished) {
+                is SetRecorder.Finished.Saved -> viewModel.onRecordingSaved(finished.fileName)
+                is SetRecorder.Finished.Failed -> viewModel.onRecordingMessage(finished.message)
+            }
+        }) {
+            is SetRecorder.StartOutcome.Started -> {
+                recordingSinceMs = System.currentTimeMillis()
+                viewModel.onRecordingStarted()
+                recordingNotice = if (outcome.tracking) null
+                else "This phone can't record and count at once. Recording only; counting is paused."
+            }
+            is SetRecorder.StartOutcome.Unsupported -> viewModel.onRecordingMessage(outcome.message)
+        }
+    }
+
+    // Some cameras accept the combination but stop delivering analysis frames: tell the user.
+    LaunchedEffect(recordingSinceMs) {
+        val since = recordingSinceMs ?: return@LaunchedEffect
+        val before = viewModel.framesReceived()
+        kotlinx.coroutines.delay(3_000)
+        if (recordingSinceMs == since && recordingNotice == null && viewModel.framesReceived() == before) {
+            recordingNotice = "Counting paused while recording on this phone. The video is still being saved."
+        }
+    }
+    DisposableEffect(recorder) { onDispose { recorder.stop() } }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         CameraPreview(
@@ -134,10 +174,18 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                recordingSinceMs?.let { RecordingBadge(it, recordingNotice) }
                 StatusBanner(state)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    FilledTonalButton(onClick = viewModel::newSet) { Text("New set") }
+                    FilledTonalButton(onClick = viewModel::newSet, enabled = recordingSinceMs == null) { Text("New set") }
+                    Button(
+                        onClick = ::toggleRecording,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (recordingSinceMs != null) Color.White else Color(0xFFEF4444),
+                            contentColor = Color.Black,
+                        ),
+                    ) { Text(if (recordingSinceMs != null) "■ Stop rec" else "● Record") }
                     FilledTonalButton(onClick = viewModel::toggleMute) { Text(if (state.muted) "Unmute" else "Mute") }
                     FilledTonalButton(onClick = {
                         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
@@ -146,7 +194,7 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
                             CameraSelector.LENS_FACING_FRONT
                         }
                         viewModel.onCameraChanged()
-                    }) { Text("Flip") }
+                    }, enabled = recordingSinceMs == null) { Text("Flip") }
                     FilledTonalButton(onClick = viewModel::toggleModel) {
                         Text(if (state.model == PoseModel.ACCURATE) "Model: Accurate" else "Model: Fast")
                     }
@@ -190,7 +238,7 @@ private fun DebugPanel(state: ExerciseUiState, modifier: Modifier = Modifier) {
             GaugeBar(it, Modifier.fillMaxWidth().height(18.dp))
             Spacer(Modifier.height(6.dp))
         }
-        val lines = (update?.debugLines ?: emptyList()) + "fps ${"%.1f".format(state.fps)} · ${state.model.name.lowercase()} model"
+        val lines = (update?.debugLines ?: emptyList()) + "fps ${"%.1f".format(state.fps)} ${state.model.name.lowercase()}"
         for (line in lines) {
             Text(line, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp)
         }
@@ -212,6 +260,25 @@ private fun GaugeBar(gauge: Gauge, modifier: Modifier = Modifier) {
             val x = xFor(it)
             drawLine(Color.White, Offset(x, -2.dp.toPx()), Offset(x, size.height + 2.dp.toPx()), strokeWidth = 2.dp.toPx())
         }
+    }
+}
+
+@Composable
+private fun RecordingBadge(sinceMs: Long, notice: String?) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sinceMs) {
+        while (true) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    Column(
+        Modifier.padding(bottom = 8.dp).background(Color(0xCCB91C1C), PanelShape).padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("● REC ${com.tsuyoku.ui.components.formatDuration(now - sinceMs)}", color = Color.White, fontWeight = FontWeight.Bold)
+        notice?.let { Text(it, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center) }
+        Text("Saved only on this phone", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
     }
 }
 

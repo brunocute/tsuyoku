@@ -89,3 +89,17 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
   Works from front or side. Reuses `CycleCounter`; "not counted: lock out on top" feedback.
 - Unit tests with synthetic poses: full reps count; pull-up without turnover and bent-arm tops
   don't. **Not tested on a real bar**; expect misses during the fast transition.
+
+## Stage 7: set recording
+- **● Record** on every camera counter. Video only (no audio, so no microphone permission),
+  720p, saved to app-private storage (`files/recordings/`). Not in the gallery, not backed up
+  (`allowBackup=false`), never uploaded.
+- Stopping a recording ends the set: it's saved to history with the video attached (even with
+  0 reps). History shows "● video" and a play button; the replay screen loops the clip.
+  Deleting the set deletes the file.
+- Graceful handling: CameraX first binds preview + analysis + video. If the phone can't do all
+  three, it records with preview + video only and says "counting is paused". If it binds but
+  analysis frames stop arriving, a warning appears after 3 s. Recording errors are reported,
+  and empty files are deleted.
+- Emulator: recording and counting ran together (29 fps analysis), file saved and replayed.
+  **Not tested on your phone**; the 3-stream combination depends on the camera hardware.
