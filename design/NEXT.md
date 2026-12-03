@@ -97,3 +97,58 @@ Propose a list first and wait for my picks. Candidates: jumping jacks, high knee
 wall sit, side plank, pike push-ups, hanging leg raises, burpees. For each say how reliable one
 phone camera can realistically be. Make adding an exercise a small, consistent change (config,
 tracker, tests) and keep the picker usable with a long list.
+
+## Later: app shortcuts (not now, only build when I ask)
+
+Android app shortcuts, shown on long-pressing the Tsuyoku icon:
+
+1. Start workout: my first favourite, named after it (for example "Start push-ups"), updated when favourites change. Camera workouts open the counter, hand-logged ones open Log reps.
+2. Start run: opens the run screen, ready to start (does not auto-start).
+3. Log water: opens the Water tab.
+4. Steps: opens the Steps tab.
+
+- Each gets a simple round icon matching the app's theme.
+- Reuse the way widgets and notifications already open a screen.
+- Skip the intro when opened from a shortcut; show setup first if it isn't finished; Back behaves normally.
+- Works with the app closed or already open, and never ends a run or camera set that is in progress.
+- The menu's look comes from the phone; the app only sets names, icons and actions.
+- When built: build, run tests, commit without pushing, update PROGRESS.md, and list what to test on the OnePlus Nord 5.
+
+## Later: auto-detect (not now, only build when I ask)
+
+Walking and running (after Phase 1 is solid):
+- Use Android's Activity Recognition Transition API to notice when I start or stop walking or running. Ignore vehicles and cycling, and ignore very short walks.
+- Detection is not instant. By default show a notification ("Looks like you're running. Track it?") that starts tracking on tap.
+- Fully automatic GPS recording is a separate opt-in: check Android's current rules on starting location tracking from the background and the permission it needs.
+- On/off switch in Settings. Never create a second run while one is in progress.
+
+Camera exercise detection (after Phase 3):
+- Work out which supported exercise I'm doing from the pose, show its name, and let me change it with one tap.
+- Don't count until it is reasonably sure. Picking the exercise by hand stays available.
+- Test with videos of each exercise, plus people just standing or moving around, which must count nothing.
+
+## Later: watches (not now, only build when I ask)
+
+My likely watch: Garmin Forerunner 965 (not bought yet). It does not run Wear OS, so no Wear OS app.
+
+In this order:
+1. Read from Health Connect what Garmin Connect writes there (steps, heart rate, sleep, workouts). It is one way and arrives after the watch syncs. Do not assume GPS tracks or full workout heart rate come through. Never double count phone steps.
+2. Live heart rate using the watch's Broadcast Heart Rate mode over the standard Bluetooth Heart Rate Service. Build it generically so straps and other watches work too.
+3. Later, optional: a Garmin Connect IQ watch app (Monkey C) with the Connect IQ Mobile SDK for Android: start/stop runs and sets from the watch, show pace and rep count, sync back to the phone.
+
+Check Garmin's current documentation before building. Apple Watch is out of scope. Nothing counts as working until tested on the real watch.
+
+## Later: calorie tracking (not now, only build when I ask)
+
+Calories burned, calculated by Tsuyoku itself. Do not copy calorie figures from Health Connect or other health apps.
+
+- Profile: age, height, weight and sex (the formulas need them). Ask in setup (skippable), editable in Settings, stored on the phone only. Existing users are asked once. If details are missing, ask for them instead of showing a made-up number.
+- Resting energy: Mifflin-St Jeor for 18+, Schofield (age and sex specific) for under 18.
+- Activity: MET values from the 2024 Adult Compendium for 18+, and the Youth Compendium (METy) for under 18. Active calories come from the MET value, my resting energy rate and the active time. Check the exact formulas and values against the published sources and note them in the code.
+- Runs and walks: pick the MET from GPS speed; use climb only if altitude is reliable.
+- Steps outside a recorded run or walk count once, never twice.
+- Strength sets: use active time, not just rep count, and mark it as a rougher estimate.
+- Show as estimates ("about 220 kcal"), with a breakdown by activity and D/W/M views.
+- Under 18: show calories burned only, with no calorie targets, deficits or weight-loss goals.
+- Food logging is not part of this.
+- Unit tests with hand-worked examples. Watch heart rate can improve this later.
