@@ -13,7 +13,11 @@ import com.tsuyoku.run.RunSession
 import com.tsuyoku.data.WaterLog
 import com.tsuyoku.data.WaterRepository
 import com.tsuyoku.water.WaterWidgetProvider
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import com.tsuyoku.steps.PhoneStepLog
+import com.tsuyoku.steps.StepsRepository
 import kotlinx.coroutines.launch
 import com.tsuyoku.data.WorkoutLog
 import com.tsuyoku.data.WorkoutRepository
@@ -32,7 +36,7 @@ class TsuyokuApp : Application() {
 }
 
 /** Manual dependency container: everything is local, so there's very little to wire. */
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
     private val dir = File(context.filesDir, "data")
 
     /** For work that must outlive a screen, such as saving a set when the user navigates away. */
@@ -44,12 +48,17 @@ class AppContainer(context: Context) {
     val runSession = RunSession()
     val progress = ProgressRepository(JsonStore(File(dir, "progress.json"), ProgressState.serializer(), ProgressState()))
     val settings = SettingsRepository(JsonStore(File(dir, "settings.json"), AppSettings.serializer(), AppSettings()))
+    val steps = StepsRepository(context.applicationContext, JsonStore(File(dir, "steps_phone.json"), PhoneStepLog.serializer(), PhoneStepLog()))
 
     /** Keeps the home screen widget in step with the water log, whoever changed it. */
     fun startBackgroundSync(context: Context) {
         val app = context.applicationContext
         appScope.launch {
             water.log.drop(1).collect { WaterWidgetProvider.updateAll(app) }
+        }
+        // Background step sampling runs only while "This phone" is the step source.
+        appScope.launch {
+            settings.state.map { it.stepSource }.distinctUntilChanged().collect { StepsRepository.schedule(app, it) }
         }
     }
 }

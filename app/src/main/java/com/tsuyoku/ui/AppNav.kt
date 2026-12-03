@@ -33,6 +33,7 @@ import com.tsuyoku.ui.components.TabFrame
 import com.tsuyoku.ui.history.HistoryScreen
 import com.tsuyoku.ui.home.ExercisePickerScreen
 import com.tsuyoku.ui.workout.WorkoutScreen
+import com.tsuyoku.ui.steps.StepsScreen
 import com.tsuyoku.ui.main.MainScreen
 import com.tsuyoku.ui.theme.TsuyokuColors
 import com.tsuyoku.water.WaterScreen
@@ -119,7 +120,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onHistory = { nav.openFrom(entry, Routes.HISTORY) },
                         onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
                     )
-                    AppTab.STEPS -> PendingTab("Steps")
+                    AppTab.STEPS -> StepsScreen()
                     AppTab.WATER -> WaterScreen()
                 }
             }
