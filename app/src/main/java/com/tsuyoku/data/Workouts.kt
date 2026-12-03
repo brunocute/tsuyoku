@@ -37,6 +37,10 @@ enum class ExerciseType(
     DIP("Dips", "dip", "Dips", "Dips (beta)", camera = true, defaultGoal = 30),
     LUNGE("Lunges", "lunge", "Lunges", "Lunges (beta)", camera = true, defaultGoal = 40),
     PLANK("Plank", "second of plank", "Plank", "Plank (beta)", camera = true, defaultGoal = 90, measure = Measure.SECONDS, plural = "seconds of plank"),
+    JUMPING_JACK("Jumping jacks", "jumping jack", "Jacks", "Jumping jacks (beta)", camera = true, defaultGoal = 50),
+    GLUTE_BRIDGE("Glute bridges", "glute bridge", "Bridges", "Glute bridges (beta)", camera = true, defaultGoal = 30),
+    WALL_SIT("Wall sit", "second of wall sit", "Wall sit", "Wall sit (beta)", camera = true, defaultGoal = 60, measure = Measure.SECONDS, plural = "seconds of wall sit"),
+    HIGH_KNEES("High knees", "high knee", "High knees", "High knees (beta)", camera = true, defaultGoal = 60),
     RUNNING("Running", "minute of running", "Running", "Running", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of running"),
     BRISK_WALK("Brisk walk", "minute of brisk walking", "Brisk walk", "Brisk walk", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of brisk walking");
 

@@ -6,7 +6,7 @@ Resume from the first item that isn't done.
 - [x] Phase 1: runs, GPS and calories
 - [x] Phase 2: muscle-up counter (bar lock, video testing, zero-count tests)
 - [x] Phase 3: camera counting for squats, sit-ups, dips, lunges, plank (one at a time)
-- [ ] Phase 4: 3-4 more camera exercises
+- [x] Phase 4: 3-4 more camera exercises
 - [ ] Phase 5: app shortcuts
 - [ ] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
 - [ ] Part A: notifications
@@ -17,6 +17,27 @@ Resume from the first item that isn't done.
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Phase 4: more camera exercises (all beta)
+Chosen without waiting, as asked, for how reliably one phone camera can judge them:
+- **Jumping jacks** (front): high. Hands overhead and feet apart vs arms down and feet together
+  are big, unambiguous joint positions. Arms-only jacks are rejected ("jump your feet wider").
+- **Glute bridges** (side, lying): high. Hip angle swings from ~130° to ~170°; needs lying with
+  knees bent. Hip lift 158/165/172° by strictness.
+- **Wall sit** (side, timer): high. Knee 70-105° (115/105/97 by strictness) with an upright back;
+  pauses and says why (slide lower, too low, back off the wall).
+- **High knees** (front or side): medium-high. Each knee lift to hip height counts (relaxed 0.35,
+  standard 0.15 thigh lengths below the hip, strict above it); marching doesn't count. Found and
+  fixed while testing: from the front a lifted thigh looks shorter, so the yardstick is the
+  standing thigh length.
+Not chosen: burpees (fast, many hidden phases: low), hanging leg raises (needs the bar view and
+hips often hidden: medium), pike push-ups (hard to tell from push-ups from one angle: medium),
+side plank (fine, but close to plank; easy to add next).
+Adding an exercise is a config with forLevel, a tracker, one trackerFor line, an ExerciseType
+entry and its tests (bodyweight/MoreTrackers.kt shows the pattern). Calories: jacks and high
+knees use 02020 vigorous calisthenics (7.5); wall sit uses light calisthenics; under 18 these use
+the Youth push-up row (no jumping-jack row in the tables read), noted as rougher.
+The workout pickers (Workout sheet, setup, Settings) now scroll, so the 16-item list stays usable.
 
 ## Phase 3: camera counting for squats, sit-ups, dips, lunges and plank (all beta)
 All five are camera-counted now, marked "(beta)" in setup and the pickers, with a beta note on

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -596,6 +597,8 @@ private fun WorkoutSheet(
                     color = TsuyokuColors.White,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
+                // Scrolls once the list is longer than the space above the nav.
+                Column(Modifier.heightIn(max = 460.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExerciseType.entries.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { type ->
@@ -623,6 +626,7 @@ private fun WorkoutSheet(
                             }
                         }
                     }
+                }
                 }
             }
         }

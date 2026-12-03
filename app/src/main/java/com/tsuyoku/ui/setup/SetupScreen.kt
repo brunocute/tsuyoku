@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -279,7 +280,7 @@ private fun TimetablePage(times: List<Int>, onChange: (Int, Int) -> Unit) {
 
 @Composable
 private fun PickPage(picks: List<ExerciseType>, onToggle: (ExerciseType) -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         RiseIn(0) {
             Column {
                 Text("Pick your top 3.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)

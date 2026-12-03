@@ -138,7 +138,7 @@ object Calories {
     }
 
     /** Activities without a measured speed. */
-    enum class Kind { RUN_SELF_PACED, BRISK_WALK, WALK_STEPS, STRENGTH, CORE }
+    enum class Kind { RUN_SELF_PACED, BRISK_WALK, WALK_STEPS, STRENGTH, CORE, VIGOROUS }
 
     /** Adult code / youth code noted for each. */
     fun metFor(kind: Kind, age: Int): Double {
@@ -154,6 +154,9 @@ object Calories {
             Kind.STRENGTH -> if (age >= 18) 3.8 else listOf(3.9, 4.0, 4.0, 4.1)[g]
             // 02024 calisthenics light (curl-ups, crunches, plank) 2.8 / youth 30280X curl-ups 2.4.
             Kind.CORE -> if (age >= 18) 2.8 else 2.4
+            // 02020 calisthenics, vigorous (jumping jacks, burpees) 7.5. The Youth Compendium rows
+            // read for this app have no jumping-jack entry, so under 18 uses the push-up row (rougher).
+            Kind.VIGOROUS -> if (age >= 18) 7.5 else listOf(3.9, 4.0, 4.0, 4.1)[g]
         }
     }
 
@@ -250,7 +253,9 @@ object Calories {
                     cardio += activeKcal(metFor(Kind.BRISK_WALK, age), rest, s.reps.toDouble())
                     stepsUsed += WALK_STEPS_PER_MIN * s.reps
                 }
-                ExerciseType.PLANK, ExerciseType.SIT_UP ->
+                ExerciseType.JUMPING_JACK, ExerciseType.HIGH_KNEES ->
+                    strength += activeKcal(metFor(Kind.VIGOROUS, age), rest, strengthMinutes(s))
+                ExerciseType.PLANK, ExerciseType.SIT_UP, ExerciseType.WALL_SIT ->
                     strength += activeKcal(metFor(Kind.CORE, age), rest, strengthMinutes(s))
                 else -> strength += activeKcal(metFor(Kind.STRENGTH, age), rest, strengthMinutes(s))
             }

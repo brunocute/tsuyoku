@@ -223,6 +223,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     replacing?.let { slot ->
         TsuDialog(title = "Replace ${settings.favourites.getOrNull(slot)?.chip ?: ""}", onDismiss = { replacing = null }, confirmText = "Cancel") {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ExerciseType.entries.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { type ->
@@ -240,6 +241,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+            }
             }
         }
     }
