@@ -36,7 +36,8 @@ button:active,a:active{transform:scale(.94)}
 <div style="flex:1;min-height:0;overflow:hidden"><div style="display:flex;gap:40px;height:100%;transform:translateX({{ slide }});transition:transform .6s cubic-bezier(.3,1.45,.5,1)">
 <div style="width:350px;flex:none;display:flex;flex-direction:column;gap:14px;visibility:{{ v0 }};transition:visibility .6s"><div class="in"><div style="font-size:30px;font-weight:700;line-height:1.15">Pick your top 3.</div><div style="font-size:14px">The workouts you do most. Hold one later to change it.</div></div>
 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><sc-for list="{{ options }}" as="o" hint-placeholder-count="8"><button class="in" type="button" onClick="{{ o.pick }}" aria-pressed="{{ o.active }}" style="position:relative;height:80px;padding:0 14px;text-align:left;border:1px solid rgba(255,255,255,.22);border-radius:20px;background:{{ o.bg }};color:{{ o.fg }};font-family:inherit;animation-delay:{{ o.delay }}"><span style="display:block;font-size:16px;font-weight:700">{{ o.n }}</span><span style="display:block;font-size:12px;opacity:.8">{{ o.kind }}</span><span style="position:absolute;right:10px;top:10px;font-size:13px;font-weight:700">{{ o.rank }}</span></button></sc-for></div></div>
-<div style="width:350px;flex:none;display:flex;flex-direction:column;gap:14px;visibility:{{ v1 }};transition:visibility .6s"><div><div style="font-size:30px;font-weight:700;line-height:1.15">Count your steps.</div><div style="font-size:14px">Choose where they come from.</div></div>
+<div style="width:350px;flex:none;display:flex;flex-direction:column;gap:14px;visibility:{{ v1 }};transition:visibility .6s"><div><div style="font-size:30px;font-weight:700;line-height:1.15">How strict?</div><div style="font-size:14px">How clean a rep must be for the camera to count it. Change it any time in Settings.</div></div><sc-for list="{{ levels }}" as="l" hint-placeholder-count="3"><button type="button" onClick="{{ l.pick }}" aria-pressed="{{ l.active }}" style="flex:none;min-height:92px;padding:10px 18px;text-align:left;border:1px solid rgba(255,255,255,.22);border-radius:20px;background:{{ l.bg }};color:{{ l.fg }};font-family:inherit;transition:background .3s,color .3s"><span style="display:block;font-size:17px;font-weight:700">{{ l.n }}</span><span style="display:block;font-size:13px">{{ l.about }}</span></button></sc-for></div>
+<div style="width:350px;flex:none;display:flex;flex-direction:column;gap:14px;visibility:{{ v2 }};transition:visibility .6s"><div><div style="font-size:30px;font-weight:700;line-height:1.15">Count your steps.</div><div style="font-size:14px">Choose where they come from.</div></div>
 <sc-for list="{{ sources }}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{ o.pick }}" aria-pressed="{{ o.active }}" style="height:92px;padding:0 18px;text-align:left;border:1px solid rgba(255,255,255,.22);border-radius:22px;background:{{ o.bg }};color:{{ o.fg }};opacity:{{ o.dim }};font-family:inherit;transition:background .3s,color .3s"><span style="display:block;font-size:18px;font-weight:700">{{ o.n }}</span><span style="display:block;font-size:13px">{{ o.about }}</span></button></sc-for></div>
 </div></div>
 <sc-if value="{{ second }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ back }}" style="flex:none;height:44px;border:0;background:transparent;color:#fff;font-family:inherit;font-size:14px;font-weight:700">Back</button></sc-if>
@@ -55,20 +56,21 @@ cat() { return [
 {n:'Dips',s:'Dips',u:'dips',goal:30,w:[18,22,15,26,30,20],m:[100,118,110],sets:2,best:9},
 {n:'Lunges',s:'Lunges',u:'lunges',goal:40,w:[20,32,24,30,40,26],m:[130,150,142],sets:2,best:12},
 {n:'Plank',s:'Plank',u:'seconds of plank',goal:90,w:[60,75,45,80,90,70],m:[320,380,350],sets:2,best:45}]; }
-state = { step:0, picks:[], source:'hc', finished:false };
+levels(cur,pick) { return [['Relaxed','Slightly soft lockouts and a bit less depth still count.'],['Standard','Full range of motion. Good for most people.'],['Strict','Full lockout and full depth, or it does not count.']].map(([n,about],k)=>({n,about,active:cur===k,bg:cur===k?'#ffffff':'rgba(255,255,255,.1)',fg:cur===k?'#12103a':'#ffffff',pick:()=>pick(k)})); }
+state = { step:0, picks:[], source:'hc', strict:1, finished:false };
 toggle(k) { const p=this.state.picks; if(p.includes(k)) this.setState({picks:p.filter(x=>x!==k)}); else if(p.length<3) this.setState({picks:p.concat(k)}); }
 next() {
 const s=this.state;
 if (s.picks.length<3) return;
-if (s.step===0) { this.setState({step:1}); return; }
-if (this.props.onDone) this.props.onDone(s.picks, s.source); else this.setState({finished:true});
+if (s.step<2) { this.setState({step:s.step+1}); return; }
+if (this.props.onDone) this.props.onDone(s.picks, s.source, s.strict); else this.setState({finished:true});
 }
 renderVals() {
 const s=this.state, n=s.picks.length;
 const options=this.cat().map((o,k)=>{const r=s.picks.indexOf(k); return {n:o.s,kind:o.cam?'Camera counts':'Log by hand',active:r>=0,rank:r>=0?r+1:'',bg:r>=0?'#d4ff4f':'rgba(255,255,255,.1)',fg:r>=0?'#12103a':'#ffffff',delay:(k*45)+'ms',pick:()=>this.toggle(k)};});
 const sources=[['hc','Health Connect','Your phone plus connected apps'],['phone','This phone','Uses the built-in step sensor'],['apple','Apple Health','iPhone only, not on Android']].map(([k,t,about])=>({n:t,about,active:s.source===k,dim:k==='apple'?.5:1,bg:s.source===k?'#ffffff':'rgba(255,255,255,.1)',fg:s.source===k?'#12103a':'#ffffff',pick:()=>{if(k!=='apple') this.setState({source:k,finished:false});}}));
-return {options,sources,stepText:(s.step+1)+' of 2',slide:s.step?'-390px':'0px',v0:s.step?'hidden':'visible',v1:s.step?'visible':'hidden',second:s.step===1,back:()=>this.setState({step:0,finished:false}),next:()=>this.next(),blocked:n<3,fade:n<3?.5:1,
-cta:s.step===0?(n<3?'Pick '+(3-n)+' more':'Next'):(s.finished?'All set':'Start training')};
+return {levels:this.levels(s.strict,k=>this.setState({strict:k})),options,sources,stepText:(s.step+1)+' of 3',slide:(s.step*-390)+'px',v0:s.step===0?'visible':'hidden',v1:s.step===1?'visible':'hidden',v2:s.step===2?'visible':'hidden',second:s.step>0,back:()=>this.setState({step:s.step-1,finished:false}),next:()=>this.next(),blocked:n<3,fade:n<3?.5:1,
+cta:s.step===0&&n<3?'Pick '+(3-n)+' more':s.step<2?'Next':(s.finished?'All set':'Start training')};
 }
 digitsFor(value, prev, tick, size) {
 const c=String(value).padStart(size,' '), p=String(prev).padStart(size,' '), k=tick%2?'A':'B';

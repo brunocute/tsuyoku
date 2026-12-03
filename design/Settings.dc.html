@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0}
+a{color:#fff;text-decoration:none}a:hover{color:#fff}
+button,a{transition:transform .35s cubic-bezier(.34,1.8,.64,1),background-color .25s}
+button:active,a:active{transform:scale(.94)}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes grow{from{flex-grow:1}to{flex-grow:1.9}}
+.in{animation:rise .6s cubic-bezier(.2,.9,.2,1) both}
+@keyframes inA{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes outA{from{transform:translateY(0)}to{transform:translateY(-100%)}}@keyframes inB{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes outB{from{transform:translateY(0)}to{transform:translateY(-100%)}}
+@keyframes hop{0%{transform:translateY(0px) scale(1,1)}4.55%{transform:translateY(0px) scale(1.14,0.82)}11.36%{transform:translateY(-10px) scale(0.95,1.06)}18.18%{transform:translateY(0px) scale(1,1)}20.61%{transform:translateY(0px) scale(1.16,0.82)}24.24%{transform:translateY(0px) scale(0.95,1.06)}28.03%,100%{transform:translateY(0px) scale(1,1)}}
+@keyframes spin{0%,4.55%{transform:rotate(0deg)}18.18%,100%{transform:rotate(360deg)}}
+@keyframes lid{0%,18.18%{transform:translateY(0)}21.52%{transform:translateY(14px)}25.76%{transform:translateY(-12px)}29.55%{transform:translateY(5px)}32.58%,100%{transform:translateY(0)}}
+.t{animation-duration:6.6s;animation-delay:1s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.45,0,.35,1)}
+@media (prefers-reduced-motion:reduce){.t{animation:none!important}}
+
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:linear-gradient(170deg,#2a1fc9 0%,#2f27e0 45%,#4a45f5 100%);color:#ffffff;font-family:'Space Grotesk',sans-serif">
+<div style="padding:32px 20px 16px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:14px">
+<div style="flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px"><div style="display:flex;align-items:center;gap:10px"><span class="t" role="img" aria-label="Tsuyoku" style="display:block;flex:none;width:32px;height:32px;transform-origin:50% 100%;animation-name:hop">
+<svg class="t" width="32" height="32" viewBox="0 0 200 200" aria-hidden="true" style="display:block;overflow:visible;animation-name:spin">
+<rect width="200" height="200" rx="56" fill="#fff"></rect>
+<g transform="translate(-1 8)"><path d="M96 86V124C96 164 134 172 162 138" fill="none" stroke="#2f27e0" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"></path><path class="t" d="M40 60H140C168 60 168 24 138 24C108 24 96 52 96 86" fill="none" stroke="#2f27e0" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" style="animation-name:lid"></path></g>
+</svg></span><span style="font-size:17px;font-weight:700">Settings</span></div><button type="button" onClick="{{ back }}" aria-label="Back" style="width:44px;height:44px;padding:0;border-radius:22px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"></path></svg></button></div><div style="flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:8px"><div style="flex:none;font-size:13px;font-weight:700;color:#d5d6ff;padding-top:4px">Rep counting strictness</div><sc-for list="{{ levels }}" as="l" hint-placeholder-count="3"><button type="button" onClick="{{ l.pick }}" aria-pressed="{{ l.active }}" style="flex:none;min-height:66px;padding:10px 18px;text-align:left;border:1px solid rgba(255,255,255,.22);border-radius:20px;background:{{ l.bg }};color:{{ l.fg }};font-family:inherit;transition:background .3s,color .3s"><span style="display:block;font-size:17px;font-weight:700">{{ l.n }}</span><span style="display:block;font-size:13px">{{ l.about }}</span></button></sc-for><div style="flex:none;font-size:13px;font-weight:700;color:#d5d6ff;padding-top:4px">Steps from</div><div style="flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><sc-for list="{{ sources }}" as="o" hint-placeholder-count="2"><button type="button" onClick="{{ o.pick }}" aria-pressed="{{ o.active }}" style="height:48px;border:1px solid rgba(255,255,255,.22);border-radius:16px;background:{{ o.bg }};color:{{ o.fg }};font-family:inherit;font-size:13px;font-weight:700">{{ o.n }}</button></sc-for></div><div style="flex:none;font-size:13px;font-weight:700;color:#d5d6ff;padding-top:4px">Daily goals</div><div style="flex:none;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;border-radius:20px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18)"><span style="flex:1;font-size:15px;font-weight:700">Steps</span><button type="button" onClick="{{ stepsDown }}" aria-label="Lower Steps" style="width:44px;height:44px;padding:0;border:0;border-radius:14px;background:#d4ff4f;color:#12103a;font-family:inherit;font-size:22px;font-weight:700">&#8722;</button><span style="width:78px;text-align:center;font-size:17px;font-weight:700">{{ steps }}</span><button type="button" onClick="{{ stepsUp }}" aria-label="Raise Steps" style="width:44px;height:44px;padding:0;border:0;border-radius:14px;background:#d4ff4f;color:#12103a;font-family:inherit;font-size:22px;font-weight:700">+</button></div><div style="flex:none;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;border-radius:20px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18)"><span style="flex:1;font-size:15px;font-weight:700">Water</span><button type="button" onClick="{{ waterDown }}" aria-label="Lower Water" style="width:44px;height:44px;padding:0;border:0;border-radius:14px;background:#d4ff4f;color:#12103a;font-family:inherit;font-size:22px;font-weight:700">&#8722;</button><span style="width:78px;text-align:center;font-size:17px;font-weight:700">{{ water }}</span><button type="button" onClick="{{ waterUp }}" aria-label="Raise Water" style="width:44px;height:44px;padding:0;border:0;border-radius:14px;background:#d4ff4f;color:#12103a;font-family:inherit;font-size:22px;font-weight:700">+</button></div><button type="button" onClick="{{ again }}" style="flex:none;height:48px;border-radius:16px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font-family:inherit;font-size:14px;font-weight:700">{{ againText }}</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844},"strict":{"editor":null},"source":{"editor":null},"onStrict":{"editor":null},"onSource":{"editor":null},"onBack":{"editor":null},"onAgain":{"editor":null}}'>
+class Component extends DCLogic {
+levels(cur,pick) { return [['Relaxed','Slightly soft lockouts and a bit less depth still count.'],['Standard','Full range of motion. Good for most people.'],['Strict','Full lockout and full depth, or it does not count.']].map(([n,about],k)=>({n,about,active:cur===k,bg:cur===k?'#ffffff':'rgba(255,255,255,.1)',fg:cur===k?'#12103a':'#ffffff',pick:()=>pick(k)})); }
+state = { strict:null, source:null, st:10000, wt:2500, asked:false };
+renderVals() {
+const s=this.state, strict=s.strict===null?(this.props.strict===undefined?1:this.props.strict):s.strict, source=s.source||this.props.source||'hc';
+const sources=[['hc','Health Connect'],['phone','This phone']].map(([k,n])=>({n,active:source===k,bg:source===k?'#ffffff':'transparent',fg:source===k?'#12103a':'#ffffff',pick:()=>{this.setState({source:k}); if(this.props.onSource) this.props.onSource(k);}}));
+return {levels:this.levels(strict,k=>{this.setState({strict:k}); if(this.props.onStrict) this.props.onStrict(k);}), sources,
+steps:s.st.toLocaleString('en-US'), stepsDown:()=>this.setState({st:Math.max(1000,s.st-500)}), stepsUp:()=>this.setState({st:Math.min(40000,s.st+500)}),
+water:s.wt+' ml', waterDown:()=>this.setState({wt:Math.max(500,s.wt-250)}), waterUp:()=>this.setState({wt:Math.min(6000,s.wt+250)}),
+back:()=>{ if(this.props.onBack) this.props.onBack(); }, againText:s.asked?'Setup will open next':'Run setup again',
+again:()=>{ if(this.props.onAgain) this.props.onAgain(); else this.setState({asked:true}); }};
+}
+digitsFor(value, prev, tick, size) {
+const c=String(value).padStart(size,' '), p=String(prev).padStart(size,' '), k=tick%2?'A':'B';
+return c.split('').map((ch,i)=>{const same=ch===p[i];return {c:ch,p:p[i],w:ch===' '?'0em':'.64em',inn:same?'none':'in'+k+' .12s ease-out both',out:same?'outA 0s both':'out'+k+' .12s ease-out both'};});
+}
+stop() { clearInterval(this.timer); this.timer=null; }
+componentWillUnmount() { this.stop(); }
+}
+</script>
+</body>
+</html>
