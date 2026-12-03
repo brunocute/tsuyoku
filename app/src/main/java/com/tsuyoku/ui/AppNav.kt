@@ -9,6 +9,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -23,12 +28,13 @@ import com.tsuyoku.muscleup.MuscleUpScreen
 import com.tsuyoku.run.RunScreen
 import com.tsuyoku.trainer.TrainerScreen
 import com.tsuyoku.ui.history.HistoryScreen
-import com.tsuyoku.ui.home.HomeFeature
+import com.tsuyoku.ui.home.ExercisePickerScreen
 import com.tsuyoku.ui.home.HomeScreen
 import com.tsuyoku.water.WaterScreen
 
 object Routes {
     const val HOME = "home"
+    const val EXERCISES = "exercises"
     const val HISTORY = "history"
     const val PUSH_UPS = "pushups"
     const val PULL_UPS = "pullups"
@@ -41,17 +47,15 @@ object Routes {
     const val MUSCLE_UP_COUNTER = "muscleups/counter"
 }
 
-private val allHomeFeatures = listOf(
-    HomeFeature("Trainer", "Plan and rest days", Routes.TRAINER),
-    HomeFeature("Push-ups", "Side view", Routes.PUSH_UPS),
-    HomeFeature("Pull-ups", "Front view", Routes.PULL_UPS),
-    HomeFeature("Muscle-ups", "Steps and counter", Routes.MUSCLE_UPS),
-    HomeFeature("Run", "Time, distance, pace", Routes.RUN),
-    HomeFeature("Water", "Daily goal", Routes.WATER),
-    HomeFeature("History", "No sets yet", Routes.HISTORY),
-)
+/** Bottom-nav destinations: switching between them cross-fades instead of sliding. */
+private val TabRoutes = setOf(Routes.HOME, Routes.WATER, Routes.HISTORY)
 
-private val homeFeatures = allHomeFeatures.filter { Features.isVisible(it.route) }
+/** The camera counter for each exercise. */
+private fun counterRoute(type: ExerciseType) = when (type) {
+    ExerciseType.PUSH_UP -> Routes.PUSH_UPS
+    ExerciseType.PULL_UP -> Routes.PULL_UPS
+    ExerciseType.MUSCLE_UP -> Routes.MUSCLE_UP_COUNTER
+}
 
 /**
  * Only the screen that is fully on screen (RESUMED) may navigate. A second tap on a back arrow
@@ -68,9 +72,24 @@ private fun NavHostController.openFrom(entry: NavBackStackEntry, route: String) 
     if (entry.isResumed() && Features.isVisible(route)) navigate(route) { launchSingleTop = true }
 }
 
+/** Tabs sit directly on top of Reps, so back from Water or History always lands on Reps. */
+private fun NavHostController.tabFrom(entry: NavBackStackEntry, route: String) {
+    if (!entry.isResumed() || !Features.isVisible(route)) return
+    if (route == Routes.HOME) {
+        popBackStack(Routes.HOME, inclusive = false)
+        return
+    }
+    navigate(route) {
+        popUpTo(Routes.HOME)
+        launchSingleTop = true
+    }
+}
+
 @Composable
 fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
+    // The exercise the Reps screen shows and starts; chosen on the Exercises screen.
+    var homeExercise by rememberSaveable { mutableStateOf(ExerciseType.PUSH_UP) }
     LaunchedEffect(requestedRoute) {
         if (requestedRoute != null) {
             // Widgets and notifications of hidden features can still ask for their screen; ignore them.
@@ -87,16 +106,36 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
     val fadeIn = tween<Float>(durationMillis = 220, delayMillis = 40)
     val fadeOut = tween<Float>(durationMillis = 180)
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs() =
+        initialState.destination.route in TabRoutes && targetState.destination.route in TabRoutes
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        enterTransition = { slideInHorizontally(slide) { it / 3 } + fadeIn(fadeIn) },
-        exitTransition = { slideOutHorizontally(slide) { -it / 10 } + fadeOut(fadeOut) },
-        popEnterTransition = { slideInHorizontally(slide) { -it / 10 } + fadeIn(fadeIn) },
-        popExitTransition = { slideOutHorizontally(slide) { it / 3 } + fadeOut(fadeOut) },
+        enterTransition = { if (betweenTabs()) fadeIn(fadeIn) else slideInHorizontally(slide) { it / 3 } + fadeIn(fadeIn) },
+        exitTransition = { if (betweenTabs()) fadeOut(fadeOut) else slideOutHorizontally(slide) { -it / 10 } + fadeOut(fadeOut) },
+        popEnterTransition = { if (betweenTabs()) fadeIn(fadeIn) else slideInHorizontally(slide) { -it / 10 } + fadeIn(fadeIn) },
+        popExitTransition = { if (betweenTabs()) fadeOut(fadeOut) else slideOutHorizontally(slide) { it / 3 } + fadeOut(fadeOut) },
     ) {
         composable(Routes.HOME) { entry ->
-            HomeScreen(features = homeFeatures, onOpen = { nav.openFrom(entry, it) })
+            HomeScreen(
+                exercise = homeExercise,
+                onStartSet = { nav.openFrom(entry, counterRoute(it)) },
+                onPickExercise = { nav.openFrom(entry, Routes.EXERCISES) },
+                onTab = { nav.tabFrom(entry, it) },
+            )
+        }
+        composable(Routes.EXERCISES) { entry ->
+            ExercisePickerScreen(
+                current = homeExercise,
+                onPick = {
+                    homeExercise = it
+                    nav.backFrom(entry)
+                },
+                onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
+                onOpenRun = { nav.openFrom(entry, Routes.RUN) },
+                onOpenMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
+                onBack = { nav.backFrom(entry) },
+            )
         }
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
@@ -108,7 +147,6 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             ReplayScreen(sessionId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.backFrom(entry) })
         }
 
-        // Hidden for now (see Features); kept registered so the code stays compiled and ready.
         composable(Routes.PULL_UPS) { entry ->
             ExerciseRoute(ExerciseType.PULL_UP, onBack = { nav.backFrom(entry) })
         }
@@ -123,14 +161,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.TRAINER) { entry ->
             TrainerScreen(onBack = { nav.backFrom(entry) }, onOpenExercise = { type ->
-                nav.openFrom(
-                    entry,
-                    when (type) {
-                        ExerciseType.PUSH_UP -> Routes.PUSH_UPS
-                        ExerciseType.PULL_UP -> Routes.PULL_UPS
-                        ExerciseType.MUSCLE_UP -> Routes.MUSCLE_UPS
-                    },
-                )
+                nav.openFrom(entry, if (type == ExerciseType.MUSCLE_UP) Routes.MUSCLE_UPS else counterRoute(type))
             })
         }
         composable(Routes.RUN) { entry ->
