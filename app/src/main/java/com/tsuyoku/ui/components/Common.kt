@@ -40,6 +40,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.width
 import com.tsuyoku.ui.theme.TsuyokuColors
+import com.tsuyoku.ui.theme.appBackground
 
 /** Side margin shared by every screen, so titles, numbers and rows line up on one edge. */
 val Gutter = 20.dp
@@ -48,8 +49,8 @@ val Gutter = 20.dp
 val ScreenPadding = PaddingValues(start = Gutter, end = Gutter, top = 8.dp, bottom = 32.dp)
 
 /**
- * Standard screen frame on the blue background: back arrow and the animated logo mark (never
- * text beside the mark), then the screen title on its own line.
+ * Standard frame for screens opened on top of the tabs: the gradient background and a header
+ * with the back arrow, the animated logo mark and the screen title.
  */
 @Composable
 fun ScreenScaffold(
@@ -59,31 +60,15 @@ fun ScreenScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        modifier = Modifier.appBackground(),
         topBar = {
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().height(60.dp).padding(start = if (onBack != null) 4.dp else Gutter, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
-                        }
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    LogoMark()
-                    Spacer(Modifier.weight(1f))
-                    actions()
-                }
-                if (title.isNotEmpty()) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.headlineLarge,
-                        modifier = Modifier.padding(start = Gutter, end = Gutter, bottom = 12.dp),
-                    )
-                }
-            }
+            TsuHeader(
+                title = title,
+                onBack = onBack,
+                trailing = actions,
+                modifier = Modifier.statusBarsPadding().padding(start = if (onBack != null) 8.dp else Gutter, end = 12.dp, top = 12.dp, bottom = 10.dp),
+            )
         },
         content = content,
     )
@@ -112,12 +97,12 @@ fun Stat(
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
-    color: Color = TsuyokuColors.Ink,
+    color: Color? = null,
     padding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().background(color, Corners.Card).padding(padding),
+        modifier.fillMaxWidth().then(if (color == null) Modifier.glass(Corners.Card) else Modifier.background(color, Corners.Card)).padding(padding),
         content = content,
     )
 }
@@ -157,12 +142,12 @@ fun ProgressLine(
  * Shrinks a control while it is held and springs it back on release, so a press feels
  * physical. Pass the same [interactionSource] the control itself uses.
  */
-fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.93f): Modifier = composed {
+fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.94f): Modifier = composed {
     val pressed by interactionSource.collectIsPressedAsState()
     // A springy overshoot, like the mockups' `cubic-bezier(.34,1.8,.64,1)` on :active.
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
         label = "press",
     )
     graphicsLayer { scaleX = scale; scaleY = scale }

@@ -40,7 +40,7 @@ import com.tsuyoku.exercise.RecordingFiles
 import com.tsuyoku.ui.Features
 import com.tsuyoku.ui.Routes
 import com.tsuyoku.ui.components.BarChart
-import com.tsuyoku.ui.components.BottomNav
+import com.tsuyoku.ui.components.ScreenScaffold
 import com.tsuyoku.ui.components.ChartBar
 import com.tsuyoku.ui.components.ChartRange
 import com.tsuyoku.ui.components.Corners
@@ -51,7 +51,6 @@ import com.tsuyoku.ui.components.RangeToggle
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.Stat
 import com.tsuyoku.ui.components.formatDuration
-import com.tsuyoku.ui.home.MainTabs
 import com.tsuyoku.ui.home.RepChart
 import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.launch
@@ -66,7 +65,7 @@ import java.time.format.FormatStyle
  * the sets saved in it; each set can be replayed (if it has a video) or deleted.
  */
 @Composable
-fun HistoryScreen(onTab: (String) -> Unit, onReplay: (WorkoutSession) -> Unit) {
+fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
     val context = LocalContext.current
     val container = context.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
@@ -93,14 +92,13 @@ fun HistoryScreen(onTab: (String) -> Unit, onReplay: (WorkoutSession) -> Unit) {
     val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
-    Box(Modifier.fillMaxSize().background(TsuyokuColors.Blue).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(bottom = 12.dp)) {
+    ScreenScaffold(title = "History", onBack = onBack) { scaffoldPadding ->
+        Column(Modifier.padding(scaffoldPadding).widthIn(max = 600.dp).fillMaxSize()) {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item { LogoMark() }
                 item {
                     BarChart(
                         bars = periods.map { ChartBar(it.label, it.reps, "${it.description}: ${it.reps} reps") },
@@ -170,7 +168,6 @@ fun HistoryScreen(onTab: (String) -> Unit, onReplay: (WorkoutSession) -> Unit) {
                     }
                 }
             }
-            BottomNav(MainTabs, current = Routes.HISTORY, onSelect = onTab, modifier = Modifier.padding(horizontal = 20.dp))
         }
     }
 }

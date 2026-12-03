@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -26,65 +28,74 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.tsuyoku.ui.theme.TsuyokuColors
+import com.tsuyoku.ui.theme.tsuSpring
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
 
-/** Corner radii from DESIGN.md. */
+/** Corner radii from DESIGN.md v2. */
 object Corners {
-    val Bar = RoundedCornerShape(9.dp)
-    val Button = RoundedCornerShape(14.dp)
+    val Block = RoundedCornerShape(5.dp)
+    val Bar = RoundedCornerShape(12.dp)
+    val Chip = RoundedCornerShape(14.dp)
+    val Button = RoundedCornerShape(18.dp)
     val Card = RoundedCornerShape(20.dp)
-    val Nav = RoundedCornerShape(18.dp)
-    val NavPill = RoundedCornerShape(12.dp)
-    val Toggle = RoundedCornerShape(12.dp)
-    val ToggleItem = RoundedCornerShape(9.dp)
+    val CardLarge = RoundedCornerShape(22.dp)
+    val Sheet = RoundedCornerShape(26.dp)
+    val Nav = RoundedCornerShape(24.dp)
+    val NavPill = RoundedCornerShape(18.dp)
+    val Toggle = RoundedCornerShape(15.dp)
+    val ToggleItem = RoundedCornerShape(13.dp)
 }
 
-/** Ease-out with a soft landing: quick to start, never snaps at the end. */
-private val DigitEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-private const val DIGIT_MS = 260
+/** A glass surface: white 12% fill with a 1 dp white 18% border. */
+fun Modifier.glass(shape: Shape = Corners.Card, fill: Color = TsuyokuColors.Glass): Modifier =
+    clip(shape).background(fill, shape).border(1.dp, TsuyokuColors.GlassBorder, shape)
+
+private const val DIGIT_MS = 130
 /** Each changed place starts this much after the next-higher changed place. */
-private const val DIGIT_STAGGER_MS = 55
+private const val DIGIT_STAGGER_MS = 35
 
 /**
  * For each character of [text], how long to wait before it rolls: changed digits go from the
- * highest place to the lowest (thousands, then hundreds, tens, ones), each trailing the one
- * before. Unchanged digits don't move. Places are matched from the right.
+ * highest place to the lowest, each trailing the one before. Unchanged digits don't move.
+ * Places are matched from the right.
  */
 internal fun digitDelays(previous: String, text: String): List<Int?> {
     val shift = text.length - previous.length
@@ -97,8 +108,7 @@ internal fun digitDelays(previous: String, text: String): List<Int?> {
 
 /**
  * A number that rolls like a digital clock: each changed digit slides up and out while the new
- * one slides in from below, higher places first with the lower ones trailing. Unchanged digits
- * stay still. Digits are matched from the right, so 9 → 10 rolls the units and adds the tens.
+ * one comes in from below (about 120 ms), higher places first. Unchanged digits stay still.
  */
 @Composable
 fun RollingNumber(
@@ -108,7 +118,6 @@ fun RollingNumber(
     color: Color = Color.Unspecified,
 ) {
     val reduce = rememberReduceMotion()
-    // Natural line height, so the whole glyph fits inside the clipped slot.
     val digitStyle = style.copy(lineHeight = TextUnit.Unspecified)
     var previous by remember { mutableStateOf(text) }
     val delays = remember(text) { digitDelays(previous, text) }
@@ -121,15 +130,14 @@ fun RollingNumber(
                     Text(c.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false)
                 } else {
                     val delay = delays.getOrNull(i) ?: 0
-                    // The slot clips, so the old digit vanishes as it slides up and out.
                     Box(Modifier.graphicsLayer { clip = true }) {
                         AnimatedContent(
                             targetState = c,
                             transitionSpec = {
-                                (slideInVertically(tween(DIGIT_MS, delay, DigitEase)) { it } +
-                                    fadeIn(tween(DIGIT_MS / 2, delay, DigitEase)) togetherWith
-                                    slideOutVertically(tween(DIGIT_MS, delay, DigitEase)) { -it } +
-                                    fadeOut(tween(DIGIT_MS / 2, delay + DIGIT_MS / 3, DigitEase)))
+                                (slideInVertically(tween(DIGIT_MS, delay, EaseOut)) { it } +
+                                    fadeIn(tween(DIGIT_MS / 2, delay)) togetherWith
+                                    slideOutVertically(tween(DIGIT_MS, delay, EaseOut)) { -it } +
+                                    fadeOut(tween(DIGIT_MS / 2, delay + DIGIT_MS / 3)))
                                     .using(SizeTransform(clip = false))
                             },
                             label = "digit",
@@ -144,11 +152,11 @@ fun RollingNumber(
 }
 
 /**
- * The value to show for [target]: when it goes up, counts towards it in about ten steps
- * (180 ms apart) so the digits visibly roll; when it goes down, jumps straight there.
+ * The value to show for [target]: when it goes up, counts towards it in about ten steps so the
+ * digits visibly roll; when it goes down, jumps straight there.
  */
 @Composable
-fun rememberSteppedCount(target: Int): Int {
+fun rememberSteppedCount(target: Int, stepMs: Long = 140): Int {
     val reduce = rememberReduceMotion()
     var shown by remember { mutableIntStateOf(target) }
     LaunchedEffect(target) {
@@ -158,29 +166,45 @@ fun rememberSteppedCount(target: Int): Int {
         }
         val step = max(1, (target - shown + 9) / 10)
         while (shown < target) {
-            delay(180)
+            delay(stepMs)
             shown = min(target, shown + step)
         }
     }
     return shown
 }
 
-/** The ink card that holds each screen's main numbers and actions. */
+/** Glass card that groups a screen's numbers. */
 @Composable
-fun InkCard(
+fun GlassCard(
     modifier: Modifier = Modifier,
-    padding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 18.dp),
+    padding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     spacing: Dp = 6.dp,
+    shape: Shape = Corners.Card,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.Card).padding(padding),
+        modifier.fillMaxWidth().glass(shape).padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
     )
 }
 
-/** White button with deep-blue text: the main action on ink cards and sheets. */
+/** Ink card, for content that sits over the camera or a map. */
+@Composable
+fun InkCard(
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+    spacing: Dp = 6.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.CardLarge).padding(padding),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+        content = content,
+    )
+}
+
+/** Lime button with ink text, 54 dp tall: the main action of a screen. */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -190,53 +214,53 @@ fun PrimaryButton(
     height: Dp = 54.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        interactionSource = interaction,
-        shape = Corners.Button,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = TsuyokuColors.White,
-            contentColor = TsuyokuColors.Deep,
-            disabledContainerColor = TsuyokuColors.White.copy(alpha = 0.35f),
-            disabledContentColor = TsuyokuColors.Deep.copy(alpha = 0.6f),
-        ),
-        modifier = modifier.fillMaxWidth().height(height).pressScale(interaction),
-    ) { Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp)) }
+    val alpha by animateFloatAsState(if (enabled) 1f else 0.5f, tween(300), label = "primaryAlpha")
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .pressScale(interaction)
+            .graphicsLayer { this.alpha = alpha }
+            .clip(Corners.Button)
+            .background(TsuyokuColors.Lime)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = TsuyokuColors.Ink, textAlign = TextAlign.Center)
+    }
 }
 
-/** A quieter squarish button: [container] defaults to the toggle track used on ink cards. */
+/** A quieter button: glass by default; pass [container] for a solid one. */
 @Composable
 fun SecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    container: Color = TsuyokuColors.Track,
+    container: Color? = null,
     content: Color = TsuyokuColors.White,
-    height: Dp = 48.dp,
+    height: Dp = 46.dp,
+    shape: Shape = Corners.Chip,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        interactionSource = interaction,
-        shape = Corners.Button,
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = container,
-            contentColor = content,
-            disabledContainerColor = container.copy(alpha = 0.4f),
-            disabledContentColor = content.copy(alpha = 0.45f),
-        ),
-        modifier = modifier.height(height).pressScale(interaction),
+    Row(
+        modifier
+            .heightIn(min = max(height.value, 44f).dp)
+            .height(height)
+            .pressScale(interaction)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .then(if (container == null) Modifier.glass(shape) else Modifier.clip(shape).background(container))
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
         leading?.let {
             it()
-            Spacer(Modifier.padding(start = 8.dp))
+            Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = content, maxLines = 1)
     }
 }
 
@@ -246,30 +270,27 @@ enum class ChartRange(val short: String, val label: String) {
     MONTH("M", "Month"),
 }
 
-/** The D / W / M segmented toggle on ink cards. */
+/**
+ * The D / W / M segmented control: glass track with a white highlight that slides between the
+ * options on a spring (44 × 42 dp each, as in the mockups).
+ */
 @Composable
 fun RangeToggle(selected: ChartRange, onSelect: (ChartRange) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().background(TsuyokuColors.Track, Corners.Toggle).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        for (range in ChartRange.entries) {
-            val active = range == selected
-            val bg by animateColorAsState(if (active) TsuyokuColors.White else Color.Transparent, tween(200), label = "toggleBg")
-            val fg by animateColorAsState(if (active) TsuyokuColors.Ink else TsuyokuColors.White, tween(200), label = "toggleFg")
-            val interaction = remember { MutableInteractionSource() }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .pressScale(interaction)
-                    .clip(Corners.ToggleItem)
-                    .background(bg)
-                    .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onSelect(range) }
-                    .semantics { contentDescription = range.label; this.selected = active },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(range.short, color = fg, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp))
+    val index = ChartRange.entries.indexOf(selected)
+    val x by animateDpAsState(44.dp * index, tsuSpring(), label = "segment")
+    Box(modifier.glass(Corners.Toggle).padding(2.dp)) {
+        Box(Modifier.offset(x = x).size(44.dp, 42.dp).background(TsuyokuColors.White, Corners.ToggleItem))
+        Row {
+            for (range in ChartRange.entries) {
+                val active = range == selected
+                val fg by animateColorAsState(if (active) TsuyokuColors.Ink else TsuyokuColors.White, tween(250), label = "segFg")
+                Box(
+                    Modifier
+                        .size(44.dp, 42.dp)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onSelect(range) }
+                        .semantics { contentDescription = range.label; this.selected = active },
+                    contentAlignment = Alignment.Center,
+                ) { Text(range.short, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = fg) }
             }
         }
     }
@@ -278,8 +299,8 @@ fun RangeToggle(selected: ChartRange, onSelect: (ChartRange) -> Unit, modifier: 
 data class ChartBar(val label: String, val value: Int, val description: String)
 
 /**
- * Tall squarish bars that grow up from the bottom when they first appear. The selected bar (or
- * every bar, when none is selected) is white, the rest pale blue. Tapping a bar selects it.
+ * Bars that grow up from the bottom with a spring when they first appear (each a little after
+ * the one before). The selected bar, or every bar when none is selected, is lime.
  */
 @Composable
 fun BarChart(
@@ -288,26 +309,31 @@ fun BarChart(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     idle: Color = TsuyokuColors.BarIdle,
-    gap: Dp = 10.dp,
+    active: Color = TsuyokuColors.Lime,
+    gap: Dp = 9.dp,
+    shape: Shape = Corners.Bar,
+    labelColor: Color = TsuyokuColors.White,
 ) {
     val maxValue = max(1, bars.maxOfOrNull { it.value } ?: 0)
     val reduce = rememberReduceMotion()
-    val grow = remember { Animatable(if (reduce) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        // Mockup: `up .8s cubic-bezier(.3,1.5,.5,1)`, an overshooting rise.
-        if (!reduce) grow.animateTo(1f, tween(800, easing = CubicBezierEasing(0.3f, 1.5f, 0.5f, 1f)))
-    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
         bars.forEachIndexed { i, bar ->
-            val fraction = (bar.value.toFloat() / maxValue * 0.9f).coerceIn(0.03f, 0.9f)
-            val height by animateFloatAsState(fraction, tween(400, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)), label = "barHeight")
-            val color by animateColorAsState(if (selected == null || selected == i) TsuyokuColors.White else idle, tween(250), label = "barColor")
-            val interaction = remember { MutableInteractionSource() }
+            val fraction = (bar.value.toFloat() / maxValue).coerceIn(0.03f, 1f)
+            val height by animateFloatAsState(fraction, tsuSpring(), label = "barHeight")
+            val color by animateColorAsState(if (selected == null || selected == i) active else idle, tween(250), label = "barColor")
+            val grow = remember { Animatable(if (reduce) 1f else 0f) }
+            LaunchedEffect(Unit) {
+                // Mockup: `stretch .7s cubic-bezier(.3,1.45,.5,1)` with a 45 ms stagger.
+                if (!reduce) {
+                    delay(i * 45L)
+                    grow.animateTo(1f, tween(700, easing = CubicBezierEasing(0.3f, 1.45f, 0.5f, 1f)))
+                }
+            }
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onSelect(i) }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onSelect(i) }
                     .semantics(mergeDescendants = true) {
                         contentDescription = bar.description
                         this.selected = selected == i
@@ -324,51 +350,17 @@ fun BarChart(
                                 transformOrigin = TransformOrigin(0.5f, 1f)
                                 scaleY = grow.value
                             }
-                            .background(color, Corners.Bar),
+                            .background(color, shape),
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(bar.label, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.White, maxLines = 1)
+                Spacer(Modifier.height(6.dp))
+                Text(bar.label, style = MaterialTheme.typography.labelSmall, color = labelColor, maxLines = 1)
             }
         }
     }
 }
 
-data class NavTab(val label: String, val route: String)
-
-/** Deep-blue bottom navigation with a squarish pill behind the current tab. */
-@Composable
-fun BottomNav(tabs: List<NavTab>, current: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().background(TsuyokuColors.Deep, Corners.Nav).padding(6.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
-    ) {
-        for (tab in tabs) {
-            val active = tab.route == current
-            val bg by animateColorAsState(if (active) TsuyokuColors.Blue else Color.Transparent, tween(200), label = "navBg")
-            val interaction = remember { MutableInteractionSource() }
-            Box(
-                Modifier
-                    .height(44.dp)
-                    .pressScale(interaction)
-                    .clip(Corners.NavPill)
-                    .background(bg)
-                    .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { if (!active) onSelect(tab.route) }
-                    .semantics { selected = active }
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    tab.label,
-                    color = TsuyokuColors.White,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, fontSize = 15.sp),
-                )
-            }
-        }
-    }
-}
-
-/** Dialogs in the same language: an ink card with squarish corners and a white main button. */
+/** Dialogs in the same language: an ink sheet with a lime main button. */
 @Composable
 fun TsuDialog(
     title: String,
@@ -378,19 +370,32 @@ fun TsuDialog(
     dismissText: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.Card).padding(22.dp),
+            Modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.Sheet).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+            Text(title, style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White)
             content()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (dismissText != null) {
-                    SecondaryButton(dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), height = 52.dp)
+                    SecondaryButton(dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), height = 54.dp, shape = Corners.Button)
                 }
-                PrimaryButton(confirmText, onClick = onConfirm, modifier = Modifier.weight(1f), height = 52.dp)
+                PrimaryButton(confirmText, onClick = onConfirm, modifier = Modifier.weight(1f))
             }
         }
+    }
+}
+
+/** A − value + row for dialogs: glass buttons around a rolling value. */
+@Composable
+fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, unit: String? = null) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SecondaryButton("−", onClick = onMinus, height = 52.dp, modifier = Modifier.width(64.dp).semantics { contentDescription = "Less" })
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+            RollingNumber(value, MaterialTheme.typography.headlineLarge, color = TsuyokuColors.White)
+            unit?.let { Text(" $it", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.Muted, modifier = Modifier.padding(bottom = 6.dp)) }
+        }
+        SecondaryButton("+", onClick = onPlus, height = 52.dp, modifier = Modifier.width(64.dp).semantics { contentDescription = "More" })
     }
 }

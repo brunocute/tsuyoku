@@ -32,12 +32,11 @@ import com.tsuyoku.muscleup.MuscleUpSteps
 import com.tsuyoku.trainer.TrainerPlan
 import com.tsuyoku.ui.Routes
 import com.tsuyoku.ui.components.BarChart
-import com.tsuyoku.ui.components.BottomNav
+import com.tsuyoku.ui.components.NavClearance
 import com.tsuyoku.ui.components.ChartBar
 import com.tsuyoku.ui.components.ChartRange
 import com.tsuyoku.ui.components.InkCard
 import com.tsuyoku.ui.components.LogoMark
-import com.tsuyoku.ui.components.NavTab
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RangeToggle
 import com.tsuyoku.ui.components.RollingNumber
@@ -45,9 +44,6 @@ import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.components.Stat
 import com.tsuyoku.ui.theme.TsuyokuColors
 import java.time.LocalDate
-
-/** The three tabs of the bottom navigation. */
-val MainTabs = listOf(NavTab("Reps", Routes.HOME), NavTab("Water", Routes.WATER), NavTab("History", Routes.HISTORY))
 
 /**
  * Reps: today's planned goal (when the trainer has one), tall bars of saved reps for the chosen
@@ -59,7 +55,6 @@ fun HomeScreen(
     exercise: ExerciseType,
     onStartSet: (ExerciseType) -> Unit,
     onPickExercise: () -> Unit,
-    onTab: (String) -> Unit,
 ) {
     val container = LocalContext.current.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
@@ -88,11 +83,11 @@ fun HomeScreen(
     val goal = RepChart.plannedReps(plan, exercise)
 
     Box(
-        Modifier.fillMaxSize().background(TsuyokuColors.Blue).safeDrawingPadding(),
+        Modifier.fillMaxSize().safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            Modifier.widthIn(max = 600.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
+            Modifier.widthIn(max = 600.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = NavClearance),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Only the trainer knows a daily goal; without a plan for today there's nothing to show.
@@ -145,7 +140,6 @@ fun HomeScreen(
                 PrimaryButton("Start set", onClick = { onStartSet(exercise) }, modifier = Modifier.padding(top = 12.dp))
             }
 
-            BottomNav(MainTabs, current = Routes.HOME, onSelect = onTab)
         }
     }
 }

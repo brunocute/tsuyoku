@@ -1,11 +1,18 @@
 package com.tsuyoku.ui.theme
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -16,55 +23,97 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tsuyoku.R
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** The palette from design/DESIGN.md. One look for the whole app, light or dark system theme. */
+/** The v2 palette from design/DESIGN.md: an indigo gradient, lime accent and ink sheets. */
 object TsuyokuColors {
-    /** Screen background. */
-    val Blue = Color(0xFF2457E6)
-    /** Cards. */
-    val Ink = Color(0xFF0E1220)
-    /** Bottom nav, sheets, text on white buttons. */
-    val Deep = Color(0xFF1A3FAE)
-    val BarIdle = Color(0xFF86A6F7)
-    val PillIdle = Color(0xFF5276DC)
-    /** Segmented toggle track on ink cards. */
-    val Track = Color(0xFF1C2236)
-    val Muted = Color(0xFFAAB3CC)
+    val GradientTop = Color(0xFF2A1FC9)
+    val GradientMid = Color(0xFF2F27E0)
+    val GradientBottom = Color(0xFF4A45F5)
+
+    /** Solid stand-in for the gradient, and the logo's T. */
+    val Blue = GradientMid
+    /** Accent: selected tab, primary buttons, lit blocks. */
+    val Lime = Color(0xFFD4FF4F)
+    /** Nav bar, sheets, dialogs, text on lime. */
+    val Ink = Color(0xFF12103A)
+    /** Kept for older call sites: sheets now use ink. */
+    val Deep = Ink
+    val Muted = Color(0xFFD5D6FF)
     val White = Color.White
 
-    /** Water in the bottle: just darker than the background, surface to bottom. */
-    val WaterTop = Color(0xFF1D49C2)
-    val WaterBottom = Color(0xFF173A9C)
+    /** Glass surfaces: white at 12% with a 1 dp white 18% border. */
+    val Glass = Color.White.copy(alpha = 0.12f)
+    val GlassBorder = Color.White.copy(alpha = 0.18f)
+    /** Chips and option cards before they're picked. */
+    val GlassFaint = Color.White.copy(alpha = 0.10f)
+    /** Unlit blocks and empty tracks. */
+    val Unlit = Color.White.copy(alpha = 0.13f)
 
-    /** Route line and position dot on the run map, which draws outside Compose. */
-    val Route = Blue
+    // Older names, mapped onto the v2 palette.
+    val BarIdle = Color.White.copy(alpha = 0.55f)
+    val PillIdle = GlassFaint
+    val Track = Glass
+
+    /** Water in the bottle: only slightly darker than the background. */
+    val WaterTop = Color(0xFF231BC4)
+    val WaterBottom = Color(0xFF150F86)
+    val WaterBackWave = Color(0xFF6F6CF7).copy(alpha = 0.55f)
+    val WaterSurface = Color(0xFFC9C8FF)
+
+    /** Run map route line and position dot (drawn outside Compose). */
+    val Route = Lime
 }
 
+/** The background gradient: CSS `linear-gradient(170deg, #2A1FC9 0%, #2F27E0 45%, #4A45F5 100%)`. */
+fun Modifier.appBackground(): Modifier = drawBehind {
+    // CSS angles run clockwise from "to top"; the gradient line spans the box like CSS does.
+    val a = Math.toRadians(170.0)
+    val dx = sin(a).toFloat()
+    val dy = -cos(a).toFloat()
+    val half = (abs(size.width * dx) + abs(size.height * dy)) / 2f
+    val c = Offset(size.width / 2f, size.height / 2f)
+    drawRect(
+        Brush.linearGradient(
+            0f to TsuyokuColors.GradientTop,
+            0.45f to TsuyokuColors.GradientMid,
+            1f to TsuyokuColors.GradientBottom,
+            start = Offset(c.x - dx * half, c.y - dy * half),
+            end = Offset(c.x + dx * half, c.y + dy * half),
+        ),
+    )
+}
+
+/** The mockups' `cubic-bezier(.3,1.45,.5,1)`: a quick spring with a small overshoot. */
+fun <T> tsuSpring(): SpringSpec<T> = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
+
 private val Scheme = darkColorScheme(
-    primary = TsuyokuColors.White,
-    onPrimary = TsuyokuColors.Deep,
-    primaryContainer = TsuyokuColors.Deep,
+    primary = TsuyokuColors.Lime,
+    onPrimary = TsuyokuColors.Ink,
+    primaryContainer = TsuyokuColors.Ink,
     onPrimaryContainer = TsuyokuColors.White,
     secondary = TsuyokuColors.White,
-    onSecondary = TsuyokuColors.Deep,
-    secondaryContainer = TsuyokuColors.Deep,
+    onSecondary = TsuyokuColors.Ink,
+    secondaryContainer = TsuyokuColors.Ink,
     onSecondaryContainer = TsuyokuColors.White,
-    tertiary = TsuyokuColors.BarIdle,
+    tertiary = TsuyokuColors.Lime,
     onTertiary = TsuyokuColors.Ink,
     background = TsuyokuColors.Blue,
     onBackground = TsuyokuColors.White,
     surface = TsuyokuColors.Ink,
     onSurface = TsuyokuColors.White,
-    surfaceVariant = TsuyokuColors.Track,
+    surfaceVariant = TsuyokuColors.Glass,
     onSurfaceVariant = TsuyokuColors.Muted,
     surfaceContainerLowest = TsuyokuColors.Ink,
     surfaceContainerLow = TsuyokuColors.Ink,
     surfaceContainer = TsuyokuColors.Ink,
     surfaceContainerHigh = TsuyokuColors.Ink,
-    surfaceContainerHighest = TsuyokuColors.Track,
-    outline = TsuyokuColors.PillIdle,
-    outlineVariant = TsuyokuColors.Track,
-    error = Color(0xFFFF8A80),
+    surfaceContainerHighest = TsuyokuColors.Ink,
+    outline = TsuyokuColors.GlassBorder,
+    outlineVariant = TsuyokuColors.GlassBorder,
+    error = Color(0xFFFFB4A9),
     onError = TsuyokuColors.Ink,
 )
 
@@ -87,31 +136,30 @@ private fun style(size: Int, weight: FontWeight, line: Int = (size * 1.25f).toIn
 )
 
 private val AppTypography = Typography(
-    // Big counts: reps on the camera card, water totals.
-    displayLarge = style(76, FontWeight.Bold, line = 76),
-    displayMedium = style(44, FontWeight.Bold, line = 48),
-    displaySmall = style(40, FontWeight.Bold, line = 40),
-    headlineLarge = style(30, FontWeight.Bold, line = 36),
-    headlineMedium = style(24, FontWeight.Bold, line = 30),
-    headlineSmall = style(20, FontWeight.Bold, line = 26),
-    titleLarge = style(18, FontWeight.Bold, line = 24),
-    titleMedium = style(16, FontWeight.Medium, line = 22),
+    displayLarge = style(92, FontWeight.Bold, line = 92),
+    displayMedium = style(76, FontWeight.Bold, line = 76),
+    displaySmall = style(52, FontWeight.Bold, line = 52),
+    headlineLarge = style(36, FontWeight.Bold, line = 40),
+    headlineMedium = style(30, FontWeight.Bold, line = 35),
+    headlineSmall = style(24, FontWeight.Bold, line = 30),
+    titleLarge = style(19, FontWeight.Bold, line = 24),
+    titleMedium = style(17, FontWeight.Bold, line = 22),
     titleSmall = style(15, FontWeight.Bold, line = 20),
-    bodyLarge = style(16, FontWeight.Medium, line = 23),
+    bodyLarge = style(15, FontWeight.Medium, line = 21),
     bodyMedium = style(14, FontWeight.Medium, line = 20),
     bodySmall = style(13, FontWeight.Medium, line = 18),
-    labelLarge = style(16, FontWeight.Bold, line = 20),
-    labelMedium = style(13, FontWeight.Medium, line = 16),
+    labelLarge = style(17, FontWeight.Bold, line = 22),
+    labelMedium = style(13, FontWeight.Bold, line = 16),
     labelSmall = style(12, FontWeight.Medium, line = 15),
 )
 
-// Squarish corners: bars 9, buttons 14, cards and sheets 20.
+// Corners: chips 14, cards 20-22, sheets 26.
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(9.dp),
-    small = RoundedCornerShape(9.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    extraSmall = RoundedCornerShape(5.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(26.dp),
 )
 
 @Composable

@@ -19,7 +19,7 @@
             android:translateY="8">
             <path
                 android:pathData="M40 60H140C168 60 168 24 138 24C108 24 96 52 96 86V124C96 164 134 172 162 138"
-                android:strokeColor="#FF2457E6"
+                android:strokeColor="#FF2F27E0"
                 android:strokeWidth="18"
                 android:strokeLineCap="round"
                 android:strokeLineJoin="round" />

@@ -7,9 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,17 +28,23 @@ import com.tsuyoku.exercise.ReplayScreen
 import com.tsuyoku.muscleup.MuscleUpScreen
 import com.tsuyoku.run.RunScreen
 import com.tsuyoku.trainer.TrainerScreen
+import com.tsuyoku.ui.components.AppTab
+import com.tsuyoku.ui.components.TabFrame
 import com.tsuyoku.ui.history.HistoryScreen
 import com.tsuyoku.ui.home.ExercisePickerScreen
 import com.tsuyoku.ui.home.HomeScreen
+import com.tsuyoku.ui.main.MainScreen
+import com.tsuyoku.ui.theme.TsuyokuColors
 import com.tsuyoku.water.WaterScreen
 
 object Routes {
+    /** The four tabs (Home, Workout, Steps, Water) under the floating nav. */
     const val HOME = "home"
     const val EXERCISES = "exercises"
     const val HISTORY = "history"
     const val PUSH_UPS = "pushups"
     const val PULL_UPS = "pullups"
+    /** Not a screen of its own any more: asks the tab host for the Water tab (widget). */
     const val WATER = "water"
     const val RUN = "run"
     const val TRAINER = "trainer"
@@ -47,11 +54,8 @@ object Routes {
     const val MUSCLE_UP_COUNTER = "muscleups/counter"
 }
 
-/** Bottom-nav destinations: switching between them cross-fades instead of sliding. */
-private val TabRoutes = setOf(Routes.HOME, Routes.WATER, Routes.HISTORY)
-
-/** The camera counter for each exercise. */
-private fun counterRoute(type: ExerciseType) = when (type) {
+/** The camera counter for each camera-counted exercise. */
+fun counterRoute(type: ExerciseType) = when (type) {
     ExerciseType.PUSH_UP -> Routes.PUSH_UPS
     ExerciseType.PULL_UP -> Routes.PULL_UPS
     ExerciseType.MUSCLE_UP -> Routes.MUSCLE_UP_COUNTER
@@ -59,7 +63,7 @@ private fun counterRoute(type: ExerciseType) = when (type) {
 
 /**
  * Only the screen that is fully on screen (RESUMED) may navigate. A second tap on a back arrow
- * or row while a transition is still running used to pop the home screen too and leave the app
+ * or row while a transition is still running used to pop the start screen too and leave the app
  * blank, because popBackStack() happily removes the start destination.
  */
 private fun NavBackStackEntry.isResumed() = lifecycle.currentState == Lifecycle.State.RESUMED
@@ -72,57 +76,52 @@ private fun NavHostController.openFrom(entry: NavBackStackEntry, route: String) 
     if (entry.isResumed() && Features.isVisible(route)) navigate(route) { launchSingleTop = true }
 }
 
-/** Tabs sit directly on top of Reps, so back from Water or History always lands on Reps. */
-private fun NavHostController.tabFrom(entry: NavBackStackEntry, route: String) {
-    if (!entry.isResumed() || !Features.isVisible(route)) return
-    if (route == Routes.HOME) {
-        popBackStack(Routes.HOME, inclusive = false)
-        return
-    }
-    navigate(route) {
-        popUpTo(Routes.HOME)
-        launchSingleTop = true
-    }
-}
-
 @Composable
 fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
-    // The exercise the Reps screen shows and starts; chosen on the Exercises screen.
     var homeExercise by rememberSaveable { mutableStateOf(ExerciseType.PUSH_UP) }
+    var requestedTab by rememberSaveable { mutableStateOf<AppTab?>(null) }
+
     LaunchedEffect(requestedRoute) {
         if (requestedRoute != null) {
-            // Widgets and notifications of hidden features can still ask for their screen; ignore them.
-            if (requestedRoute != Routes.HOME && Features.isVisible(requestedRoute) &&
-                nav.currentDestination?.route != requestedRoute
-            ) {
-                nav.navigate(requestedRoute) { launchSingleTop = true }
+            when {
+                // Widgets ask for Water: that's a tab now.
+                requestedRoute == Routes.WATER -> {
+                    nav.popBackStack(Routes.HOME, inclusive = false)
+                    requestedTab = AppTab.WATER
+                }
+                requestedRoute != Routes.HOME && Features.isVisible(requestedRoute) &&
+                    nav.currentDestination?.route != requestedRoute -> nav.navigate(requestedRoute) { launchSingleTop = true }
             }
             onRouteHandled()
         }
     }
-    // Screens glide in on a soft spring and the one underneath drifts a little, so the motion
-    // reads as one sheet sliding over another rather than two screens swapping.
+
+    // Screens opened on top of the tabs glide in on a soft spring.
     val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
     val fadeIn = tween<Float>(durationMillis = 220, delayMillis = 40)
     val fadeOut = tween<Float>(durationMillis = 180)
-    fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs() =
-        initialState.destination.route in TabRoutes && targetState.destination.route in TabRoutes
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        enterTransition = { if (betweenTabs()) fadeIn(fadeIn) else slideInHorizontally(slide) { it / 3 } + fadeIn(fadeIn) },
-        exitTransition = { if (betweenTabs()) fadeOut(fadeOut) else slideOutHorizontally(slide) { -it / 10 } + fadeOut(fadeOut) },
-        popEnterTransition = { if (betweenTabs()) fadeIn(fadeIn) else slideInHorizontally(slide) { -it / 10 } + fadeIn(fadeIn) },
-        popExitTransition = { if (betweenTabs()) fadeOut(fadeOut) else slideOutHorizontally(slide) { it / 3 } + fadeOut(fadeOut) },
+        enterTransition = { slideInHorizontally(slide) { it / 3 } + fadeIn(fadeIn) },
+        exitTransition = { slideOutHorizontally(slide) { -it / 10 } + fadeOut(fadeOut) },
+        popEnterTransition = { slideInHorizontally(slide) { -it / 10 } + fadeIn(fadeIn) },
+        popExitTransition = { slideOutHorizontally(slide) { it / 3 } + fadeOut(fadeOut) },
     ) {
         composable(Routes.HOME) { entry ->
-            HomeScreen(
-                exercise = homeExercise,
-                onStartSet = { nav.openFrom(entry, counterRoute(it)) },
-                onPickExercise = { nav.openFrom(entry, Routes.EXERCISES) },
-                onTab = { nav.tabFrom(entry, it) },
-            )
+            MainScreen(requestedTab = requestedTab, onTabHandled = { requestedTab = null }) { tab, select ->
+                when (tab) {
+                    AppTab.HOME -> PendingTab("Tsuyoku")
+                    AppTab.WORKOUT -> HomeScreen(
+                        exercise = homeExercise,
+                        onStartSet = { nav.openFrom(entry, counterRoute(it)) },
+                        onPickExercise = { nav.openFrom(entry, Routes.EXERCISES) },
+                    )
+                    AppTab.STEPS -> PendingTab("Steps")
+                    AppTab.WATER -> WaterScreen()
+                }
+            }
         }
         composable(Routes.EXERCISES) { entry ->
             ExercisePickerScreen(
@@ -138,7 +137,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             )
         }
         composable(Routes.HISTORY) { entry ->
-            HistoryScreen(onTab = { nav.tabFrom(entry, it) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
+            HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
         }
         composable(Routes.PUSH_UPS) { entry ->
             ExerciseRoute(ExerciseType.PUSH_UP, onBack = { nav.backFrom(entry) })
@@ -146,12 +145,8 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.REPLAY) { entry ->
             ReplayScreen(sessionId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.backFrom(entry) })
         }
-
         composable(Routes.PULL_UPS) { entry ->
             ExerciseRoute(ExerciseType.PULL_UP, onBack = { nav.backFrom(entry) })
-        }
-        composable(Routes.WATER) { entry ->
-            WaterScreen(onTab = { nav.tabFrom(entry, it) })
         }
         composable(Routes.MUSCLE_UPS) { entry ->
             MuscleUpScreen(onBack = { nav.backFrom(entry) }, onOpenCounter = { nav.openFrom(entry, Routes.MUSCLE_UP_COUNTER) })
@@ -167,5 +162,13 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.RUN) { entry ->
             RunScreen(onBack = { nav.backFrom(entry) })
         }
+    }
+}
+
+/** Placeholder while a tab is being rebuilt in a later stage of this update. */
+@Composable
+private fun PendingTab(title: String) {
+    TabFrame(title) {
+        Text("This tab is rebuilt in a later stage of this update.", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.Muted)
     }
 }

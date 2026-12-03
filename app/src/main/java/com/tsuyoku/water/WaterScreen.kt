@@ -52,7 +52,7 @@ import com.tsuyoku.appContainer
 import com.tsuyoku.data.WaterStats
 import com.tsuyoku.ui.Routes
 import com.tsuyoku.ui.components.BarChart
-import com.tsuyoku.ui.components.BottomNav
+import com.tsuyoku.ui.components.NavClearance
 import com.tsuyoku.ui.components.ChartBar
 import com.tsuyoku.ui.components.Corners
 import com.tsuyoku.ui.components.Haptics
@@ -63,7 +63,6 @@ import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.components.TsuDialog
 import com.tsuyoku.ui.components.pressScale
 import com.tsuyoku.ui.components.rememberSteppedCount
-import com.tsuyoku.ui.home.MainTabs
 import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -78,7 +77,7 @@ import java.util.Locale
 private val PickerMl = (1..8).map { it * 100 }
 
 @Composable
-fun WaterScreen(onTab: (String) -> Unit) {
+fun WaterScreen() {
     val repo = LocalContext.current.appContainer.water
     val log by repo.log.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -91,9 +90,9 @@ fun WaterScreen(onTab: (String) -> Unit) {
     var showDetails by rememberSaveable { mutableStateOf(false) }
     val shownTotal = rememberSteppedCount(total)
 
-    Box(Modifier.fillMaxSize().background(TsuyokuColors.Blue).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 600.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
+            Modifier.widthIn(max = 600.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = NavClearance),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LogoMark()
@@ -161,7 +160,6 @@ fun WaterScreen(onTab: (String) -> Unit) {
                 )
             }
 
-            BottomNav(MainTabs, current = Routes.WATER, onSelect = onTab)
         }
     }
 

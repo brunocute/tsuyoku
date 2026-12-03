@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Matches TsuyokuColors.Blue: launcher background and the window before Compose draws. -->
-    <color name="ic_launcher_background">#FF2457E6</color>
-    <color name="window_background">#FF2457E6</color>
+    <color name="ic_launcher_background">#FF2F27E0</color>
+    <color name="window_background">#FF2F27E0</color>
 </resources>
