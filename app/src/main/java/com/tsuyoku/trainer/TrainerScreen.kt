@@ -16,13 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,8 +35,18 @@ import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.muscleup.MuscleUpSteps
 import com.tsuyoku.ui.components.Gutter
+import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.PrimaryButton
+import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.SecondaryButton
+import com.tsuyoku.ui.theme.TsuyokuColors
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.tsuyoku.ui.components.Panel
-import com.tsuyoku.ui.components.ProgressLine
 import com.tsuyoku.ui.components.ScreenPadding
 import com.tsuyoku.ui.components.ScreenScaffold
 import kotlinx.coroutines.launch
@@ -88,26 +93,25 @@ fun TrainerScreen(onBack: () -> Unit, onOpenExercise: (ExerciseType) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Column {
+                InkCard {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$doneCount/${trainingDays.size}", style = MaterialTheme.typography.displayMedium)
+                        RollingNumber("$doneCount/${trainingDays.size}", MaterialTheme.typography.displayMedium, color = TsuyokuColors.White)
                         Text(
                             "workouts done this week",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
+                            color = TsuyokuColors.Muted,
+                            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
                         )
                     }
                     Text(
                         "Week ${weekIndex + 1}" + if (TrainerPlan.isDeloadWeek(weekIndex)) ", a lighter deload week" else "",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = TsuyokuColors.White,
                     )
-                    Spacer(Modifier.height(12.dp))
-                    ProgressLine(if (trainingDays.isEmpty()) 0f else doneCount.toFloat() / trainingDays.size)
+                    Spacer(Modifier.height(8.dp))
+                    WeekStrip(week, today)
                 }
             }
-            item { WeekStrip(week, today) }
             item {
                 DayCard(
                     plan = todayPlan,
@@ -128,16 +132,17 @@ fun TrainerScreen(onBack: () -> Unit, onOpenExercise: (ExerciseType) -> Unit) {
                         "Push-up max now ${TrainerPlan.effectiveMax(settings.pushUpMax, log.sessions, ExerciseType.PUSH_UP, today, java.time.ZoneId.systemDefault())}, " +
                         "pull-up max ${TrainerPlan.effectiveMax(settings.pullUpMax, log.sessions, ExerciseType.PULL_UP, today, java.time.ZoneId.systemDefault())}.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = TsuyokuColors.White.copy(alpha = 0.85f),
                 )
             }
             item {
-                TextButton(
+                SecondaryButton(
+                    "Change plan settings",
+                    container = TsuyokuColors.Deep,
                     onClick = {
                         scope.launch { container.progress.updateTrainer { it.copy(startedOnEpochDay = null, completedDays = emptySet()) } }
                     },
-                    contentPadding = PaddingValues(0.dp),
-                ) { Text("Change plan settings") }
+                )
             }
         }
     }
@@ -145,34 +150,27 @@ fun TrainerScreen(onBack: () -> Unit, onOpenExercise: (ExerciseType) -> Unit) {
 
 @Composable
 private fun WeekStrip(week: List<DayPlan>, today: LocalDate) {
-    val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (day in week) {
             val isToday = day.date == today
-            // Done days are filled indigo, planned days are outlined, rest days are blank.
-            val fill = if (day.isDone && !day.isRest) accent else Color.Transparent
-            val content = when {
-                day.isDone && !day.isRest -> MaterialTheme.colorScheme.onPrimary
-                day.isRest -> MaterialTheme.colorScheme.onSurfaceVariant
-                else -> MaterialTheme.colorScheme.onSurface
+            // Done training days are white, planned ones pale blue, rest days only a dash.
+            val fill = when {
+                day.isRest -> TsuyokuColors.Track
+                day.isDone -> TsuyokuColors.White
+                else -> TsuyokuColors.PillIdle
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val content = if (!day.isRest && day.isDone) TsuyokuColors.Deep else TsuyokuColors.White
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     day.date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isToday) TsuyokuColors.White else TsuyokuColors.Muted,
                 )
                 Spacer(Modifier.height(6.dp))
                 Box(
-                    Modifier.size(38.dp)
-                        .background(fill, CircleShape)
-                        .then(
-                            when {
-                                isToday -> Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                !day.isRest && !day.isDone -> Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                else -> Modifier
-                            }
-                        ),
+                    Modifier.fillMaxWidth().height(40.dp)
+                        .background(fill, Corners.Bar)
+                        .then(if (isToday) Modifier.border(2.dp, TsuyokuColors.White, Corners.Bar) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -192,9 +190,9 @@ private fun WeekStrip(week: List<DayPlan>, today: LocalDate) {
 
 @Composable
 private fun DayCard(plan: DayPlan, onOpenExercise: (ExerciseType) -> Unit, onToggleDone: () -> Unit) {
-    Panel(padding = 20.dp) {
-        Text("Today", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(plan.title, style = MaterialTheme.typography.headlineSmall)
+    Panel(padding = 22.dp) {
+        Text("Today", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.Muted)
+        Text(plan.title, style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
         Spacer(Modifier.height(8.dp))
         for (item in plan.items) {
             val volume = when {
@@ -204,27 +202,22 @@ private fun DayCard(plan: DayPlan, onOpenExercise: (ExerciseType) -> Unit, onTog
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(item.label, style = MaterialTheme.typography.titleMedium)
+                    Text(item.label, style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
                     if (item.note.isNotEmpty()) {
-                        Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.note, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
                     }
                     item.exercise?.let { type ->
-                        TextButton(
-                            onClick = { onOpenExercise(type) },
-                            contentPadding = PaddingValues(0.dp),
-                        ) { Text("Count with camera") }
+                        SecondaryButton("Count with camera", onClick = { onOpenExercise(type) }, height = 38.dp, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
-                Text(volume, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 12.dp))
+                Text(volume, style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White, modifier = Modifier.padding(start = 12.dp))
             }
         }
         Spacer(Modifier.height(8.dp))
         if (plan.isDone) {
-            OutlinedButton(onClick = onToggleDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Done. Tap to undo") }
+            SecondaryButton("Done. Tap to undo", onClick = onToggleDone, modifier = Modifier.fillMaxWidth(), height = 54.dp)
         } else {
-            Button(onClick = onToggleDone, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text(if (plan.isRest) "Mark rest day done" else "Mark workout done")
-            }
+            PrimaryButton(if (plan.isRest) "Mark rest day done" else "Mark workout done", onClick = onToggleDone)
         }
     }
 }
@@ -240,23 +233,37 @@ private fun PlanSetup(
     var push by remember { mutableIntStateOf(initialPush) }
     var pull by remember { mutableIntStateOf(initialPull) }
     var days by remember { mutableIntStateOf(initialDays) }
-    Column(modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
             "Enter how many good reps you can do in one set right now. Not sure? Count a max set with the camera first.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+            color = TsuyokuColors.White,
         )
-        Stepper("Push-up max", push, 1, 100) { push = it }
-        Stepper("Pull-up max", pull, 0, 50) { pull = it }
-        Text("Training days per week", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (n in 2..5) FilterChip(selected = days == n, onClick = { days = n }, label = { Text("$n") })
+        InkCard(spacing = 14.dp) {
+            Stepper("Push-up max", push, 1, 100) { push = it }
+            Stepper("Pull-up max", pull, 0, 50) { pull = it }
+            Text("Training days per week", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.padding(top = 4.dp))
+            Row(
+                Modifier.fillMaxWidth().background(TsuyokuColors.Track, Corners.Toggle).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (n in 2..5) {
+                    val on = days == n
+                    Box(
+                        Modifier.weight(1f).height(44.dp)
+                            .background(if (on) TsuyokuColors.White else Color.Transparent, Corners.ToggleItem)
+                            .clickable(role = Role.Button) { days = n }
+                            .semantics { selected = on; contentDescription = "$n days a week" },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("$n", style = MaterialTheme.typography.labelLarge, color = if (on) TsuyokuColors.Ink else TsuyokuColors.White) }
+                }
+            }
+            PrimaryButton("Start plan", onClick = { onStart(push, pull, days) }, modifier = Modifier.padding(top = 6.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = { onStart(push, pull, days) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Start plan") }
         Text(
             "Rules: reps ramp 50→55→60% of your max over 3 weeks, then a 40% deload week. Rest days between training days.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = TsuyokuColors.White.copy(alpha = 0.85f),
             textAlign = TextAlign.Start,
         )
     }
@@ -265,9 +272,11 @@ private fun PlanSetup(
 @Composable
 private fun Stepper(label: String, value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        OutlinedIconButton(onClick = { onChange((value - 1).coerceAtLeast(min)) }) { Text("−", style = MaterialTheme.typography.titleLarge) }
-        Text("$value", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.width(64.dp), textAlign = TextAlign.Center)
-        OutlinedIconButton(onClick = { onChange((value + 1).coerceAtMost(max)) }) { Text("+", style = MaterialTheme.typography.titleLarge) }
+        Text(label, style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+        SecondaryButton("−", onClick = { onChange((value - 1).coerceAtLeast(min)) }, height = 44.dp)
+        Box(Modifier.width(64.dp), contentAlignment = Alignment.Center) {
+            RollingNumber("$value", MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+        }
+        SecondaryButton("+", onClick = { onChange((value + 1).coerceAtMost(max)) }, height = 44.dp)
     }
 }

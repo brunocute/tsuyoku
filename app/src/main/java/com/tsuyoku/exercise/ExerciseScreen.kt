@@ -86,7 +86,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.WorkoutStats
+import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.InkCard
+import com.tsuyoku.ui.components.LogoMark
+import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.SecondaryButton
+import com.tsuyoku.ui.theme.TsuyokuColors
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.tsuyoku.ui.components.Haptics
 import com.tsuyoku.ui.components.ScreenScaffold
 import com.tsuyoku.ui.components.formatDuration
@@ -149,6 +161,9 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
     val update = state.update
     val context = LocalContext.current
     val view = LocalView.current
+    val log by context.appContainer.workouts.log.collectAsStateWithLifecycle()
+    val setsToday = log.sessions.count { it.type == viewModel.type && WorkoutStats.localDate(it.startedAtMs) == java.time.LocalDate.now() && it.reps > 0 }
+    val bestSet = WorkoutStats.bestSet(log.sessions, viewModel.type)
     val recorder = remember(controller) { SetRecorder(context, controller) }
     var recordingSinceMs by remember { mutableStateOf<Long?>(null) }
     var recordingNotice by remember { mutableStateOf<String?>(null) }
@@ -243,52 +258,38 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
                         onClick = onBack,
                         colors = IconButtonDefaults.iconButtonColors(containerColor = PanelColor, contentColor = Color.White),
                     ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    Text(
-                        state.type.label,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
+                    Spacer(Modifier.width(10.dp))
+                    LogoMark()
                 }
                 Spacer(Modifier.height(8.dp))
                 DebugPanel(state)
             }
-            RepDial(
-                state = state,
-                pop = pop.value,
-                flash = flash.value,
-                shakeX = shake.value,
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 recordingSinceMs?.let { RecordingBadge(it, recordingNotice) }
-                StatusBanner(state)
-                Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                CounterCard(
+                    state = state,
+                    setNumber = setsToday + 1,
+                    bestSet = bestSet,
+                    pop = pop.value,
+                    flash = flash.value,
+                    shakeX = shake.value,
                 ) {
-                    PillButton("New set", enabled = recordingSinceMs == null) {
-                        Haptics.tick(view)
-                        viewModel.newSet()
-                    }
-                    PillButton(
+                    SecondaryButton("New set", onClick = { Haptics.tick(view); viewModel.newSet() }, enabled = recordingSinceMs == null, height = 46.dp)
+                    SecondaryButton(
                         if (recordingSinceMs != null) "Stop recording" else "Record",
+                        onClick = { Haptics.tick(view); toggleRecording() },
                         container = if (recordingSinceMs != null) Color.White else RecordRed,
-                        content = if (recordingSinceMs != null) Color.Black else Color.White,
-                        dot = recordingSinceMs == null,
-                    ) {
-                        Haptics.tick(view)
-                        toggleRecording()
-                    }
-                    PillButton(if (state.muted) "Unmute" else "Mute") {
-                        Haptics.tick(view)
-                        viewModel.toggleMute()
-                    }
-                    PillButton("Flip", enabled = recordingSinceMs == null) {
+                        content = if (recordingSinceMs != null) TsuyokuColors.Ink else Color.White,
+                        height = 46.dp,
+                        leading = if (recordingSinceMs == null) {
+                            { Box(Modifier.size(9.dp).background(Color.White, CircleShape)) }
+                        } else null,
+                    )
+                    SecondaryButton(if (state.muted) "Unmute" else "Mute", onClick = { Haptics.tick(view); viewModel.toggleMute() }, height = 46.dp)
+                    SecondaryButton("Flip", enabled = recordingSinceMs == null, height = 46.dp, onClick = {
                         Haptics.tick(view)
                         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
                             CameraSelector.LENS_FACING_BACK
@@ -296,11 +297,12 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit) {
                             CameraSelector.LENS_FACING_FRONT
                         }
                         viewModel.onCameraChanged()
-                    }
-                    PillButton(if (state.model == PoseModel.ACCURATE) "Accurate model" else "Fast model") {
-                        Haptics.tick(view)
-                        viewModel.toggleModel()
-                    }
+                    })
+                    SecondaryButton(
+                        if (state.model == PoseModel.ACCURATE) "Accurate model" else "Fast model",
+                        onClick = { Haptics.tick(view); viewModel.toggleModel() },
+                        height = 46.dp,
+                    )
                 }
             }
         }
@@ -311,98 +313,71 @@ internal val PanelShape = RoundedCornerShape(14.dp)
 internal val PanelColor = Color.Black.copy(alpha = 0.55f)
 private val RecordRed = Color(0xFFE5484D)
 
-/** A translucent pill over the camera that dips when pressed and springs back. */
-@Composable
-private fun PillButton(
-    label: String,
-    enabled: Boolean = true,
-    container: Color = PanelColor,
-    content: Color = Color.White,
-    dot: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        interactionSource = interaction,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = container,
-            contentColor = content,
-            disabledContainerColor = PanelColor.copy(alpha = 0.3f),
-            disabledContentColor = Color.White.copy(alpha = 0.4f),
-        ),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        modifier = Modifier.height(46.dp).pressScale(interaction),
-    ) {
-        if (dot) {
-            Box(Modifier.size(9.dp).background(Color.White, CircleShape))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(label, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
 /**
- * The count, inside a ring that fills as you lower yourself: empty at the top of the rep,
- * full at counting depth. A counted rep flashes the ring and springs the number up; a rep that
- * wasn't deep enough shakes the dial.
+ * The ink card over the camera: a huge rolling rep count (pops on a counted rep, shakes on one
+ * that wasn't deep enough), set info, a depth bar that fills as you go down, the guidance line
+ * and squarish buttons.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RepDial(state: ExerciseUiState, pop: Float, flash: Float, shakeX: Float, modifier: Modifier = Modifier) {
+private fun CounterCard(
+    state: ExerciseUiState,
+    setNumber: Int,
+    bestSet: Int,
+    pop: Float,
+    flash: Float,
+    shakeX: Float,
+    buttons: @Composable () -> Unit,
+) {
     val update = state.update
-    val depth = depthFraction(update?.gauge)
-    val ring by animateFloatAsState(
-        targetValue = depth,
+    val depth by animateFloatAsState(
+        targetValue = depthFraction(update?.gauge),
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "depth",
     )
     val tone = update?.gauge?.tone ?: Tone.NEUTRAL
-    val ringColor = lerp(if (tone == Tone.NEUTRAL) Color.White.copy(alpha = 0.7f) else tone.color, Tone.START.color, flash)
-    val shownRing = maxOf(ring, flash)
-
-    Box(
-        modifier
-            .graphicsLayer { translationX = shakeX * density }
-            .size(156.dp)
-            .background(PanelColor, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(156.dp).padding(8.dp)) {
-            val w = 7.dp.toPx()
-            val inset = w / 2
-            val arc = Size(size.width - w, size.height - w)
-            drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
-            if (shownRing > 0.001f) {
-                drawArc(ringColor, -90f, 360f * shownRing, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            AnimatedContent(
-                targetState = state.count,
-                transitionSpec = {
-                    if (targetState > initialState) {
-                        (slideInVertically(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) { it / 2 } + fadeIn(tween(160))) togetherWith
-                            (slideOutVertically(tween(200)) { -it / 2 } + fadeOut(tween(160)))
-                    } else {
-                        fadeIn(tween(220)) togetherWith fadeOut(tween(160))
-                    }.using(SizeTransform(clip = false))
+    val barColor = lerp(if (tone == Tone.NEUTRAL) TsuyokuColors.White else tone.color, Tone.START.color, flash)
+    InkCard(spacing = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RollingNumber(
+                text = state.count.toString(),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 96.sp, lineHeight = 96.sp),
+                color = lerp(TsuyokuColors.White, Tone.START.color, flash),
+                modifier = Modifier.graphicsLayer {
+                    translationX = shakeX * density
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    scaleX = pop
+                    scaleY = pop
                 },
-                label = "count",
-            ) { count ->
-                Text(
-                    text = count.toString(),
-                    color = lerp(Color.White, Tone.START.color, flash),
-                    style = MaterialTheme.typography.displayLarge,
-                    modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop },
-                )
-            }
-            Text(
-                text = update?.phaseLabel?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Ready?",
-                color = (update?.phaseTone ?: Tone.NEUTRAL).color.let { if (it == Color.White) Color.LightGray else it },
-                style = MaterialTheme.typography.labelMedium,
             )
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = update?.phaseLabel?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Ready?",
+                    color = (update?.phaseTone ?: Tone.NEUTRAL).color.let { if (it == Color.White) TsuyokuColors.Muted else it },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text("${state.type.label} · set $setNumber", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                if (bestSet > 0) Text("Best set $bestSet", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+                state.betaNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.TARGET.color) }
+            }
         }
+        // Depth: empty at the top of a rep, full at counting depth.
+        Box(Modifier.fillMaxWidth().height(8.dp).clip(Corners.Bar).background(TsuyokuColors.Track)) {
+            val shown = maxOf(depth, flash)
+            if (shown > 0.001f) Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(Corners.Bar).background(barColor))
+        }
+        AnimatedContent(
+            targetState = update?.status ?: state.setupHint,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            label = "status",
+        ) { status -> Text(status, color = TsuyokuColors.White, style = MaterialTheme.typography.titleMedium) }
+        state.lastFeedback?.let { Text(it, color = TsuyokuColors.Muted, style = MaterialTheme.typography.bodySmall) }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) { buttons() }
     }
 }
 
@@ -465,28 +440,6 @@ private fun RecordingBadge(sinceMs: Long, notice: String?) {
         Text("Recording ${formatDuration(now - sinceMs)}", color = Color.White, fontWeight = FontWeight.Bold)
         notice?.let { Text(it, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center) }
         Text("Saved only on this phone", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun StatusBanner(state: ExerciseUiState) {
-    Column(
-        Modifier.background(PanelColor, PanelShape).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        state.betaNote?.let {
-            Text(it, color = Tone.TARGET.color, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        }
-        AnimatedContent(
-            targetState = state.update?.status ?: state.setupHint,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-            label = "status",
-        ) { status ->
-            Text(status, color = Color.White, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        }
-        state.lastFeedback?.let {
-            Text(it, color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-        }
     }
 }
 

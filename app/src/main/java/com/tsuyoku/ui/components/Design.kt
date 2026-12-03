@@ -8,6 +8,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -32,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,10 +75,30 @@ object Corners {
     val ToggleItem = RoundedCornerShape(9.dp)
 }
 
+/** Ease-out with a soft landing: quick to start, never snaps at the end. */
+private val DigitEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private const val DIGIT_MS = 260
+/** Each changed place starts this much after the next-higher changed place. */
+private const val DIGIT_STAGGER_MS = 55
+
+/**
+ * For each character of [text], how long to wait before it rolls: changed digits go from the
+ * highest place to the lowest (thousands, then hundreds, tens, ones), each trailing the one
+ * before. Unchanged digits don't move. Places are matched from the right.
+ */
+internal fun digitDelays(previous: String, text: String): List<Int?> {
+    val shift = text.length - previous.length
+    var rank = 0
+    return text.mapIndexed { i, c ->
+        val before = previous.getOrNull(i - shift)
+        if (before == c) null else (rank++ * DIGIT_STAGGER_MS)
+    }
+}
+
 /**
  * A number that rolls like a digital clock: each changed digit slides up and out while the new
- * one slides in from below (120 ms). Unchanged digits stay still. Digits are matched from the
- * right, so 9 → 10 rolls the units and slides in the tens.
+ * one slides in from below, higher places first with the lower ones trailing. Unchanged digits
+ * stay still. Digits are matched from the right, so 9 → 10 rolls the units and adds the tens.
  */
 @Composable
 fun RollingNumber(
@@ -86,6 +110,9 @@ fun RollingNumber(
     val reduce = rememberReduceMotion()
     // Natural line height, so the whole glyph fits inside the clipped slot.
     val digitStyle = style.copy(lineHeight = TextUnit.Unspecified)
+    var previous by remember { mutableStateOf(text) }
+    val delays = remember(text) { digitDelays(previous, text) }
+    SideEffect { previous = text }
     Row(modifier.semantics(mergeDescendants = true) { contentDescription = text }) {
         val chars = text.toList()
         chars.forEachIndexed { i, c ->
@@ -93,13 +120,16 @@ fun RollingNumber(
                 if (reduce) {
                     Text(c.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false)
                 } else {
+                    val delay = delays.getOrNull(i) ?: 0
                     // The slot clips, so the old digit vanishes as it slides up and out.
                     Box(Modifier.graphicsLayer { clip = true }) {
                         AnimatedContent(
                             targetState = c,
                             transitionSpec = {
-                                (slideInVertically(tween(120, easing = EaseOut)) { it } togetherWith
-                                    slideOutVertically(tween(120, easing = EaseOut)) { -it })
+                                (slideInVertically(tween(DIGIT_MS, delay, DigitEase)) { it } +
+                                    fadeIn(tween(DIGIT_MS / 2, delay, DigitEase)) togetherWith
+                                    slideOutVertically(tween(DIGIT_MS, delay, DigitEase)) { -it } +
+                                    fadeOut(tween(DIGIT_MS / 2, delay + DIGIT_MS / 3, DigitEase)))
                                     .using(SizeTransform(clip = false))
                             },
                             label = "digit",
@@ -115,7 +145,7 @@ fun RollingNumber(
 
 /**
  * The value to show for [target]: when it goes up, counts towards it in about ten steps
- * (140 ms apart) so the digits visibly roll; when it goes down, jumps straight there.
+ * (180 ms apart) so the digits visibly roll; when it goes down, jumps straight there.
  */
 @Composable
 fun rememberSteppedCount(target: Int): Int {
@@ -128,7 +158,7 @@ fun rememberSteppedCount(target: Int): Int {
         }
         val step = max(1, (target - shown + 9) / 10)
         while (shown < target) {
-            delay(140)
+            delay(180)
             shown = min(target, shown + step)
         }
     }
