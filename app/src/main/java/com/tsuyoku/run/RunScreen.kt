@@ -1,7 +1,9 @@
 package com.tsuyoku.run
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -36,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +54,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.SavedRun
@@ -73,7 +78,8 @@ import kotlin.math.cos
 @Composable
 fun RunScreen(
     onBack: () -> Unit,
-    map: @Composable (snapshot: RunSnapshot, modifier: Modifier) -> Unit = { s, m -> RunMap(s, m) },
+    map: @Composable (snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier) -> Unit =
+        { s, granted, m -> RunMap(s, granted, m) },
 ) {
     val context = LocalContext.current
     val container = context.appContainer
@@ -83,27 +89,61 @@ fun RunScreen(
 
     var hasLocation by remember { mutableStateOf(hasFineLocation(context)) }
     var coarseOnly by remember { mutableStateOf(false) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        hasLocation = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        coarseOnly = !hasLocation && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (hasLocation && isLocationEnabled(context)) {
-            container.runSession.clearFinished()
-            RunService.send(context, RunService.ACTION_START)
-        }
-    }
+    // After a denial Android may stop showing the dialog ("don't ask again"); then only Settings can grant it.
+    var blocked by remember { mutableStateOf(false) }
+    var locationOn by remember { mutableStateOf(isLocationEnabled(context)) }
+    var startWhenGranted by remember { mutableStateOf(false) }
 
-    fun startRun() {
-        if (!hasLocation) {
-            val perms = buildList {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permissionLauncher.launch(perms.toTypedArray())
+    fun beginRun() {
+        if (!isLocationEnabled(context)) {
+            locationOn = false
+            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             return
         }
         container.runSession.clearFinished()
         RunService.send(context, RunService.ACTION_START)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        hasLocation = result[Manifest.permission.ACCESS_FINE_LOCATION] == true || hasFineLocation(context)
+        coarseOnly = !hasLocation && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        blocked = !hasLocation && !coarseOnly && context.findActivity()?.let {
+            !ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION)
+        } == true
+        if (hasLocation && startWhenGranted) beginRun()
+        startWhenGranted = false
+    }
+
+    fun requestLocation(thenStart: Boolean) {
+        if (blocked) {
+            openAppSettings(context)
+            return
+        }
+        startWhenGranted = thenStart
+        val perms = buildList {
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissionLauncher.launch(perms.toTypedArray())
+    }
+
+    // Ask as soon as the screen opens, so the map can show where you are before you start.
+    LaunchedEffect(Unit) { if (!hasLocation) requestLocation(thenStart = false) }
+
+    // Coming back from Settings: pick up a permission or location switch changed there.
+    LifecycleResumeEffect(Unit) {
+        hasLocation = hasFineLocation(context)
+        if (hasLocation) {
+            coarseOnly = false
+            blocked = false
+        }
+        locationOn = isLocationEnabled(context)
+        onPauseOrDispose { }
+    }
+
+    fun startRun() {
+        if (!hasLocation) requestLocation(thenStart = true) else beginRun()
     }
 
     ScreenScaffold(title = "Run", onBack = onBack) { padding ->
@@ -112,18 +152,23 @@ fun RunScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { map(snapshot, Modifier.fillMaxWidth().height(380.dp)) }
+            item { map(snapshot, hasLocation, Modifier.fillMaxWidth().height(380.dp)) }
 
             item { LiveStats(snapshot) }
 
             item {
-                val locationOff = !isLocationEnabled(context)
                 when {
                     snapshot.error != null -> Notice(snapshot.error!!)
-                    coarseOnly -> Notice("Only approximate location was granted. Distance needs precise location: enable it for Tsuyoku in Settings.") {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                    coarseOnly -> Notice("Only approximate location was granted. Distance needs precise location: turn on \"Use precise location\" for Tsuyoku.", "Settings") {
+                        openAppSettings(context)
                     }
-                    locationOff && snapshot.state != RunState.RUNNING -> Notice("Location is turned off.") {
+                    blocked -> Notice("Location permission is off for Tsuyoku. Allow it in Settings to track runs.", "Settings") {
+                        openAppSettings(context)
+                    }
+                    !hasLocation -> Notice("Tsuyoku needs your precise location to track distance and pace. It stays on this phone.", "Allow") {
+                        requestLocation(thenStart = false)
+                    }
+                    !locationOn && snapshot.state != RunState.RUNNING -> Notice("Location is turned off on this phone.", "Turn on") {
                         context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                     }
                 }
@@ -211,11 +256,11 @@ private fun LiveStats(s: RunSnapshot) {
 }
 
 @Composable
-private fun Notice(text: String, onFix: (() -> Unit)? = null) {
+private fun Notice(text: String, actionLabel: String = "Settings", onFix: (() -> Unit)? = null) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            if (onFix != null) FilledTonalButton(onClick = onFix) { Text("Settings") }
+            if (onFix != null) FilledTonalButton(onClick = onFix, modifier = Modifier.padding(start = 8.dp)) { Text(actionLabel) }
         }
     }
 }
@@ -284,6 +329,16 @@ fun RouteSketch(segments: List<List<RunPoint>>, modifier: Modifier = Modifier) {
 
 private fun hasFineLocation(context: Context) =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+private fun openAppSettings(context: Context) {
+    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private fun isLocationEnabled(context: Context): Boolean =
     (context.getSystemService(Context.LOCATION_SERVICE) as LocationManager).isLocationEnabled

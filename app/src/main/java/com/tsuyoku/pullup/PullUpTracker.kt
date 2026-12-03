@@ -18,29 +18,39 @@ import com.tsuyoku.pushup.Landmarks
 import kotlin.math.roundToInt
 
 data class PullUpConfig(
-    /** Smoothed mean elbow angle at or above this = arms extended (dead hang). */
-    val extendedDeg: Double = 145.0,
+    /** Smoothed mean elbow angle at or above this = arms extended (bottom of the rep). Lenient: a soft lockout counts. */
+    val extendedDeg: Double = 130.0,
+    /** At the bottom, the shoulders must also be at least this far below the bar (body-scale units). */
+    val bottomShoulderGap: Double = 0.8,
     /**
-     * How far the nose must be above the wrists, in body-scale units (shoulder width), to
-     * count as "head above the hands". Slightly positive so a nose level with the bar doesn't count.
+     * Top of the rep: the nose reaches the bar. Negative = it may stay this far below the hands
+     * (body-scale units), so a chin at bar height counts.
      */
-    val headAboveHandsMargin: Double = 0.05,
-    val minLikelihood: Float = 0.5f,
+    val headAboveHandsMargin: Double = -0.15,
+    /** Alternative top: shoulders within this distance of the bar, for when the head is hidden by the bar. */
+    val topShoulderGap: Double = 0.45,
+    /** Wrists must be this far above the shoulders (body-scale units) to start detecting a hang. */
+    val handsAboveShoulders: Double = 0.3,
+    val minLikelihood: Float = 0.4f,
     val smoothingTimeConstantMs: Double = 80.0,
-    val cycle: CycleConfig = CycleConfig(),
+    val cycle: CycleConfig = CycleConfig(maxTrackingGapMs = 2_000),
 )
 
 /**
- * Front-view pull-ups. A rep is: arms extended → head above the hands → arms extended again.
- * Both conditions also require the hands to be above the shoulders (actually hanging), so
- * standing in front of the phone with arms down can't count.
+ * Front-view pull-ups. First [BarLock] has to see you hanging: hands above the shoulders and
+ * held still, which fixes the bar height. A rep is then the body moving relative to that fixed
+ * bar: arms extended with shoulders well below the bar → nose up to the bar → extended again.
+ * Moving the hands (standing and waving your arms) releases the lock and drops any rep in
+ * progress, so it can't count.
  */
 class PullUpTracker(private val config: PullUpConfig = PullUpConfig()) : ExerciseTracker {
     override val type = ExerciseType.PULL_UP
-    override val setupHint = "Face the camera from 2–3 m in front of the bar, angled up so your hands and head are in frame."
+    override val setupHint = "Face the camera from 2–3 m in front of the bar, angled up so your hands and head are in frame. Hang still for a moment to start."
 
     private val counter = CycleCounter(config.cycle)
+    private val barLock = BarLock()
     private val elbowSmoother = AngleSmoother(config.smoothingTimeConstantMs)
+    private val gapSmoother = AngleSmoother(config.smoothingTimeConstantMs)
     private val headSmoother = AngleSmoother(config.smoothingTimeConstantMs)
 
     override val count get() = counter.count
@@ -48,33 +58,59 @@ class PullUpTracker(private val config: PullUpConfig = PullUpConfig()) : Exercis
     override fun onFrame(frame: PoseFrame): TrackerUpdate {
         val p = frame.keypoints
         val lk = config.minLikelihood
+        val t = frame.timestampMs
         val elbowRaw = PoseSignals.meanElbowAngle(p, lk)
         val wristY = PoseSignals.wristY(p, lk)
         val shoulderY = PoseSignals.shoulderY(p, lk)
         val noseY = p[PoseSignals.NOSE]?.takeIf { it.likelihood >= lk }?.y?.toDouble()
         val scale = PoseSignals.bodyScale(p, lk)
 
-        val measurable = elbowRaw != null && wristY != null && shoulderY != null && noseY != null && scale != null
+        val measurable = elbowRaw != null && wristY != null && shoulderY != null && scale != null
         var elbow: Double? = null
+        var shoulderGap: Double? = null
         var headMargin: Double? = null
-        var hanging = false
+        var released = false
+        var atStart: Boolean? = null
+        var atTarget: Boolean? = null
         if (measurable) {
-            elbow = elbowSmoother.add(elbowRaw!!, frame.timestampMs)
-            headMargin = headSmoother.add((wristY!! - noseY!!) / scale!!, frame.timestampMs)
-            hanging = wristY < shoulderY!!
+            val wasLocked = barLock.locked
+            val handsUp = wristY!! < shoulderY!! - config.handsAboveShoulders * scale!!
+            barLock.update(wristY, scale, handsUp, t)
+            elbow = elbowSmoother.add(elbowRaw!!, t)
+            val bar = barLock.barY
+            if (bar == null) {
+                if (wasLocked) {
+                    released = true
+                    counter.resetTracking()
+                }
+                gapSmoother.reset()
+                headSmoother.reset()
+                atStart = false
+                atTarget = false
+            } else {
+                // Measured against the remembered bar, not the current wrists: only body travel counts.
+                shoulderGap = gapSmoother.add((shoulderY - bar) / scale, t)
+                headMargin = noseY?.let { headSmoother.add((bar - it) / scale, t) }
+                val bottom = elbow >= config.extendedDeg && shoulderGap >= config.bottomShoulderGap
+                val top = (headMargin != null && headMargin >= config.headAboveHandsMargin) ||
+                    shoulderGap <= config.topShoulderGap
+                atStart = bottom
+                atTarget = top && !bottom
+            }
         }
-        val atStart = if (measurable) hanging && elbow!! >= config.extendedDeg else null
-        val atTarget = if (measurable) hanging && headMargin!! >= config.headAboveHandsMargin else null
+        val hanging = barLock.locked
 
-        val event = when (val e = counter.update(atStart, atTarget, frame.timestampMs)) {
+        val event = when (val e = counter.update(atStart, atTarget, t)) {
             is CycleEvent.Counted -> TrackerEvent.Counted(e.count, "Rep ${e.count}")
-            CycleEvent.Incomplete -> TrackerEvent.Feedback("Not counted: get your head above your hands")
+            CycleEvent.Incomplete -> TrackerEvent.Feedback("Not counted: pull until your chin reaches the bar")
             CycleEvent.TrackingLost -> {
+                barLock.release()
                 elbowSmoother.reset()
+                gapSmoother.reset()
                 headSmoother.reset()
                 TrackerEvent.Feedback("Tracking lost, rep in progress discarded")
             }
-            null -> null
+            null -> if (released) TrackerEvent.Feedback("Hands moved: hang from the bar to count") else null
         }
 
         val tone = when {
@@ -85,10 +121,10 @@ class PullUpTracker(private val config: PullUpConfig = PullUpConfig()) : Exercis
         }
         val status = when {
             p.isEmpty() -> "No person detected"
-            !measurable -> "Face the camera: hands, elbows and head must be in frame"
-            !hanging -> "Hang from the bar, hands above shoulders"
+            !measurable -> "Face the camera: hands, elbows and shoulders must be in frame"
+            !hanging -> "Grab the bar and hang still for a moment"
             counter.phase == CyclePhase.WAITING_FOR_START -> "Hang with straight arms to start"
-            counter.phase == CyclePhase.READY -> "Pull until your head is above your hands"
+            counter.phase == CyclePhase.READY -> "Pull until your chin reaches the bar"
             else -> "Lower all the way to straight arms"
         }
         fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "–"
@@ -119,23 +155,29 @@ class PullUpTracker(private val config: PullUpConfig = PullUpConfig()) : Exercis
                 "elbow raw   ${deg(elbowRaw)}",
                 "elbow smth  ${deg(elbow)}",
                 "extended ≥  ${deg(config.extendedDeg)}",
-                "head-hands  ${num(headMargin)} (≥ ${num(config.headAboveHandsMargin)})",
-                "hanging     ${if (measurable) (if (hanging) "yes" else "no") else "–"}",
+                "head-bar    ${num(headMargin)} (≥ ${num(config.headAboveHandsMargin)})",
+                "shldr-bar   ${num(shoulderGap)} (≥ ${num(config.bottomShoulderGap)} / ≤ ${num(config.topShoulderGap)})",
+                "on bar      ${if (hanging) "yes" else "no"}",
             ),
-            trace = "elbow=${deg(elbow)} head=${num(headMargin)} hanging=$hanging start=$atStart " +
+            trace = "elbow=${deg(elbow)} head=${num(headMargin)} gap=${num(shoulderGap)} onBar=$hanging start=$atStart " +
                 "target=$atTarget phase=${counter.phase} n=${counter.count}",
         )
     }
 
     override fun reset() {
         counter.reset()
-        elbowSmoother.reset()
-        headSmoother.reset()
+        resetSignals()
     }
 
     override fun resetTracking() {
         counter.resetTracking()
+        resetSignals()
+    }
+
+    private fun resetSignals() {
+        barLock.release()
         elbowSmoother.reset()
+        gapSmoother.reset()
         headSmoother.reset()
     }
 }

@@ -187,3 +187,21 @@ Decisions made without asking are marked **Decision**.
   scaffold styles, dark window background (no white flash at launch).
 - Launcher icon: adaptive icon (three rising bars on vermilion) with a monochrome layer for
   themed icons.
+
+## Fixes after the first phone test (2026-12-03)
+- **Pull-ups counted arm-waving.** The counter now has to see you hanging first: hands above
+  the shoulders and held still for 0.4 s locks in the bar height (`BarLock`). Reps are measured
+  as the body moving against that fixed bar. If the hands move more than ~0.45 shoulder-widths
+  from it, the lock drops and any rep in progress is thrown away. Unit tests cover fast and slow
+  arm-waving (0 reps) and jittery wrists on a real hang (still counts).
+- **Pull-ups are more lenient.** Elbows only need to open to 130° (was 145°). Your chin only
+  needs to reach the bar: the nose can be up to 0.15 shoulder-widths below the hands (it used
+  to need to be above them). If the bar hides your head, shoulders reaching the bar also count
+  as the top. Landmark confidence lowered from 0.5 to 0.4, and the tracking-gap allowance raised to 2 s.
+- **Run screen didn't ask for location.** It used to ask only when you tapped Start, and if
+  Android had blocked the dialog after an earlier denial, nothing happened at all. It now asks
+  as soon as the screen opens. It shows an **Allow** card until access is granted, or a
+  **Settings** card if Android blocks the dialog. It re-checks when you come back from
+  Settings, and opens location settings instead of starting a run while location is off.
+  Once access is granted, the map jumps to your last known position.
+- **Still not tested on the phone.**

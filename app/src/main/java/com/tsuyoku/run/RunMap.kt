@@ -67,7 +67,7 @@ private const val FOLLOW_TILT = 60.0
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun RunMap(snapshot: RunSnapshot, modifier: Modifier = Modifier) {
+fun RunMap(snapshot: RunSnapshot, locationGranted: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember {
@@ -136,6 +136,12 @@ fun RunMap(snapshot: RunSnapshot, modifier: Modifier = Modifier) {
                 style = s
             }
         }
+    }
+
+    // Permission granted after the map opened: jump to the last known position instead of the world view.
+    LaunchedEffect(map, locationGranted) {
+        val m = map ?: return@LaunchedEffect
+        if (locationGranted && follow && snapshot.lastFix == null) m.cameraPosition = initialCamera(context)
     }
 
     LaunchedEffect(style, snapshot.segments, snapshot.lastFix) {
