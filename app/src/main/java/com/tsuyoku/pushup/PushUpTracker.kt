@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /** Side-view push-ups: elbow angle of the arm nearest the camera, see [PushUpCounter]. */
 class PushUpTracker(
-    private val config: PushUpConfig = PushUpConfig(),
+    internal val config: PushUpConfig = PushUpConfig(),
     /** When true, an arm angle only counts if the torso is roughly horizontal (push-up position). */
     private val requireHorizontalBody: Boolean = true,
 ) : ExerciseTracker {

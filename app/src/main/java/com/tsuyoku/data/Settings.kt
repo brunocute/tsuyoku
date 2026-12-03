@@ -32,8 +32,12 @@ data class AppSettings(
     val stepGoal: Int = DEFAULT_STEP_GOAL,
     /** Start of each activity's daily slot, in minutes after midnight. */
     val slotMinutes: Map<SlotActivity, Int> = emptyMap(),
-    /** The user tapped "Show local weather" and allowed location. */
+    /** Home has asked for location for the weather once (so it doesn't ask again). */
     val weatherEnabled: Boolean = false,
+    /** Weather shown on Home. Turning it off stops all weather requests. */
+    val weatherOn: Boolean = true,
+    /** Camera rep counting strictness. Missing in older files, so they get Standard. */
+    val strictness: Strictness = Strictness.STANDARD,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
@@ -48,9 +52,18 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
         store.update(transform)
     }
 
-    suspend fun completeSetup(favourites: List<ExerciseType>, source: StepSource) = update {
-        it.copy(setupDone = true, favourites = favourites, stepSource = source)
+    suspend fun completeSetup(favourites: List<ExerciseType>, source: StepSource, strictness: Strictness = Strictness.STANDARD) = update {
+        it.copy(setupDone = true, favourites = favourites, stepSource = source, strictness = strictness)
     }
+
+    /** Opens setup again on the next composition; nothing else (data, goals, history) changes. */
+    suspend fun runSetupAgain() = update { it.copy(setupDone = false) }
+
+    suspend fun setStrictness(level: Strictness) = update { it.copy(strictness = level) }
+
+    suspend fun setWeatherOn(on: Boolean) = update { it.copy(weatherOn = on) }
+
+    suspend fun clearSlot(activity: SlotActivity) = update { it.copy(slotMinutes = it.slotMinutes - activity) }
 
     suspend fun replaceFavourite(slot: Int, type: ExerciseType) = update {
         it.copy(favourites = Favourites.replace(it.favourites, slot, type))

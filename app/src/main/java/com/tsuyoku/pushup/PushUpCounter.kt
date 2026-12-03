@@ -1,5 +1,6 @@
 package com.tsuyoku.pushup
 
+import com.tsuyoku.data.Strictness
 import kotlin.math.exp
 import kotlin.math.min
 
@@ -25,6 +26,15 @@ data class PushUpConfig(
     init {
         require(downThresholdDeg < upThresholdDeg) { "down threshold must be below up threshold" }
         require(framesToConfirm >= 1)
+    }
+
+    companion object {
+        /** Lockout / depth per strictness (NEXT.md). Standard is the default config, unchanged. */
+        fun forLevel(level: Strictness): PushUpConfig = when (level) {
+            Strictness.RELAXED -> PushUpConfig(upThresholdDeg = 135.0, downThresholdDeg = 100.0)
+            Strictness.STANDARD -> PushUpConfig()
+            Strictness.STRICT -> PushUpConfig(upThresholdDeg = 150.0, downThresholdDeg = 85.0)
+        }
     }
 }
 

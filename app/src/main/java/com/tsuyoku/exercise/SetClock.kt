@@ -1,6 +1,7 @@
 package com.tsuyoku.exercise
 
 import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.Strictness
 import com.tsuyoku.data.WorkoutSession
 
 /**
@@ -21,10 +22,10 @@ class SetClock {
     }
 
     /** Ends the set. Returns the session to save, or null when there is nothing worth saving. */
-    fun finish(type: ExerciseType, reps: Int, recording: String?, nowMs: Long): WorkoutSession? {
+    fun finish(type: ExerciseType, reps: Int, recording: String?, nowMs: Long, strictness: Strictness? = null): WorkoutSession? {
         val start = startedAtMs
         startedAtMs = null
         if (reps <= 0 && recording == null) return null
-        return WorkoutSession(type = type, startedAtMs = start ?: nowMs, endedAtMs = nowMs, reps = reps, recording = recording)
+        return WorkoutSession(type = type, startedAtMs = start ?: nowMs, endedAtMs = nowMs, reps = reps, recording = recording, strictness = strictness)
     }
 }

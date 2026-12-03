@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.StepSource
+import com.tsuyoku.data.Strictness
 import com.tsuyoku.data.SlotActivity
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.SecondaryButton
@@ -71,44 +73,52 @@ import kotlinx.coroutines.launch
 private val Rise = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
 
 /**
- * First-launch setup (Setup.dc.html): pick your top three workouts, then where steps come from.
- * The step permission is asked when you continue; if it's refused or unavailable you finish
- * anyway and the Steps tab offers to fix it. Saves picks, source and "setup done" locally.
+ * Setup (Setup.dc.html): pick your top three workouts, how strict rep counting is, where steps
+ * come from, then the daily timetable (or Later). The step permission is asked when you leave the
+ * steps page; if it's refused or unavailable you finish anyway and the Steps tab offers to fix it.
+ * Run again from Settings, it starts from your current choices and deletes nothing.
  */
 @Composable
 fun SetupScreen(onDone: () -> Unit) {
     val context = LocalContext.current
     val settings = context.appContainer.settings
     val scope = rememberCoroutineScope()
+    // Setup run again from Settings (a step source was chosen before) starts from what's saved.
+    val saved = remember { settings.value }
+    val again = saved.stepSource != null
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var picks by rememberSaveable { mutableStateOf(listOf<ExerciseType>()) }
-    var source by rememberSaveable { mutableStateOf(StepSource.HEALTH_CONNECT) }
+    var picks by rememberSaveable { mutableStateOf(if (again) saved.favourites else listOf<ExerciseType>()) }
+    var strictness by rememberSaveable { mutableStateOf(saved.strictness) }
+    var source by rememberSaveable { mutableStateOf(saved.stepSource ?: StepSource.HEALTH_CONNECT) }
     val hcProblem = remember { StepAccess.healthConnectProblem(context) }
 
     // Suggested times for the timetable page; nothing is saved unless you choose "Start training".
-    var times by rememberSaveable { mutableStateOf(listOf(8 * 60, 18 * 60, 7 * 60, 19 * 60)) }
+    var times by rememberSaveable {
+        mutableStateOf(SlotActivity.entries.mapIndexed { i, a -> saved.slotMinutes[a] ?: SuggestedTimes[i] })
+    }
 
     fun finish(saveTimes: Boolean) {
         scope.launch {
-            settings.completeSetup(picks, source)
+            settings.completeSetup(picks, source, strictness)
             if (saveTimes) SlotActivity.entries.forEachIndexed { i, a -> settings.setSlot(a, times[i]) }
             onDone()
         }
     }
-    val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { page = 2 }
-    val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { page = 2 }
+    val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { page = 3 }
+    val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { page = 3 }
 
     fun next() {
         if (picks.size < 3) return
         when (page) {
             0 -> page = 1
+            1 -> page = 2
             // Asking for the step permission now; whatever the answer, carry on to the timetable.
-            1 -> when (source) {
+            2 -> when (source) {
                 StepSource.HEALTH_CONNECT ->
-                    if (hcProblem == null) runCatching { healthLauncher.launch(StepAccess.healthPermissions) }.onFailure { page = 2 } else page = 2
+                    if (hcProblem == null) runCatching { healthLauncher.launch(StepAccess.healthPermissions) }.onFailure { page = 3 } else page = 3
                 StepSource.PHONE -> {
                     val perm = StepAccess.activityPermission
-                    if (perm != null && !StepAccess.hasActivityPermission(context)) activityLauncher.launch(perm) else page = 2
+                    if (perm != null && !StepAccess.hasActivityPermission(context)) activityLauncher.launch(perm) else page = 3
                 }
             }
             else -> finish(saveTimes = true)
@@ -124,7 +134,7 @@ fun SetupScreen(onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TsuHeader("Tsuyoku", trailing = {
-            Text("${page + 1} of 3", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
+            Text("${page + 1} of 4", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
         })
 
         // The pages sit side by side (40 dp apart) and slide on a spring.
@@ -148,8 +158,9 @@ fun SetupScreen(onDone: () -> Unit) {
                     }
                 }
             }
-            Page(1) { SourcePage(source, hcProblem) { source = it } }
-            Page(2) { TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } } }
+            Page(1) { StrictnessPage(strictness) { strictness = it } }
+            Page(2) { SourcePage(source, hcProblem) { source = it } }
+            Page(3) { TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } } }
         }
 
         if (page > 0) {
@@ -158,7 +169,7 @@ fun SetupScreen(onDone: () -> Unit) {
                     Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { page -= 1 },
                     contentAlignment = Alignment.Center,
                 ) { Text("Back", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
-                if (page == 2) {
+                if (page == 3) {
                     Box(
                         Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { finish(saveTimes = false) },
                         contentAlignment = Alignment.Center,
@@ -168,8 +179,8 @@ fun SetupScreen(onDone: () -> Unit) {
         }
         PrimaryButton(
             text = when {
-                page == 2 -> "Start training"
-                page == 1 -> "Next"
+                page == 3 -> "Start training"
+                page > 0 -> "Next"
                 picks.size < 3 -> "Pick ${3 - picks.size} more"
                 else -> "Next"
             },
@@ -179,14 +190,51 @@ fun SetupScreen(onDone: () -> Unit) {
     }
 }
 
-/** Page 3: a daily time for each activity, or "Later" to set them on Home. */
+/** Suggested start times for walk, run, push-ups and pull-ups (minutes after midnight). */
+internal val SuggestedTimes = listOf(8 * 60, 18 * 60, 7 * 60, 19 * 60)
+
+/** Page 2: how clean a rep must be for the camera to count it. */
+@Composable
+private fun StrictnessPage(level: Strictness, onPick: (Strictness) -> Unit) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        RiseIn(0) {
+            Column {
+                Text("How strict?", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+                Text("How clean a rep must be for the camera to count it. Change it any time in Settings.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            }
+        }
+        StrictnessOptions(level, onPick, cardHeight = 92, rise = true)
+    }
+}
+
+/** The three strictness cards, shared by setup (92 dp) and Settings (66 dp). */
+@Composable
+internal fun StrictnessOptions(level: Strictness, onPick: (Strictness) -> Unit, cardHeight: Int, rise: Boolean = false) {
+    Strictness.entries.forEachIndexed { i, l ->
+        val card = @Composable {
+            OptionCard(
+                title = l.label,
+                subtitle = l.about,
+                selected = l == level,
+                selectedColor = TsuyokuColors.White,
+                height = cardHeight,
+                titleSize = 17,
+                role = Role.RadioButton,
+                onClick = { onPick(l) },
+            )
+        }
+        if (rise) RiseIn(i + 1) { card() } else card()
+    }
+}
+
+/** Page 4: a daily time for each activity, or "Later" to set them on Home. */
 @Composable
 private fun TimetablePage(times: List<Int>, onChange: (Int, Int) -> Unit) {
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column {
             Text("Set your timetable.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
-            Text("When you'd like to walk, run and train each day. You can change these on Home.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            Text("When you'd like to walk, run and train each day. You can change these on Home or in Settings.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
         }
         SlotActivity.entries.forEachIndexed { i, a ->
             val t = java.time.LocalTime.of(times[i] / 60, times[i] % 60)
@@ -278,7 +326,7 @@ private fun SourcePage(source: StepSource, hcProblem: StepProblem?, onPick: (Ste
 
 /** A setup card: glass until selected, then [selectedColor] with ink text. */
 @Composable
-private fun OptionCard(
+internal fun OptionCard(
     title: String,
     subtitle: String,
     selected: Boolean,
@@ -287,6 +335,7 @@ private fun OptionCard(
     onClick: () -> Unit,
     badge: String? = null,
     titleSize: Int = 16,
+    role: Role = Role.Checkbox,
 ) {
     val bg by animateColorAsState(if (selected) selectedColor else TsuyokuColors.GlassFaint, tween(300), label = "optBg")
     val fg by animateColorAsState(if (selected) TsuyokuColors.Ink else TsuyokuColors.White, tween(300), label = "optFg")
@@ -295,16 +344,16 @@ private fun OptionCard(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(height.dp)
+            .heightIn(min = height.dp)
             .pressScale(interaction)
             .clip(shape)
             .background(bg)
             .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Checkbox, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = role, onClick = onClick)
             .semantics { this.selected = selected }
-            .padding(horizontal = if (height > 85) 18.dp else 14.dp),
+            .padding(horizontal = if (height > 85) 18.dp else 14.dp, vertical = 10.dp),
     ) {
-        Column(Modifier.align(Alignment.CenterStart)) {
+        Column(Modifier.align(Alignment.CenterStart).padding(end = if (badge != null) 20.dp else 0.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = titleSize.sp), color = fg)
             Text(subtitle, style = MaterialTheme.typography.labelSmall.copy(fontSize = if (height > 85) 13.sp else 12.sp), color = fg.copy(alpha = 0.8f))
         }
@@ -316,7 +365,7 @@ private fun OptionCard(
 
 /** The mockup's `rise`: fades in while moving up 18 dp, each item 45 ms after the one before. */
 @Composable
-private fun RiseIn(index: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun RiseIn(index: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val reduce = rememberReduceMotion()
     val t = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) {

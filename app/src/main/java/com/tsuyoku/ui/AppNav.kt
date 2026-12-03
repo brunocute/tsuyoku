@@ -1,5 +1,6 @@
 package com.tsuyoku.ui
 
+import com.tsuyoku.ui.settings.SettingsScreen
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -43,6 +44,7 @@ object Routes {
     /** Not a screen of its own any more: asks the tab host for the Water tab (widget). */
     const val WATER = "water"
     const val RUN = "run"
+    const val SETTINGS = "settings"
     const val TRAINER = "trainer"
     const val MUSCLE_UPS = "muscleups"
     const val REPLAY = "replay/{id}"
@@ -112,6 +114,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onTab = select,
                         onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
                         onOpenRun = { nav.openFrom(entry, Routes.RUN) },
+                        onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
                     )
                     AppTab.WORKOUT -> WorkoutScreen(
                         onStartCounter = { type -> counterRoute(type)?.let { nav.openFrom(entry, it) } },
@@ -148,6 +151,9 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.RUN) { entry ->
             RunScreen(onBack = { nav.backFrom(entry) })
+        }
+        composable(Routes.SETTINGS) { entry ->
+            SettingsScreen(onBack = { nav.backFrom(entry) })
         }
     }
 }

@@ -76,6 +76,30 @@ fun LineIcon(path: String, color: Color, modifier: Modifier = Modifier, size: Dp
     }
 }
 
+/** Icon paths from the v2 mockups (24-unit, stroked). */
+object IconPaths {
+    /** Two sliders (Home.dc.html settings button). Circles drawn as arcs so one path holds it all. */
+    const val SETTINGS = "M4 7H12.5M17.5 7H20M4 17H6.5M11.5 17H20" +
+        "M17.5 7A2.5 2.5 0 1 1 12.5 7A2.5 2.5 0 1 1 17.5 7Z" +
+        "M11.5 17A2.5 2.5 0 1 1 6.5 17A2.5 2.5 0 1 1 11.5 17Z"
+    const val CLOSE = "M6 6L18 18M18 6L6 18"
+}
+
+/** A 44 dp round glass button holding a line icon (settings on Home, close on Settings). */
+@Composable
+fun RoundIconButton(path: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        modifier
+            .size(44.dp)
+            .pressScale(interaction)
+            .glass(androidx.compose.foundation.shape.CircleShape)
+            .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { LineIcon(path, TsuyokuColors.White, size = 20.dp) }
+}
+
 /** Space the floating nav takes at the bottom of a tab: 68 dp bar, 16 dp margin, a little air. */
 val NavClearance = 96.dp
 

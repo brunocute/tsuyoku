@@ -15,6 +15,7 @@ import com.tsuyoku.exercise.TrackerEvent
 import com.tsuyoku.exercise.TrackerUpdate
 import com.tsuyoku.pushup.AngleSmoother
 import com.tsuyoku.pushup.Landmarks
+import com.tsuyoku.data.Strictness
 import kotlin.math.roundToInt
 
 data class MuscleUpConfig(
@@ -26,7 +27,16 @@ data class MuscleUpConfig(
     val minLikelihood: Float = 0.5f,
     val smoothingTimeConstantMs: Double = 80.0,
     val cycle: CycleConfig = CycleConfig(minRepDurationMs = 700),
-)
+) {
+    companion object {
+        /** Lockout and shoulders-above-bar per strictness (NEXT.md). */
+        fun forLevel(level: Strictness): MuscleUpConfig = when (level) {
+            Strictness.RELAXED -> MuscleUpConfig(extendedDeg = 135.0, topShouldersAbove = 0.2)
+            Strictness.STANDARD -> MuscleUpConfig()
+            Strictness.STRICT -> MuscleUpConfig(extendedDeg = 155.0, topShouldersAbove = 0.4)
+        }
+    }
+}
 
 /**
  * BETA muscle-up counter (front or side view). A rep is: hang below the bar with straight
@@ -34,7 +44,7 @@ data class MuscleUpConfig(
  * again. The transition is fast and partly hidden by the bar, so this is less reliable than
  * the push-up and pull-up counters.
  */
-class MuscleUpTracker(private val config: MuscleUpConfig = MuscleUpConfig()) : ExerciseTracker {
+class MuscleUpTracker(internal val config: MuscleUpConfig = MuscleUpConfig()) : ExerciseTracker {
     override val type = ExerciseType.MUSCLE_UP
     override val setupHint = "Place the phone 3 m away, angled up so the bar and your whole upper body are in frame."
     override val betaNote = "BETA counter: may miss or miscount fast reps"

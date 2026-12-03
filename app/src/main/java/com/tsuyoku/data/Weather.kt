@@ -105,6 +105,8 @@ object WeatherParse {
 
 /** What Home's weather area should show. */
 sealed interface WeatherState {
+    /** Turned off in Settings: no requests are made. */
+    data object Off : WeatherState
     /** No API key was built into the app. */
     data object NotSetUp : WeatherState
     /** The user hasn't asked for local weather (or location is off / refused). */

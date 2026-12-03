@@ -96,6 +96,8 @@ import com.tsuyoku.run.RunMath
 import com.tsuyoku.steps.StepMath
 import com.tsuyoku.trainer.TrainerPlan
 import com.tsuyoku.ui.components.AppTab
+import com.tsuyoku.ui.components.IconPaths
+import com.tsuyoku.ui.components.RoundIconButton
 import com.tsuyoku.ui.components.Corners
 import com.tsuyoku.ui.components.Haptics
 import com.tsuyoku.ui.components.HeaderChip
@@ -161,7 +163,7 @@ private val Orbit = CubicBezierEasing(0.3f, 1.2f, 0.4f, 1f)
  * sun and moon dial, today's overall score, a seven-day strip and "Start next set".
  */
 @Composable
-fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: () -> Unit) {
+fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: () -> Unit, onOpenSettings: () -> Unit = {}) {
     val context = LocalContext.current
     val container = context.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
@@ -193,11 +195,16 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
     var refreshWeather by remember { mutableIntStateOf(0) }
     var permissionTick by remember { mutableIntStateOf(0) }
     var weather by remember { mutableStateOf<WeatherState>(WeatherState.Loading) }
-    LaunchedEffect(refreshWeather, permissionTick, lifecycle) {
+    LaunchedEffect(refreshWeather, permissionTick, lifecycle, settings.weatherOn) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var force = refreshWeather > 0
             while (true) {
+                // Don't leave "allow location" or "off" on screen while a fresh load runs.
+                if (container.settings.value.weatherOn && container.weather.hasKey && container.weather.hasLocationPermission() &&
+                    (weather is WeatherState.NeedsLocation || weather is WeatherState.Off)
+                ) weather = WeatherState.Loading
                 weather = when {
+                    !container.settings.value.weatherOn -> WeatherState.Off
                     !container.weather.hasKey -> WeatherState.NotSetUp
                     !container.weather.hasLocationPermission() -> WeatherState.NeedsLocation
                     else -> container.weather.load(force = force)
@@ -210,7 +217,7 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
     // Ask for approximate location once, the first time Home opens with weather set up.
     LaunchedEffect(Unit) {
-        if (container.weather.hasKey && !container.weather.hasLocationPermission() && !settings.weatherEnabled) {
+        if (settings.weatherOn && container.weather.hasKey && !container.weather.hasLocationPermission() && !settings.weatherEnabled) {
             container.settings.update { it.copy(weatherEnabled = true) }
             locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
@@ -244,7 +251,11 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
             .padding(start = 20.dp, end = 20.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TsuHeader("Tsuyoku", trailing = { HeaderChip(if (streak > 0) "$streak day streak" else "No streak yet") })
+        TsuHeader("Tsuyoku", trailing = {
+            HeaderChip(if (streak > 0) "$streak day streak" else "No streak yet")
+            Spacer(Modifier.width(8.dp))
+            RoundIconButton(IconPaths.SETTINGS, "Settings", onClick = onOpenSettings)
+        })
 
         Column(
             Modifier
@@ -487,6 +498,10 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
             }
             Text(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, modifier = Modifier.padding(bottom = 6.dp))
             when (weather) {
+                WeatherState.Off -> {
+                    Text("Weather is off", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
+                    Text("Turn it on in Settings to see local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                }
                 WeatherState.NotSetUp -> {
                     Text("Weather not set up", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
                     Text("Add a WeatherAPI.com key to show local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
@@ -517,7 +532,7 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
                     }
                 }
             }
-            if (weather !is WeatherState.NotSetUp) {
+            if (weather !is WeatherState.NotSetUp && weather !is WeatherState.Off) {
                 SecondaryButton("Refresh", onClick = onRefresh, height = 36.dp, modifier = Modifier.padding(top = 6.dp))
                 Text(
                     "Weather by WeatherAPI.com",

@@ -44,4 +44,13 @@ class SetClockTest {
         assertEquals(1_000, session.startedAtMs)
         assertEquals("a.mp4", session.recording)
     }
+
+    @Test
+    fun setsAreSavedWithTheirStrictness() {
+        val clock = SetClock()
+        clock.onRep(nowMs = 10_000, repDurationMs = 2_000)
+        val session = clock.finish(ExerciseType.PUSH_UP, reps = 1, recording = null, nowMs = 12_000, strictness = com.tsuyoku.data.Strictness.RELAXED)!!
+        org.junit.Assert.assertEquals(com.tsuyoku.data.Strictness.RELAXED, session.strictness)
+        org.junit.Assert.assertFalse(session.byHand)
+    }
 }

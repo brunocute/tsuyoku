@@ -79,6 +79,8 @@ data class WorkoutSession(
     val recording: String? = null,
     /** Logged by hand rather than counted by the camera. Absent in older files, so false. */
     val byHand: Boolean = false,
+    /** Strictness the camera counted this set at; null for hand-logged and older sets. */
+    val strictness: Strictness? = null,
 )
 
 @Serializable

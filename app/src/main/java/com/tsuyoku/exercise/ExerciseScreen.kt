@@ -28,6 +28,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -361,6 +363,14 @@ private fun CounterCard(
                 )
                 Text("${state.type.label} · set $setNumber", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
                 if (bestSet > 0) Text("Best set $bestSet", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+                Text(
+                    "${state.strictness.label} counting",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TsuyokuColors.Ink,
+                    modifier = Modifier.padding(top = 2.dp).background(if (state.strictness == com.tsuyoku.data.Strictness.STANDARD) TsuyokuColors.White else TsuyokuColors.Lime, Corners.Chip)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                        .semantics { contentDescription = "Counting strictness: ${state.strictness.label}. Change it in Settings." },
+                )
                 state.betaNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.TARGET.color) }
             }
         }

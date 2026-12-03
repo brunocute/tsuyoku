@@ -1,0 +1,335 @@
+package com.tsuyoku.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tsuyoku.appContainer
+import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.SlotActivity
+import com.tsuyoku.data.StepSource
+import com.tsuyoku.steps.StepAccess
+import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.Haptics
+import com.tsuyoku.ui.components.IconPaths
+import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.RoundIconButton
+import com.tsuyoku.ui.components.SecondaryButton
+import com.tsuyoku.ui.components.TsuDialog
+import com.tsuyoku.ui.components.TsuHeader
+import com.tsuyoku.ui.components.glass
+import com.tsuyoku.ui.components.pressScale
+import com.tsuyoku.ui.setup.RiseIn
+import com.tsuyoku.ui.setup.StrictnessOptions
+import com.tsuyoku.ui.setup.SuggestedTimes
+import com.tsuyoku.ui.theme.TsuyokuColors
+import com.tsuyoku.ui.theme.appBackground
+import kotlinx.coroutines.launch
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * Settings (Settings.dc.html): rep counting strictness, step source, daily goals, the timetable,
+ * weather, favourite workouts and "Run setup again". Every change saves at once. Running setup
+ * again only reopens setup with your current choices; no history, goals or data are deleted.
+ */
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val container = context.appContainer
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    val water by container.water.log.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val is24 = android.text.format.DateFormat.is24HourFormat(context)
+    var replacing by remember { mutableStateOf<Int?>(null) }
+    var askAgain by remember { mutableStateOf(false) }
+
+    // Picking a step source asks for its permission, like setup; the Steps tab handles a refusal.
+    val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { }
+    val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun pickSource(source: StepSource) {
+        scope.launch { container.settings.setStepSource(source) }
+        Haptics.tick(view)
+        when (source) {
+            StepSource.HEALTH_CONNECT -> if (StepAccess.healthConnectProblem(context) == null) {
+                runCatching { healthLauncher.launch(StepAccess.healthPermissions) }
+            }
+            StepSource.PHONE -> StepAccess.activityPermission?.let { if (!StepAccess.hasActivityPermission(context)) activityLauncher.launch(it) }
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .appBackground()
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TsuHeader("Settings", trailing = { RoundIconButton(IconPaths.CLOSE, "Close settings", onClick = onBack) })
+
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            var i = 0
+            @Composable
+            fun Section(title: String) = RiseIn(i++) { Heading(title) }
+
+            Section("Rep counting strictness")
+            StrictnessOptions(settings.strictness, onPick = {
+                scope.launch { container.settings.setStrictness(it) }
+                Haptics.tick(view)
+            }, cardHeight = 66)
+            Text(
+                "Used by the push-up, pull-up and muscle-up counters from your next set. Each saved set keeps the level it was counted at.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TsuyokuColors.Muted,
+            )
+
+            Section("Steps from")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToggleButton("Health Connect", settings.stepSource == StepSource.HEALTH_CONNECT, Modifier.weight(1f)) { pickSource(StepSource.HEALTH_CONNECT) }
+                ToggleButton("This phone", settings.stepSource == StepSource.PHONE, Modifier.weight(1f)) { pickSource(StepSource.PHONE) }
+            }
+
+            Section("Daily goals")
+            GoalRow("Steps", "%,d".format(settings.stepGoal),
+                onMinus = { scope.launch { container.settings.setStepGoal((settings.stepGoal - 500).coerceIn(1_000, 40_000)) } },
+                onPlus = { scope.launch { container.settings.setStepGoal((settings.stepGoal + 500).coerceIn(1_000, 40_000)) } },
+            )
+            GoalRow("Water", "${water.goalMl} ml",
+                onMinus = { scope.launch { container.water.setGoal((water.goalMl - 250).coerceIn(500, 6_000)) } },
+                onPlus = { scope.launch { container.water.setGoal((water.goalMl + 250).coerceIn(500, 6_000)) } },
+            )
+
+            Section("Timetable")
+            SlotActivity.entries.forEachIndexed { index, activity ->
+                val minutes = settings.slotMinutes[activity]
+                TimeRow(activity, minutes, is24,
+                    onSet = { scope.launch { container.settings.setSlot(activity, it) } },
+                    onSuggest = { scope.launch { container.settings.setSlot(activity, SuggestedTimes[index]) } },
+                    onClear = { scope.launch { container.settings.clearSlot(activity) } },
+                )
+            }
+
+            Section("Weather")
+            Row(
+                Modifier.fillMaxWidth().glass(Corners.Card)
+                    .clickable(role = Role.Switch) { scope.launch { container.settings.setWeatherOn(!settings.weatherOn) } }
+                    .padding(start = 18.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show weather on Home", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
+                    Text(
+                        if (settings.weatherOn) "Uses your approximate location, rounded to about 1 km." else "Off: no location is used and no weather is requested.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TsuyokuColors.Muted,
+                    )
+                }
+                Switch(
+                    checked = settings.weatherOn,
+                    onCheckedChange = { scope.launch { container.settings.setWeatherOn(it) } },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = TsuyokuColors.Ink,
+                        checkedTrackColor = TsuyokuColors.Lime,
+                        uncheckedThumbColor = TsuyokuColors.White,
+                        uncheckedTrackColor = TsuyokuColors.GlassFaint,
+                        uncheckedBorderColor = TsuyokuColors.GlassBorder,
+                    ),
+                )
+            }
+
+            Section("Favourite workouts")
+            Text("The three chips on the Workout tab. Tap one to change it.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                settings.favourites.forEachIndexed { slot, type ->
+                    ToggleButton(type.chip, selected = false, modifier = Modifier.weight(1f), description = "${type.pickerLabel}, favourite ${slot + 1}. Change") { replacing = slot }
+                }
+            }
+
+            Box(Modifier.padding(top = 8.dp)) {
+                SecondaryButton(
+                    if (askAgain) "Setup opens now" else "Run setup again",
+                    onClick = {
+                        askAgain = true
+                        scope.launch { container.settings.runSetupAgain() }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 48.dp,
+                )
+            }
+            Text(
+                "Setup starts from your current choices. Your history, goals and saved runs are kept.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TsuyokuColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+    replacing?.let { slot ->
+        TsuDialog(title = "Replace ${settings.favourites.getOrNull(slot)?.chip ?: ""}", onDismiss = { replacing = null }, confirmText = "Cancel") {
+            ExerciseType.entries.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { type ->
+                        val current = settings.favourites.getOrNull(slot) == type
+                        val other = !current && type in settings.favourites
+                        ToggleButton(
+                            type.chip,
+                            selected = current,
+                            modifier = Modifier.weight(1f),
+                            description = type.pickerLabel + if (other) ", swaps with its slot" else "",
+                        ) {
+                            scope.launch { container.settings.replaceFavourite(slot, type) }
+                            Haptics.tick(view)
+                            replacing = null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+        color = TsuyokuColors.BarIdle,
+        modifier = Modifier.padding(top = 10.dp),
+    )
+}
+
+/** A 48 dp choice button: glass when off, white with ink text when on (Settings.dc.html sources). */
+@Composable
+private fun ToggleButton(text: String, selected: Boolean, modifier: Modifier = Modifier, description: String = text, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) TsuyokuColors.White else Color.Transparent, tween(300), label = "toggleBg")
+    val fg by animateColorAsState(if (selected) TsuyokuColors.Ink else TsuyokuColors.White, tween(300), label = "toggleFg")
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .height(48.dp)
+            .pressScale(interaction)
+            .clip(Corners.Chip)
+            .background(bg)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), Corners.Chip)
+            .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected; contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp), color = fg, maxLines = 1)
+    }
+}
+
+/** Label, lime − and + (44 dp) and a rolling value (Settings.dc.html daily goals). */
+@Composable
+private fun GoalRow(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().glass(Corners.Card).padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+        LimeSquare("−", "Lower $label", onMinus)
+        Box(Modifier.width(96.dp), contentAlignment = Alignment.Center) {
+            RollingNumber(value, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = TsuyokuColors.White)
+        }
+        LimeSquare("+", "Raise $label", onPlus)
+    }
+}
+
+@Composable
+private fun LimeSquare(text: String, description: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .width(44.dp)
+            .height(44.dp)
+            .pressScale(interaction)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .background(TsuyokuColors.Lime)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), color = TsuyokuColors.Ink) }
+}
+
+/**
+ * One activity's daily slot. Set: lime −/+ in 15 minute steps around the rolling time, and Clear.
+ * Not set: "Set a time" (suggests one you can then adjust).
+ */
+@Composable
+private fun TimeRow(activity: SlotActivity, minutes: Int?, is24: Boolean, onSet: (Int) -> Unit, onSuggest: () -> Unit, onClear: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).glass(Corners.Card).padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(activity.label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
+            if (minutes != null) {
+                Box(Modifier.heightIn(min = 32.dp).clickable(role = Role.Button, onClick = onClear), contentAlignment = Alignment.CenterStart) {
+                    Text("${activity.minutes} min · Clear", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                }
+            } else {
+                Text("Not set", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+            }
+        }
+        if (minutes == null) {
+            SecondaryButton("Set a time", onClick = onSuggest, height = 44.dp)
+        } else {
+            val t = LocalTime.of(minutes / 60, minutes % 60)
+            LimeSquare("−", "${activity.label} earlier") { onSet(Math.floorMod(minutes - 15, 24 * 60)) }
+            Row(Modifier.width(96.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+                RollingNumber(t.format(DateTimeFormatter.ofPattern(if (is24) "H:mm" else "h:mm")), MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = TsuyokuColors.White)
+                if (!is24) Text(if (t.hour < 12) " AM" else " PM", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 2.dp))
+            }
+            LimeSquare("+", "${activity.label} later") { onSet(Math.floorMod(minutes + 15, 24 * 60)) }
+        }
+    }
+}

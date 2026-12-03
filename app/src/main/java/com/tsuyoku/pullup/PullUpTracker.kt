@@ -15,6 +15,7 @@ import com.tsuyoku.exercise.TrackerEvent
 import com.tsuyoku.exercise.TrackerUpdate
 import com.tsuyoku.pushup.AngleSmoother
 import com.tsuyoku.pushup.Landmarks
+import com.tsuyoku.data.Strictness
 import kotlin.math.roundToInt
 
 data class PullUpConfig(
@@ -34,7 +35,16 @@ data class PullUpConfig(
     val minLikelihood: Float = 0.4f,
     val smoothingTimeConstantMs: Double = 80.0,
     val cycle: CycleConfig = CycleConfig(maxTrackingGapMs = 2_000),
-)
+) {
+    companion object {
+        /** Bottom elbow, nose vs bar and the shoulders-near-bar alternative per strictness (NEXT.md). */
+        fun forLevel(level: Strictness): PullUpConfig = when (level) {
+            Strictness.RELAXED -> PullUpConfig(extendedDeg = 120.0, headAboveHandsMargin = -0.25, topShoulderGap = 0.55)
+            Strictness.STANDARD -> PullUpConfig()
+            Strictness.STRICT -> PullUpConfig(extendedDeg = 145.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.35)
+        }
+    }
+}
 
 /**
  * Front-view pull-ups. First [BarLock] has to see you hanging: hands above the shoulders and
@@ -43,7 +53,7 @@ data class PullUpConfig(
  * Moving the hands (standing and waving your arms) releases the lock and drops any rep in
  * progress, so it can't count.
  */
-class PullUpTracker(private val config: PullUpConfig = PullUpConfig()) : ExerciseTracker {
+class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : ExerciseTracker {
     override val type = ExerciseType.PULL_UP
     override val setupHint = "Face the camera from 2–3 m in front of the bar, angled up so your hands and head are in frame. Hang still for a moment to start."
 

@@ -58,6 +58,39 @@ and notifications when asked.
 `adb logcat -s ExerciseTrace` prints one line per camera frame (angles, phase, count, fps):
 send me that output if counting is off.
 
+## Phase 2b: strictness and settings (design/NEXT.md)
+Done before Phase 1 at your request. Checked on the Pixel 8 emulator (API 35); **not yet on the
+Nord 5**, and no counting at any level has been tried with a real camera.
+
+- **Strictness** (Relaxed / Standard / Strict) applies to the push-up, pull-up and muscle-up
+  counters with the NEXT.md table: push-up lockout/depth 135/100, 140/90, 150/85; pull-up bottom
+  elbow 120/130/145, nose vs bar -0.25/-0.15/0.0, shoulders-near-bar 0.55/0.45/0.35; muscle-up
+  lockout 135/145/155 and shoulders over the bar 0.2/0.3/0.4. Only these thresholds change;
+  smoothing, timing and bar lock are shared.
+- **Standard is today's behaviour exactly:** `forLevel(STANDARD)` returns the unchanged default
+  config (tested for equality), and settings saved before this (no `strictness`) load as Standard.
+- **Saved with each set:** `WorkoutSession.strictness` (null for hand-logged and older sets).
+  History shows it ("strict counting"). The camera screen shows the level as a chip (white for
+  Standard, lime otherwise). A set uses the level that was set when the camera screen opened.
+- **Setup** has a "How strict?" page between picking workouts and the step source, so it is 4
+  pages with your timetable page kept last.
+- **Home** has a round 44 dp settings button to the right of the streak chip.
+- **Settings screen:** strictness, steps from, step goal (±500, 1,000-40,000), water goal (±250,
+  500-6,000 ml), the timetable (set, adjust by 15 minutes, or clear each slot), weather on/off,
+  favourite workouts (tap one to replace it) and "Run setup again". Picking a step source asks for
+  its permission like setup does.
+- **Weather off** stops all weather requests and location prompts; Home says "Weather is off".
+  Older installs default to on. The old `weatherEnabled` field stays as the "asked for location
+  once" flag.
+- **Run setup again** only sets `setupDone = false`; setup reopens with your current picks,
+  strictness, step source and times. Nothing is deleted (tested).
+- Tests: 10 strictness tests (exact thresholds, Standard equals the old defaults, only thresholds
+  differ, and synthetic reps that count at one level but not the next, for all three counters),
+  plus compatibility tests for old settings and sets, and set saving with strictness.
+- Also fixed: the Settings route needed adding to the route allowlist (`Features.kt`); Home now
+  shows the loading state instead of the old "allow location" text while weather loads after
+  you grant location; setup card titles no longer run into their rank badge.
+
 ## Redesign v2 (design/DESIGN.md v2)
 Replaces the first redesign. Built in eight stages, each built, unit-tested and committed
 locally (not pushed). Checked on the Pixel 8 emulator (API 35); **not yet checked on the Nord 5**.

@@ -9,6 +9,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.tsuyoku.BuildConfig
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.Strictness
+import com.tsuyoku.muscleup.MuscleUpConfig
+import com.tsuyoku.pullup.PullUpConfig
+import com.tsuyoku.pushup.PushUpConfig
 import com.tsuyoku.data.WorkoutSession
 import com.tsuyoku.muscleup.MuscleUpTracker
 import com.tsuyoku.pullup.PullUpTracker
@@ -29,6 +33,8 @@ data class ExerciseUiState(
     val type: ExerciseType,
     val setupHint: String,
     val betaNote: String?,
+    /** The counting level this screen's sets use (Settings → Rep counting strictness). */
+    val strictness: Strictness = Strictness.STANDARD,
     val update: TrackerUpdate? = null,
     val frame: PoseFrame? = null,
     val lastFeedback: String? = null,
@@ -46,10 +52,10 @@ sealed interface CounterSignal {
     data class Saved(val reps: Int) : CounterSignal
 }
 
-fun trackerFor(type: ExerciseType): ExerciseTracker = when (type) {
-    ExerciseType.PUSH_UP -> PushUpTracker()
-    ExerciseType.PULL_UP -> PullUpTracker()
-    ExerciseType.MUSCLE_UP -> MuscleUpTracker()
+fun trackerFor(type: ExerciseType, strictness: Strictness = Strictness.STANDARD): ExerciseTracker = when (type) {
+    ExerciseType.PUSH_UP -> PushUpTracker(PushUpConfig.forLevel(strictness))
+    ExerciseType.PULL_UP -> PullUpTracker(PullUpConfig.forLevel(strictness))
+    ExerciseType.MUSCLE_UP -> MuscleUpTracker(MuscleUpConfig.forLevel(strictness))
     else -> error("${type.label} is logged by hand; there is no camera counter for it")
 }
 
@@ -62,7 +68,9 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     /** Single thread that owns the tracker: camera frames, ML Kit results and user actions. */
     val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
-    private val tracker = trackerFor(type)
+    /** Read once: a set is counted at one level from start to finish, and saved with it. */
+    val strictness: Strictness = app.appContainer.settings.value.strictness
+    private val tracker = trackerFor(type, strictness)
     private val speaker = RepSpeaker(app)
     private val workouts = app.appContainer.workouts
     private val appScope = app.appContainer.appScope
@@ -90,7 +98,7 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     @Volatile
     private var lastCount = 0
 
-    private val _state = MutableStateFlow(ExerciseUiState(type, tracker.setupHint, tracker.betaNote))
+    private val _state = MutableStateFlow(ExerciseUiState(type, tracker.setupHint, tracker.betaNote, strictness))
     val state: StateFlow<ExerciseUiState> = _state.asStateFlow()
 
     private val _signals = MutableSharedFlow<CounterSignal>(extraBufferCapacity = 16)
@@ -128,7 +136,7 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     // Runs on analysisExecutor. Returns the number of reps saved.
     private fun saveCurrentSet(recording: String? = null): Int {
         val reps = tracker.count
-        val session = setClock.finish(type, reps, recording, System.currentTimeMillis()) ?: return 0
+        val session = setClock.finish(type, reps, recording, System.currentTimeMillis(), strictness) ?: return 0
         appScope.launch { workouts.add(session) }
         return reps
     }

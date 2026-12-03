@@ -119,4 +119,42 @@ class SavedDataCompatTest {
         assertEquals(90, Goals.daily(ExerciseType.PLANK, settings, null))
         assertEquals(50, Goals.daily(ExerciseType.PUSH_UP, settings, plan.copy(isRest = true)))
     }
+
+    @Test
+    fun settingsFromBeforeStrictnessGetStandardAndKeepEverythingElse() {
+        // A v2 settings.json written before strictness, weatherOn and setup-again existed.
+        val json = """{"setupDone":true,"favourites":["SQUAT","PUSH_UP","PLANK"],"stepSource":"PHONE",
+            "goals":{"SQUAT":80},"stepGoal":12000,"slotMinutes":{"RUN":450},"weatherEnabled":true}"""
+        val s = load("settings.json", json) { JsonStore(it, AppSettings.serializer(), AppSettings()) }
+        assertEquals(Strictness.STANDARD, s.strictness)
+        assertTrue(s.weatherOn)
+        assertTrue(s.setupDone)
+        assertEquals(listOf(ExerciseType.SQUAT, ExerciseType.PUSH_UP, ExerciseType.PLANK), s.favourites)
+        assertEquals(12000, s.stepGoal)
+        assertEquals(450, s.slotMinutes[SlotActivity.RUN])
+    }
+
+    @Test
+    fun oldSetsHaveNoStrictnessAndNewOnesRoundTrip() = runBlocking {
+        val old = load("workouts.json", """{"sessions":[{"id":"a","type":"PUSH_UP","startedAtMs":1,"endedAtMs":2,"reps":3}]}""") {
+            JsonStore(it, WorkoutLog.serializer(), WorkoutLog())
+        }
+        assertNull(old.sessions.single().strictness)
+        val file = File(tmp.root, "workouts2.json")
+        val repo = WorkoutRepository(JsonStore(file, WorkoutLog.serializer(), WorkoutLog()))
+        repo.add(WorkoutSession(type = ExerciseType.PULL_UP, startedAtMs = 1, endedAtMs = 2, reps = 4, strictness = Strictness.STRICT))
+        val reread = JsonStore(file, WorkoutLog.serializer(), WorkoutLog()).value
+        assertEquals(Strictness.STRICT, reread.sessions.single().strictness)
+    }
+
+    @Test
+    fun runningSetupAgainKeepsEverything() = runBlocking {
+        val file = File(tmp.root, "settings.json")
+        val repo = SettingsRepository(JsonStore(file, AppSettings.serializer(), AppSettings()))
+        repo.completeSetup(listOf(ExerciseType.SQUAT, ExerciseType.DIP, ExerciseType.PLANK), StepSource.PHONE, Strictness.STRICT)
+        repo.setStepGoal(8000); repo.setSlot(SlotActivity.WALK, 600); repo.setGoal(ExerciseType.DIP, 40)
+        val before = repo.value
+        repo.runSetupAgain()
+        assertEquals(before.copy(setupDone = false), repo.value)
+    }
 }
