@@ -4,6 +4,10 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import com.tsuyoku.BuildConfig
+import com.tsuyoku.appContainer
+import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.WorkoutSession
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,12 +63,36 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
 
     val analyzer = PoseAnalyzer(analysisExecutor, ::onFrame)
 
-    fun reset() = analysisExecutor.execute {
+    private val workouts = app.appContainer.workouts
+    private val appScope = app.appContainer.appScope
+
+    /** Wall-clock start of the set in progress: when the first counted rep began. */
+    private var setStartedAtMs: Long? = null
+
+    /** Saves the current set (if it has any reps) to history and starts a fresh one. */
+    fun newSet() = analysisExecutor.execute {
+        val saved = saveCurrentSet()
         counter.reset()
         extractor.reset()
         postureGate.reset()
-        lastFeedback = null
-        _state.update { it.copy(count = 0, phase = counter.phase, lastFeedback = null, repBottomDeg = null) }
+        lastFeedback = if (saved > 0) "Saved set of $saved" else null
+        _state.update { it.copy(count = 0, phase = counter.phase, lastFeedback = lastFeedback, repBottomDeg = null) }
+    }
+
+    // Runs on analysisExecutor. Returns the number of reps saved.
+    private fun saveCurrentSet(): Int {
+        val reps = counter.count
+        val start = setStartedAtMs
+        setStartedAtMs = null
+        if (reps <= 0 || start == null) return 0
+        val session = WorkoutSession(
+            type = ExerciseType.PUSH_UP,
+            startedAtMs = start,
+            endedAtMs = System.currentTimeMillis(),
+            reps = reps,
+        )
+        appScope.launch { workouts.add(session) }
+        return reps
     }
 
     fun toggleMute() {
@@ -101,6 +129,7 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
         when (event) {
             is RepEvent.Counted -> {
                 if (!muted) speaker.speak(event.count.toString())
+                if (setStartedAtMs == null) setStartedAtMs = System.currentTimeMillis() - event.durationMs
                 lastFeedback = "Rep ${event.count} · bottom ${event.bottomAngleDeg.roundToInt()}°"
             }
             is RepEvent.TooShallow -> lastFeedback =
@@ -174,6 +203,8 @@ class PushUpViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        // Leaving the screen saves the set; queued before shutdown so it runs after pending frames.
+        analysisExecutor.execute { saveCurrentSet() }
         analyzer.close()
         analysisExecutor.shutdown()
         speaker.shutdown()

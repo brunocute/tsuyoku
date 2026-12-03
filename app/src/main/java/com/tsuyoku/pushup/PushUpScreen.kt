@@ -62,7 +62,7 @@ import java.util.concurrent.Executor
 import kotlin.math.roundToInt
 
 @Composable
-fun PushUpRoute(viewModel: PushUpViewModel = viewModel()) {
+fun PushUpRoute(onBack: () -> Unit, viewModel: PushUpViewModel = viewModel()) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -80,7 +80,7 @@ fun PushUpRoute(viewModel: PushUpViewModel = viewModel()) {
     }
 
     if (granted) {
-        PushUpScreen(viewModel)
+        PushUpScreen(viewModel, onBack)
     } else {
         PermissionRequest(onRequest = { launcher.launch(Manifest.permission.CAMERA) })
     }
@@ -88,7 +88,7 @@ fun PushUpRoute(viewModel: PushUpViewModel = viewModel()) {
 
 @androidx.annotation.OptIn(TransformExperimental::class)
 @Composable
-private fun PushUpScreen(viewModel: PushUpViewModel) {
+private fun PushUpScreen(viewModel: PushUpViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_FRONT) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
@@ -123,7 +123,7 @@ private fun PushUpScreen(viewModel: PushUpViewModel) {
                 StatusBanner(state)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = viewModel::reset) { Text("Reset") }
+                    FilledTonalButton(onClick = viewModel::newSet) { Text("New set") }
                     FilledTonalButton(onClick = viewModel::toggleMute) { Text(if (state.muted) "Unmute" else "Mute") }
                     FilledTonalButton(onClick = {
                         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
