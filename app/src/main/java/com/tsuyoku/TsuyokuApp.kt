@@ -3,6 +3,8 @@ package com.tsuyoku
 import android.app.Application
 import android.content.Context
 import com.tsuyoku.data.JsonStore
+import com.tsuyoku.data.ProgressRepository
+import com.tsuyoku.data.ProgressState
 import com.tsuyoku.data.RunLog
 import com.tsuyoku.data.RunRepository
 import com.tsuyoku.run.RunSession
@@ -38,6 +40,7 @@ class AppContainer(context: Context) {
     val water = WaterRepository(JsonStore(File(dir, "water.json"), WaterLog.serializer(), WaterLog()))
     val runs = RunRepository(JsonStore(File(dir, "runs.json"), RunLog.serializer(), RunLog()))
     val runSession = RunSession()
+    val progress = ProgressRepository(JsonStore(File(dir, "progress.json"), ProgressState.serializer(), ProgressState()))
 
     /** Keeps the home screen widget in step with the water log, whoever changed it. */
     fun startBackgroundSync(context: Context) {

@@ -80,3 +80,12 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
   `onNewIntent`).
 - Emulator-tested with mock GPS around Westminster (screenshot showed 3D buildings and route).
   **Not tested on a phone outdoors.**
+
+## Stage 6: muscle-ups
+- Progression checklist (10 steps: strict pull-ups → dips → chest-to-bar → explosive pulls →
+  false grip → negatives → jumping → banded → first → 3 clean) with tips, persisted, progress ring.
+- Automatic counter, labelled **BETA** on screen: hang with straight arms and hands above the
+  shoulders → shoulders above the hands with straight arms (support on top) → hang again.
+  Works from front or side. Reuses `CycleCounter`; "not counted: lock out on top" feedback.
+- Unit tests with synthetic poses: full reps count; pull-up without turnover and bent-arm tops
+  don't. **Not tested on a real bar**; expect misses during the fast transition.

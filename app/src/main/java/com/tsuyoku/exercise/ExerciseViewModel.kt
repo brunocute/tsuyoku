@@ -10,6 +10,7 @@ import com.tsuyoku.BuildConfig
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.WorkoutSession
+import com.tsuyoku.muscleup.MuscleUpTracker
 import com.tsuyoku.pullup.PullUpTracker
 import com.tsuyoku.pushup.PushUpTracker
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,7 @@ data class ExerciseUiState(
 fun trackerFor(type: ExerciseType): ExerciseTracker = when (type) {
     ExerciseType.PUSH_UP -> PushUpTracker()
     ExerciseType.PULL_UP -> PullUpTracker()
-    ExerciseType.MUSCLE_UP -> error("Muscle-up tracker arrives in stage 6")
+    ExerciseType.MUSCLE_UP -> MuscleUpTracker()
 }
 
 /**
