@@ -88,6 +88,14 @@ fun SettingsScreen(onBack: () -> Unit) {
     var replacing by remember { mutableStateOf<Int?>(null) }
     var askAgain by remember { mutableStateOf(false) }
 
+    // Walk/run detection: activity permission to notice, background location to record by itself.
+    val activityPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        scope.launch { container.settings.update { it.copy(autoDetect = ok) } }
+    }
+    val backgroundLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        scope.launch { container.settings.update { it.copy(autoRecord = ok) } }
+    }
+
     // Picking a step source asks for its permission, like setup; the Steps tab handles a refusal.
     val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { }
     val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -162,6 +170,30 @@ fun SettingsScreen(onBack: () -> Unit) {
             ProfileFields()
             if (profile.ageYears != null || profile.weightKg != null || profile.heightCm != null || profile.sex != null) {
                 SecondaryButton("Clear details", onClick = { scope.launch { container.profile.clear() } }, height = 44.dp)
+            }
+
+            Section("Walks and runs")
+            SwitchRow(
+                "Notice walks and runs",
+                "Asks \"Looks like you're running. Track it?\" after a minute of running or five of walking. Uses Android's activity recognition on this phone.",
+                settings.autoDetect,
+            ) { on ->
+                if (on && !com.tsuyoku.detect.ActivityDetection.hasPermission(context) && android.os.Build.VERSION.SDK_INT >= 29) {
+                    activityPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                } else scope.launch { container.settings.update { it.copy(autoDetect = on, autoRecord = it.autoRecord && on) } }
+            }
+            if (settings.autoDetect) {
+                SwitchRow(
+                    "Record runs automatically",
+                    if (settings.autoRecord && !com.tsuyoku.detect.ActivityDetection.canAutoRecord(context))
+                        "Also needs battery optimisation off for Tsuyoku (Allow on the run screen), or you'll get the question instead."
+                    else "Starts recording a detected run without asking. Needs location \"Allow all the time\" and battery optimisation off.",
+                    settings.autoRecord,
+                ) { on ->
+                    if (on && android.os.Build.VERSION.SDK_INT >= 29 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        backgroundLocation.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    } else scope.launch { container.settings.update { it.copy(autoRecord = on) } }
+                }
             }
 
             Section("Weather")
@@ -341,5 +373,28 @@ private fun TimeRow(activity: SlotActivity, minutes: Int?, is24: Boolean, onSet:
             }
             LimeSquare("+", "${activity.label} later") { onSet(Math.floorMod(minutes + 15, 24 * 60)) }
         }
+    }
+}
+
+/** A glass row with a title, a line of explanation and a lime switch. */
+@Composable
+internal fun SwitchRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().glass(Corners.Card).clickable(role = Role.Switch) { onChange(!checked) }
+            .padding(start = 18.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
+            Text(note, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = TsuyokuColors.Ink, checkedTrackColor = TsuyokuColors.Lime,
+                uncheckedThumbColor = TsuyokuColors.White, uncheckedTrackColor = TsuyokuColors.GlassFaint, uncheckedBorderColor = TsuyokuColors.GlassBorder,
+            ),
+        )
     }
 }

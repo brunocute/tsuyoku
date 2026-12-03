@@ -38,6 +38,10 @@ data class AppSettings(
     val weatherOn: Boolean = true,
     /** Camera rep counting strictness. Missing in older files, so they get Standard. */
     val strictness: Strictness = Strictness.STANDARD,
+    /** Notice walks and runs (Activity Recognition) and offer to track them. Off until turned on. */
+    val autoDetect: Boolean = false,
+    /** Start recording a detected run without asking (needs background location). */
+    val autoRecord: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000

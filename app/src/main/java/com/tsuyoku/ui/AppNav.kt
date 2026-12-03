@@ -133,7 +133,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onOpenCalories = { nav.openFrom(entry, Routes.CALORIES) },
                     )
                     AppTab.WORKOUT -> WorkoutScreen(
-                        onStartCounter = { type -> counterRoute(type)?.let { nav.openFrom(entry, it) } },
+                        onStartCounter = { type -> (if (type == null) "counter/AUTO" else counterRoute(type))?.let { nav.openFrom(entry, it) } },
                         onHistory = { nav.openFrom(entry, Routes.HISTORY) },
                         onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
                     )
@@ -144,6 +144,9 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
+        }
+        composable("counter/AUTO") { entry ->
+            ExerciseRoute(ExerciseType.PUSH_UP, onBack = { nav.backFrom(entry) }, auto = true)
         }
         composable("counter/{type}") { entry ->
             val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.SQUAT)
@@ -175,6 +178,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.RUN) { entry ->
             RunScreen(onBack = { nav.backFrom(entry) })
+        }
+        // From the "Looks like you're running" notification: opens the run screen and starts.
+        composable("runstart") { entry ->
+            RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true)
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(onBack = { nav.backFrom(entry) })

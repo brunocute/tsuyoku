@@ -8,7 +8,7 @@ Resume from the first item that isn't done.
 - [x] Phase 3: camera counting for squats, sit-ups, dips, lunges, plank (one at a time)
 - [x] Phase 4: 3-4 more camera exercises
 - [x] Phase 5: app shortcuts
-- [ ] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
+- [x] Phase 6: auto-detect (walk/run prompt, camera exercise detection)
 - [ ] Part A: notifications
 - [ ] Part B: widgets
 - [ ] Part C: UI polish (+ wheel pickers for age, height, weight)
@@ -17,6 +17,29 @@ Resume from the first item that isn't done.
 - [ ] Part E2: intro zoom fix
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Phase 6: auto-detect (beta)
+**Walks and runs** (Settings → Walks and runs, off by default): Android's Activity Recognition
+Transition API (Play Services location 21.3.0, added only for this; runs still use the platform
+GPS). Only walking and running are requested, so vehicles and cycling are ignored. A prompt
+("Looks like you're running. Track it?") goes out after 1 minute of running or 5 of walking
+(short walks ignored), at most once per 30 minutes, and never while a run is recorded or an
+interrupted one is waiting. Tapping it opens the run screen and starts recording.
+"Record runs automatically" is a separate opt-in: Android only lets an app start location
+tracking from the background with location "Allow all the time" (ACCESS_BACKGROUND_LOCATION,
+asked only when you turn this on) and battery optimisation off; without both it falls back to the
+prompt, and Settings says why. The decision logic is unit-tested (WalkRunDetector); the
+Activity Recognition events themselves can't be produced on the emulator, so **detection is
+untested on a real phone**.
+**Camera exercise detection** ("Not sure? Let the camera work out the exercise" under Start set
+on the Workout tab): a heuristic ExerciseDetector looks at 3 s of pose (orientation, which joints
+move and how much, hands fixed on a bar, foot spread, knee height) and names one of the camera
+exercises, or nothing. Nothing is counted until the same answer holds for 1.5 s; the buffered
+frames then go through that exercise's counter so the first reps aren't lost. The name shows on
+the camera screen with "Change" (one tap to pick another; picking by hand stays available).
+Tested on synthetic movement: squats, push-ups, pull-ups and jumping jacks are recognised;
+standing, walking in place and an empty frame give nothing and count nothing. Not tried on
+real footage; "Test with a video" is the way to check it.
 
 ## Phase 5: app shortcuts
 Long-press the launcher icon: "Start <first favourite>" (camera workouts open the counter,

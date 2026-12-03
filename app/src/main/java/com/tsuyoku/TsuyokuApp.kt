@@ -63,6 +63,12 @@ class AppContainer(private val context: Context) {
         appScope.launch {
             water.log.drop(1).collect { WaterWidgetProvider.updateAll(app) }
         }
+        // Walk/run detection is registered only while it's turned on.
+        appScope.launch {
+            settings.state.map { it.autoDetect }.distinctUntilChanged().collect { on ->
+                if (on) com.tsuyoku.detect.ActivityDetection.register(app) else com.tsuyoku.detect.ActivityDetection.unregister(app)
+            }
+        }
         // Launcher shortcuts follow the first favourite workout.
         appScope.launch {
             settings.state.map { it.favourites.firstOrNull() }.distinctUntilChanged().collect { fav ->

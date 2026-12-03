@@ -1,5 +1,10 @@
 package com.tsuyoku.exercise
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -111,8 +116,8 @@ import kotlinx.coroutines.launch
 
 /** Camera rep counter for any [ExerciseType]: asks for camera permission, then counts. */
 @Composable
-fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit, onVideoTest: (() -> Unit)? = null) {
-    val viewModel: ExerciseViewModel = viewModel(key = "exercise-$type", factory = ExerciseViewModel.factory(type))
+fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit, onVideoTest: (() -> Unit)? = null, auto: Boolean = false) {
+    val viewModel: ExerciseViewModel = viewModel(key = "exercise-$type-$auto", factory = ExerciseViewModel.factory(type, auto))
     val context = LocalContext.current
     fun hasCamera() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(hasCamera()) }
@@ -274,6 +279,7 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
             ) {
                 recordingSinceMs?.let { RecordingBadge(it, recordingNotice) }
                 CounterCard(
+                    onChooseExercise = viewModel::chooseExercise,
                     state = state,
                     setNumber = setsToday + 1,
                     bestSet = bestSet,
@@ -332,6 +338,7 @@ private fun CounterCard(
     pop: Float,
     flash: Float,
     shakeX: Float,
+    onChooseExercise: (ExerciseType) -> Unit = {},
     buttons: @Composable () -> Unit,
 ) {
     val update = state.update
@@ -362,7 +369,22 @@ private fun CounterCard(
                     color = (update?.phaseTone ?: Tone.NEUTRAL).color.let { if (it == Color.White) TsuyokuColors.Muted else it },
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text("${state.type.label} · set $setNumber", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                if (state.auto) {
+                    var picking by remember { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(state.detected?.label ?: "Detecting…", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Change", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.Lime,
+                            modifier = Modifier.heightIn(min = 32.dp).clickable(role = Role.Button) { picking = true }.padding(horizontal = 6.dp, vertical = 6.dp))
+                    }
+                    if (picking) com.tsuyoku.ui.components.TsuDialog(title = "Which exercise?", onDismiss = { picking = false }, confirmText = "Cancel") {
+                        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExerciseType.entries.filter { it.camera }.forEach { t ->
+                                com.tsuyoku.ui.components.SecondaryButton(t.pickerLabel, onClick = { onChooseExercise(t); picking = false }, modifier = Modifier.fillMaxWidth(), height = 44.dp)
+                            }
+                        }
+                    }
+                } else Text("${state.type.label} · set $setNumber", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
                 if (bestSet > 0) Text("Best set $bestSet", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
                 Text(
                     "${state.strictness.label} counting",

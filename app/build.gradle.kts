@@ -49,6 +49,8 @@ android {
 dependencies {
     implementation(libs.androidx.health.connect)
     implementation(libs.androidx.work.runtime)
+    // Activity Recognition Transition API (Phase 6 walk/run detection) only; runs use the platform GPS.
+    implementation(libs.play.services.location)
     // Health Connect brings Guava at runtime; declaring the same version keeps CameraX's
     // ListenableFuture visible at compile time (otherwise an empty placeholder wins).
     implementation(libs.guava)

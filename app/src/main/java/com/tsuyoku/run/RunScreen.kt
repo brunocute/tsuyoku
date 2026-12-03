@@ -107,7 +107,7 @@ import java.time.format.FormatStyle
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RunScreen(onBack: () -> Unit) {
+fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false) {
     val context = LocalContext.current
     val container = context.appContainer
     val snapshot by container.runSession.snapshot.collectAsStateWithLifecycle()
@@ -182,6 +182,16 @@ fun RunScreen(onBack: () -> Unit) {
     LaunchedEffect(active) { if (active) checkpoint = null }
 
     fun startRun() { if (!hasLocation) requestLocation(thenStart = true) else beginRun() }
+
+    // Opened from the detection notification: start straight away, unless a run is already going
+    // or an interrupted one is waiting (never a second run).
+    var autoStarted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoStart) {
+        if (autoStart && !autoStarted && snapshot.state != RunState.RUNNING && snapshot.state != RunState.PAUSED && RunFiles.readCheckpoint(context) == null) {
+            autoStarted = true
+            startRun()
+        }
+    }
 
     val position = if (active) snapshot.position ?: screenFix?.point else screenFix?.point ?: snapshot.position
     val accuracy = if (active) snapshot.accuracyM else screenFix?.accuracy

@@ -15,5 +15,5 @@ object Features {
     val visibleExercises: Set<ExerciseType> = ExerciseType.entries.toSet()
 
     fun isVisible(route: String): Boolean =
-        route in visibleRoutes || (Routes.REPLAY in visibleRoutes && route.startsWith("replay/")) || route.startsWith("videotest/") || route.startsWith("counter/")
+        route in visibleRoutes || (Routes.REPLAY in visibleRoutes && route.startsWith("replay/")) || route.startsWith("videotest/") || route.startsWith("counter/") || route == "runstart"
 }

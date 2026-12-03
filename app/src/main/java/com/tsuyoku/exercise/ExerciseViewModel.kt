@@ -41,6 +41,9 @@ data class ExerciseUiState(
     val fps: Double = 0.0,
     val muted: Boolean = false,
     val model: PoseModel = PoseModel.ACCURATE,
+    /** "Detect it for me" mode, and what it detected (null while still working it out). */
+    val auto: Boolean = false,
+    val detected: ExerciseType? = null,
 ) {
     val count: Int get() = update?.count ?: 0
 }
@@ -72,14 +75,16 @@ fun trackerFor(type: ExerciseType, strictness: Strictness = Strictness.STANDARD)
  * Shared camera-counter logic for every exercise: pose analysis, the exercise's tracker,
  * spoken counts, and saving sets to history.
  */
-class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewModel(app) {
+class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: Boolean = false) : AndroidViewModel(app) {
 
     /** Single thread that owns the tracker: camera frames, ML Kit results and user actions. */
     val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     /** Read once: a set is counted at one level from start to finish, and saved with it. */
     val strictness: Strictness = app.appContainer.settings.value.strictness
-    private val tracker = trackerFor(type, strictness)
+    private val tracker: ExerciseTracker = if (auto) com.tsuyoku.detect.AutoTracker(strictness) else trackerFor(initialType, strictness)
+    /** The exercise being counted; in detect mode it changes once the camera works it out. */
+    val type: ExerciseType get() = tracker.type
     private val speaker = RepSpeaker(app)
     private val workouts = app.appContainer.workouts
     private val appScope = app.appContainer.appScope
@@ -107,7 +112,7 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     @Volatile
     private var lastCount = 0
 
-    private val _state = MutableStateFlow(ExerciseUiState(type, tracker.setupHint, tracker.betaNote, strictness))
+    private val _state = MutableStateFlow(ExerciseUiState(initialType, tracker.setupHint, tracker.betaNote, strictness, auto = auto))
     val state: StateFlow<ExerciseUiState> = _state.asStateFlow()
 
     private val _signals = MutableSharedFlow<CounterSignal>(extraBufferCapacity = 16)
@@ -122,6 +127,15 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
         _signals.tryEmit(CounterSignal.Saved(saved))
         lastFeedback = if (saved > 0) "Saved set of $saved" else null
         _state.update { it.copy(update = it.update?.copy(count = 0, event = null), lastFeedback = lastFeedback) }
+    }
+
+    /** Detect mode: count [t] instead, starting a fresh set (the current one is saved first). */
+    fun chooseExercise(t: ExerciseType) = onTracker {
+        val auto = tracker as? com.tsuyoku.detect.AutoTracker ?: return@onTracker
+        saveCurrentSet()
+        auto.choose(t)
+        lastCount = 0
+        _state.update { it.copy(type = t, detected = t, update = it.update?.copy(count = 0, event = null)) }
     }
 
     fun toggleMute() {
@@ -232,7 +246,8 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
             Log.d(TRACE_TAG, "t=${frame.timestampMs} $type ${frame.model} ${update.trace} fps=${"%.1f".format(fps)}" +
                 (update.event?.let { " EVENT=$it" } ?: ""))
         }
-        _state.update { it.copy(update = update, frame = frame, lastFeedback = lastFeedback, fps = fps) }
+        val detected = (tracker as? com.tsuyoku.detect.AutoTracker)?.detected
+        _state.update { it.copy(update = update, frame = frame, lastFeedback = lastFeedback, fps = fps, type = detected ?: it.type, detected = detected) }
     }
 
     private fun updateFps(timestampMs: Long) {
@@ -255,9 +270,9 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     companion object {
         const val TRACE_TAG = "ExerciseTrace"
 
-        fun factory(type: ExerciseType): ViewModelProvider.Factory = viewModelFactory {
+        fun factory(type: ExerciseType, auto: Boolean = false): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                ExerciseViewModel(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!, type)
+                ExerciseViewModel(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]!!, type, auto)
             }
         }
     }
