@@ -10,12 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import android.provider.Settings
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import com.tsuyoku.ui.intro.IntroScreen
+import com.tsuyoku.ui.intro.IntroHost
 import androidx.compose.ui.Modifier
 import com.tsuyoku.ui.AppNav
 import com.tsuyoku.ui.theme.TsuyokuTheme
@@ -43,16 +39,9 @@ class MainActivity : ComponentActivity() {
         val playIntro = savedInstanceState == null && requestedRoute.value == null && !animationsOff
         setContent {
             TsuyokuTheme {
-                var introShowing by rememberSaveable { mutableStateOf(playIntro) }
-                var appShowing by rememberSaveable { mutableStateOf(!playIntro) }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxSize()) {
-                        if (appShowing) {
-                            AppNav(requestedRoute = requestedRoute.value, onRouteHandled = { requestedRoute.value = null })
-                        }
-                        if (introShowing) {
-                            IntroScreen(onReveal = { appShowing = true }, onFinished = { introShowing = false })
-                        }
+                    IntroHost(play = playIntro) {
+                        AppNav(requestedRoute = requestedRoute.value, onRouteHandled = { requestedRoute.value = null })
                     }
                 }
             }

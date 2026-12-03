@@ -5,15 +5,20 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -21,30 +26,40 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.tsuyoku.ui.components.LogoPaths
 import com.tsuyoku.ui.components.keyframe
 import com.tsuyoku.ui.theme.TsuyokuColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
+import kotlin.math.max
 
-// Intro.dc.html runs a 9 s loop on a 390×844 artboard. The one-shot intro plays its first 88%
-// (draw, switch, settle, tile), compressed to [PLAY_MS], holds briefly, then fades out.
-private const val PLAY_MS = 4_600
-private const val END_P = 0.88f
-private const val HOLD_MS = 300L
-private const val FADE_MS = 380
+// Intro.dc.html runs on a 9 s timeline on a 390×844 artboard; times here are fractions of it.
+private const val LOOP_MS = 9_000f
+/** The zoom into the O runs from 68% (6.12 s) to 78% (7.02 s); the intro ends at 7.08 s. */
+private const val ZOOM_FROM = 0.68f
+private const val ZOOM_TO = 0.78f
+private const val END_MS = 7_080L
 
-/** `cubic-bezier(.65,0,.2,1)`, the mockup's timing function, applied per keyframe segment. */
-private val IntroEase = CubicBezierEasing(0.65f, 0f, 0.2f, 1f)
+/** `cubic-bezier(.65,0,.2,1)` for drawing and the switch; `(.7,0,.25,1)` for the zoom. */
+private val DrawEase = CubicBezierEasing(0.65f, 0f, 0.2f, 1f)
+private val ZoomEase = CubicBezierEasing(0.7f, 0f, 0.25f, 1f)
 
-private val Knob = Color(0xFF0E1C52)
+private val SwitchDark = Color(0xFF14105A)
+/** The O's centre on the artboard: the zoom and the reveal both happen around it. */
+private const val OX = 236f
+private const val OY = 490f
 
 /** A stroked path whose visible length can be drawn from 0 to 1 across all its sub-paths. */
 private class Trace(d: String) {
@@ -77,7 +92,7 @@ private class Trace(d: String) {
     }
 }
 
-/** One letter of TSUYOKU: its path, where it sits, and when it draws (fractions of the loop). */
+/** One letter of TSUYOKU: its path, where it sits, when it draws, and which way it steps aside. */
 private class Letter(d: String, val x: Float, val from: Float, val to: Float, val shift: Float) {
     val trace = Trace(d)
 }
@@ -95,123 +110,141 @@ private val Letters by lazy {
 }
 private const val O_INDEX = 4
 
-private fun k(p: Float, vararg stops: Pair<Float, Float>) = keyframe(p, stops.toList(), IntroEase)
+private fun k(p: Float, vararg stops: Pair<Float, Float>) = keyframe(p, stops.toList(), DrawEase)
+
+/** 0 before the zoom, 1 once it has finished, eased like the mockup. */
+private fun zoomProgress(p: Float) = ZoomEase.transform(((p - ZOOM_FROM) / (ZOOM_TO - ZOOM_FROM)).coerceIn(0f, 1f))
+
+/** How the artboard maps onto this screen: scale, then offset so it sits centred. */
+private data class Fit(val s: Float, val dx: Float, val dy: Float) {
+    val ox get() = dx + OX * s
+    val oy get() = dy + OY * s
+}
+
+private fun fit(size: Size): Fit {
+    val s = minOf(size.width / 390f, size.height / 844f)
+    return Fit(s, (size.width - 390f * s) / 2f, (size.height - 844f * s) / 2f)
+}
 
 /**
- * The launch intro from Intro.dc.html: a white line draws the looped T, then TSUYOKU letter by
- * letter; the O stretches into a switch whose knob slides across, then becomes the O again; the
- * T shrinks left and the name right, they settle side by side and the white tile appears behind
- * the T. About 5 s; a tap skips it; then it fades away to reveal the app.
+ * The launch intro from Intro.dc.html, around [content] (Setup on first launch, otherwise the
+ * app). A white line draws the looped T, then TSUYOKU letter by letter; the O stretches into a
+ * switch whose track turns lime, then becomes the O again; then the drawing zooms 34× into the
+ * O while [content] appears through a circle growing out of it, scaling up from 0.55. A tap
+ * skips straight to the zoom. With [play] false, [content] is shown at once.
  */
 @Composable
-fun IntroScreen(onReveal: () -> Unit, onFinished: () -> Unit) {
-    val progress = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
+fun IntroHost(play: Boolean, content: @Composable () -> Unit) {
+    var done by rememberSaveable { mutableStateOf(!play) }
+    val progress = remember { Animatable(if (play) 0f else 1f) }
     val scope = rememberCoroutineScope()
     val mark = remember { Trace(LogoPaths.FULL) }
 
-    suspend fun finish() {
-        // The app starts composing underneath as the intro fades, so its own entrance plays.
-        onReveal()
-        fade.animateTo(0f, tween(FADE_MS))
-        onFinished()
-    }
     LaunchedEffect(Unit) {
-        progress.animateTo(END_P, tween(PLAY_MS, easing = LinearEasing))
-        kotlinx.coroutines.delay(HOLD_MS)
-        finish()
+        if (done) return@LaunchedEffect
+        progress.animateTo(ZOOM_TO, tween(((ZOOM_TO - progress.value) * LOOP_MS).toInt(), easing = LinearEasing))
+        delay(END_MS - (ZOOM_TO * LOOP_MS).toLong())
+        done = true
     }
 
-    Canvas(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = fade.value }
-            .background(TsuyokuColors.Blue)
-            .semantics { contentDescription = "Tsuyoku" }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                scope.launch {
-                    progress.stop()
-                    finish()
-                }
-            },
-    ) {
-        val s = minOf(size.width / 390f, size.height / 844f)
-        val dx = (size.width - 390f * s) / 2f
-        val dy = (size.height - 844f * s) / 2f
-        withTransform({
-            translate(dx, dy)
-            scale(s, s, pivot = Offset.Zero)
-        }) { drawIntro(progress.value, mark) }
+    val p = progress.value
+    Box(Modifier.fillMaxSize()) {
+        if (!done) {
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = "Tsuyoku" }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        // Skip to the zoom, so the app still opens out of the O.
+                        if (progress.value < ZOOM_FROM) scope.launch {
+                            progress.stop()
+                            progress.snapTo(ZOOM_FROM)
+                            progress.animateTo(ZOOM_TO, tween(((ZOOM_TO - ZOOM_FROM) * LOOP_MS).toInt(), easing = LinearEasing))
+                            delay(END_MS - (ZOOM_TO * LOOP_MS).toLong())
+                            done = true
+                        }
+                    },
+            ) {
+                drawRect(TsuyokuColors.Blue)
+                val f = fit(size)
+                val z = 1f + 33f * zoomProgress(p)
+                withTransform({
+                    translate(f.ox, f.oy)
+                    scale(z, z, pivot = Offset.Zero)
+                    translate(-f.ox, -f.oy)
+                    translate(f.dx, f.dy)
+                    scale(f.s, f.s, pivot = Offset.Zero)
+                }) { drawIntro(p, mark) }
+            }
+        }
+        if (done || p >= ZOOM_FROM) {
+            val zp = if (done) 1f else zoomProgress(p)
+            // The hole fades in over the first 2% of the zoom (68-70%).
+            val holeAlpha = if (done) 1f else ((p - ZOOM_FROM) / 0.02f).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (done) Modifier else Modifier
+                            .graphicsLayer { alpha = holeAlpha }
+                            .drawWithContent {
+                                val f = fit(size)
+                                val cover = max(
+                                    max(hypot(f.ox, f.oy), hypot(size.width - f.ox, f.oy)),
+                                    max(hypot(f.ox, size.height - f.oy), hypot(size.width - f.ox, size.height - f.oy)),
+                                )
+                                val r = 17f * f.s + (cover - 17f * f.s) * zp
+                                val circle = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(f.ox, f.oy), r)) }
+                                clipPath(circle) { this@drawWithContent.drawContent() }
+                            }
+                            .graphicsLayer {
+                                val f = fit(size)
+                                val sc = 0.55f + 0.45f * zp
+                                scaleX = sc
+                                scaleY = sc
+                                transformOrigin = TransformOrigin(f.ox / size.width, f.oy / size.height)
+                            },
+                    ),
+            ) { content() }
+        }
     }
-}
-
-/** Applies a CSS `translate(tx,ty) scale(sc)` with the given transform-origin, then draws. */
-private inline fun DrawScope.cssTransform(ox: Float, oy: Float, tx: Float, ty: Float, sc: Float, block: DrawScope.() -> Unit) {
-    withTransform({
-        translate(ox + tx, oy + ty)
-        scale(sc, sc, pivot = Offset.Zero)
-        translate(-ox, -oy)
-    }, block)
 }
 
 private fun DrawScope.drawIntro(p: Float, mark: Trace) {
     val white = Color.White
 
-    // Tile behind the mark (scales in at 81-86%).
-    val tileScale = k(p, 0f to .6f, .81f to .6f, .86f to 1f, 1f to 1f)
-    val tileAlpha = k(p, 0f to 0f, .81f to 0f, .86f to 1f, 1f to 1f)
-    if (tileAlpha > 0f) {
-        cssTransform(102f, 422f, 0f, 0f, tileScale) {
-            drawRoundRect(white.copy(alpha = tileAlpha), Offset(74f, 394f), Size(56f, 56f), CornerRadius(16f))
-        }
-    }
-
-    // The looped T: draws during 0-17%, then shrinks left and drops into the tile; turns blue.
-    val mkX = k(p, 0f to 0f, .69f to 0f, .76f to -94f, 1f to -94f)
-    val mkY = k(p, 0f to 0f, .76f to 0f, .82f to 68f, 1f to 68f)
-    val mkS = k(p, 0f to 1f, .69f to 1f, .76f to .28f, 1f to .28f)
+    // The looped T draws during 1-17% (0.1-1.5 s).
     val markDraw = k(p, 0f to 0f, .01f to 0f, .17f to 1f, 1f to 1f)
     val markAlpha = k(p, 0f to 0f, .01f to 0f, .015f to 1f, 1f to 1f)
-    val inkT = k(p, 0f to 0f, .81f to 0f, .86f to 1f, 1f to 1f)
-    val markColor = androidx.compose.ui.graphics.lerp(white, TsuyokuColors.Blue, inkT)
-    val markWidth = 14f + 4f * inkT
-    cssTransform(196f, 354f, mkX, mkY, mkS) {
-        withTransform({ translate(95f, 262f) }) {
-            if (markAlpha > 0f && markDraw > 0f) {
-                drawPath(mark.partial(markDraw), markColor.copy(alpha = markAlpha), style = Stroke(markWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
+    withTransform({ translate(95f, 262f) }) {
+        if (markAlpha > 0f && markDraw > 0f) {
+            drawPath(mark.partial(markDraw), white.copy(alpha = markAlpha), style = Stroke(14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 
-    // TSUYOKU: each letter draws in turn; neighbours of the O step aside for the switch.
-    val nmX = k(p, 0f to 0f, .69f to 0f, .76f to 35f, 1f to 35f)
-    val nmY = k(p, 0f to 0f, .76f to 0f, .82f to -68f, 1f to -68f)
-    val nmS = k(p, 0f to 1f, .69f to 1f, .76f to .6f, 1f to .6f)
+    // TSUYOKU, letter by letter (16-45%); neighbours of the O step 12 aside for the switch.
     val aside = k(p, 0f to 0f, .47f to 0f, .53f to 1f, .62f to 1f, .67f to 0f, 1f to 0f)
-    cssTransform(195f, 490f, nmX, nmY, nmS) {
-        Letters.forEachIndexed { i, letter ->
-            val draw = k(p, 0f to 0f, letter.from to 0f, letter.to to 1f, 1f to 1f)
-            var alpha = k(p, 0f to 0f, letter.from to 0f, letter.from + .005f to 1f, 1f to 1f)
-            // The O hides while it is the switch (47-67%).
-            if (i == O_INDEX && p > .469f && p < .674f) alpha = 0f
-            if (alpha <= 0f || draw <= 0f) return@forEachIndexed
-            withTransform({ translate(letter.x + letter.shift * aside, 470f) }) {
-                drawPath(letter.trace.partial(draw), white.copy(alpha = alpha), style = Stroke(5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
+    Letters.forEachIndexed { i, letter ->
+        val draw = k(p, 0f to 0f, letter.from to 0f, letter.to to 1f, 1f to 1f)
+        var alpha = k(p, 0f to 0f, letter.from to 0f, letter.from + .005f to 1f, 1f to 1f)
+        if (i == O_INDEX && p > .469f && p < .674f) alpha = 0f
+        if (alpha <= 0f || draw <= 0f) return@forEachIndexed
+        withTransform({ translate(letter.x + letter.shift * aside, 470f) }) {
+            drawPath(letter.trace.partial(draw), white.copy(alpha = alpha), style = Stroke(5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 
-    // The switch: the O's circle stretches into a pill, fills dark then white, and returns.
+    // The switch (47-67%, 4.2-6.1 s): the O stretches into a pill, dark then lime, and back.
     if (p > .468f && p < .675f) {
         val left = k(p, 0f to 213.5f, .47f to 213.5f, .53f to 206f, .60f to 206f, .672f to 213.5f, 1f to 213.5f)
         val top = k(p, 0f to 467.5f, .47f to 467.5f, .53f to 474f, .60f to 474f, .672f to 467.5f, 1f to 467.5f)
         val w = k(p, 0f to 45f, .47f to 45f, .53f to 60f, .60f to 60f, .672f to 45f, 1f to 45f)
         val h = k(p, 0f to 45f, .47f to 45f, .53f to 32f, .60f to 32f, .672f to 45f, 1f to 45f)
         val dark = k(p, 0f to 0f, .47f to 0f, .53f to 1f, .56f to 1f, .60f to 0f, 1f to 0f)
-        val light = k(p, 0f to 0f, .56f to 0f, .60f to 1f, .62f to 1f, .672f to 0f, 1f to 0f)
+        val lime = k(p, 0f to 0f, .56f to 0f, .60f to 1f, .62f to 1f, .672f to 0f, 1f to 0f)
         val r = CornerRadius(minOf(w, h) / 2f)
-        if (dark > 0f) drawRoundRect(Knob.copy(alpha = dark), Offset(left, top), Size(w, h), r)
-        if (light > 0f) drawRoundRect(white.copy(alpha = light), Offset(left, top), Size(w, h), r)
+        if (dark > 0f) drawRoundRect(SwitchDark.copy(alpha = dark), Offset(left, top), Size(w, h), r)
+        if (lime > 0f) drawRoundRect(TsuyokuColors.Lime.copy(alpha = lime), Offset(left, top), Size(w, h), r)
         drawRoundRect(white, Offset(left + 2.5f, top + 2.5f), Size(w - 5f, h - 5f), CornerRadius(maxOf(0f, minOf(w, h) / 2f - 2.5f)), style = Stroke(5f))
 
         // Knob: grows in on the left, slides right turning blue, then shrinks away.
@@ -220,11 +253,7 @@ private fun DrawScope.drawIntro(p: Float, mark: Trace) {
         val kTop = k(p, 0f to 490f, .48f to 490f, .53f to 481f, .62f to 481f, .66f to 490f, 1f to 490f)
         val kBlue = k(p, 0f to 0f, .56f to 0f, .60f to 1f, 1f to 1f)
         if (kSize > 0.2f) {
-            drawCircle(
-                androidx.compose.ui.graphics.lerp(white, TsuyokuColors.Blue, kBlue),
-                radius = kSize / 2f,
-                center = Offset(kLeft + kSize / 2f, kTop + kSize / 2f),
-            )
+            drawCircle(lerp(white, TsuyokuColors.Blue, kBlue), radius = kSize / 2f, center = Offset(kLeft + kSize / 2f, kTop + kSize / 2f))
         }
     }
 }
