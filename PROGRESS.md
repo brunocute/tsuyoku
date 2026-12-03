@@ -1,6 +1,66 @@
 # Progress
 
-Work log for PLAN.md. Decisions made without asking are marked **Decision**.
+All 9 stages of PLAN.md are built, each committed locally (not pushed). Every stage passed
+`./gradlew testDebugUnitTest assembleDebug` (71 unit tests at the end).
+
+## Summary
+
+**Works (verified):**
+- Unit tests cover all the counting logic (push-up, pull-up, muscle-up, generic cycle counter),
+  GPS maths and filtering, water stats, trainer rules and the JSON store.
+- On the Android emulator (Pixel 8, API 35), every screen opens without crashing. Checked there:
+  water quick-add persists; a simulated-GPS run accumulates distance and saves; the 3D map
+  shows buildings, the route and attribution; a recording saves and replays while counting
+  continues; the trainer plan renders.
+- The push-up counter ran on your Nord 5 before this session. Its thresholds were retuned from
+  that test's log (see Stage 0), but **the retuned version hasn't been tried on the phone**.
+
+**Not verified / known gaps:**
+- Nothing except the push-up counter has run on a real phone. Pull-up and muscle-up counting
+  were never tried on a real bar. The emulator camera can't show a person.
+- The run tracker hasn't been used outdoors. A run in progress is lost if Android kills the app.
+- The water widget hasn't been placed on a real launcher (the provider registers correctly).
+- Recording + counting together depends on the camera hardware; the fallback paths
+  (record-only, frames-stopped warning) haven't been triggered on a real device.
+- The muscle-up counter is beta: the fast transition is partly hidden by the bar.
+- APK is large (~155 MB debug) because of bundled ML Kit models (fast + accurate) and MapLibre native libraries
+  for every CPU type.
+
+## How to test each feature on your phone
+Install with `./gradlew installDebug` (phone on USB, debugging on). Allow camera, location
+and notifications when asked.
+
+1. **Push-ups:** Home → Push-ups. Phone on the floor 1.5–2.5 m to your side, landscape is best.
+   Do 5 full reps, 2 half reps. Expect 5 spoken counts; half reps show "Not counted". Tap
+   **New set** → History shows the set. The debug panel shows the angles if it misses reps.
+2. **Pull-ups:** Home → Pull-ups. Phone 2–3 m in front of the bar, tilted up so hands and head
+   are in frame. Reps count when your nose clears your wrists and you return to straight arms.
+3. **Muscle-ups:** Home → Muscle-ups. Tick checklist items (they persist). "Open automatic
+   counter (beta)" counts hang → lock out on top → hang.
+4. **Recording:** On any counter tap **● Record**, do a set, tap **■ Stop rec**. The set
+   appears in History with "● video"; tap ▶ to replay. If your phone can't record and count
+   at once, you'll see a red-banner message saying counting is paused.
+5. **History:** Home → History. Best sets per exercise; delete removes the set (and its video).
+6. **Water:** Home → Water. Tap +250 etc., change the goal, delete an entry. **Widget:**
+   long-press your home screen → Widgets → Tsuyoku Water → place it; tap **+250 ml** and
+   check the app shows the same total.
+7. **Run:** Home → Run → Start run (allow precise location + notifications). Go outside, walk
+   or run a few minutes. Check the notification (pause/stop work from it), lock the screen and
+   confirm time keeps going. Stop & save → the run appears under Saved runs. Standing still
+   should add ~0 km; the GPS line shows how many fixes were filtered.
+8. **3D map:** On the Run screen with mobile data or Wi-Fi: the map tilts, shows 3D buildings in
+   cities, draws the route and follows you. Pan the map → **Re-center** brings follow back.
+9. **Trainer:** Home → Trainer. Enter your maxes and days per week → Start plan. Today shows sets
+   × reps (or a rest day). **Count** opens the matching counter; **Mark workout done** ticks the
+   week strip. A counted set better than your entered max raises future targets automatically.
+
+## Debugging on the phone
+`adb logcat -s ExerciseTrace` prints one line per camera frame (angles, phase, count, fps):
+send me that output if counting is off.
+
+# Stage log
+
+Decisions made without asking are marked **Decision**.
 
 ## Stage 0: push-up counter tuning (from the on-phone test set)
 - Up threshold 155° → 140°: on the Nord 5 a locked-out arm read 145–165°, and slightly soft
