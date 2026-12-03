@@ -5,6 +5,7 @@ import android.content.Context
 import com.tsuyoku.data.AppSettings
 import com.tsuyoku.data.JsonStore
 import com.tsuyoku.data.SettingsRepository
+import com.tsuyoku.data.WeatherRepository
 import com.tsuyoku.data.ProgressRepository
 import com.tsuyoku.data.ProgressState
 import com.tsuyoku.data.RunLog
@@ -48,6 +49,7 @@ class AppContainer(private val context: Context) {
     val runSession = RunSession()
     val progress = ProgressRepository(JsonStore(File(dir, "progress.json"), ProgressState.serializer(), ProgressState()))
     val settings = SettingsRepository(JsonStore(File(dir, "settings.json"), AppSettings.serializer(), AppSettings()))
+    val weather = WeatherRepository(context.applicationContext, File(dir, "weather.json"))
     val steps = StepsRepository(context.applicationContext, JsonStore(File(dir, "steps_phone.json"), PhoneStepLog.serializer(), PhoneStepLog()))
 
     /** Keeps the home screen widget in step with the water log, whoever changed it. */

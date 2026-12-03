@@ -7,8 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,19 +27,16 @@ import com.tsuyoku.muscleup.MuscleUpScreen
 import com.tsuyoku.run.RunScreen
 import com.tsuyoku.trainer.TrainerScreen
 import com.tsuyoku.ui.components.AppTab
-import com.tsuyoku.ui.components.TabFrame
 import com.tsuyoku.ui.history.HistoryScreen
-import com.tsuyoku.ui.home.ExercisePickerScreen
+import com.tsuyoku.ui.home.HomeScreen
 import com.tsuyoku.ui.workout.WorkoutScreen
 import com.tsuyoku.ui.steps.StepsScreen
 import com.tsuyoku.ui.main.MainScreen
-import com.tsuyoku.ui.theme.TsuyokuColors
 import com.tsuyoku.water.WaterScreen
 
 object Routes {
     /** The four tabs (Home, Workout, Steps, Water) under the floating nav. */
     const val HOME = "home"
-    const val EXERCISES = "exercises"
     const val HISTORY = "history"
     const val PUSH_UPS = "pushups"
     const val PULL_UPS = "pullups"
@@ -81,7 +76,6 @@ private fun NavHostController.openFrom(entry: NavBackStackEntry, route: String) 
 @Composable
 fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
-    var homeExercise by rememberSaveable { mutableStateOf(ExerciseType.PUSH_UP) }
     var requestedTab by rememberSaveable { mutableStateOf<AppTab?>(null) }
 
     LaunchedEffect(requestedRoute) {
@@ -114,7 +108,11 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.HOME) { entry ->
             MainScreen(requestedTab = requestedTab, onTabHandled = { requestedTab = null }) { tab, select ->
                 when (tab) {
-                    AppTab.HOME -> PendingTab("Tsuyoku")
+                    AppTab.HOME -> HomeScreen(
+                        onTab = select,
+                        onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
+                        onOpenRun = { nav.openFrom(entry, Routes.RUN) },
+                    )
                     AppTab.WORKOUT -> WorkoutScreen(
                         onStartCounter = { type -> counterRoute(type)?.let { nav.openFrom(entry, it) } },
                         onHistory = { nav.openFrom(entry, Routes.HISTORY) },
@@ -124,19 +122,6 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     AppTab.WATER -> WaterScreen()
                 }
             }
-        }
-        composable(Routes.EXERCISES) { entry ->
-            ExercisePickerScreen(
-                current = homeExercise,
-                onPick = {
-                    homeExercise = it
-                    nav.backFrom(entry)
-                },
-                onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
-                onOpenRun = { nav.openFrom(entry, Routes.RUN) },
-                onOpenMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
-                onBack = { nav.backFrom(entry) },
-            )
         }
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
@@ -164,13 +149,5 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.RUN) { entry ->
             RunScreen(onBack = { nav.backFrom(entry) })
         }
-    }
-}
-
-/** Placeholder while a tab is being rebuilt in a later stage of this update. */
-@Composable
-private fun PendingTab(title: String) {
-    TabFrame(title) {
-        Text("This tab is rebuilt in a later stage of this update.", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.Muted)
     }
 }

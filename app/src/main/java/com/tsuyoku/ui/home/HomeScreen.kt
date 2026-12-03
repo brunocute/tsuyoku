@@ -1,0 +1,702 @@
+package com.tsuyoku.ui.home
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.tsuyoku.appContainer
+import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.Goals
+import com.tsuyoku.data.SlotActivity
+import com.tsuyoku.data.WaterStats
+import com.tsuyoku.data.WeatherParse
+import com.tsuyoku.data.WeatherState
+import com.tsuyoku.data.WorkoutStats
+import com.tsuyoku.muscleup.MuscleUpSteps
+import com.tsuyoku.run.RunMath
+import com.tsuyoku.steps.StepMath
+import com.tsuyoku.trainer.TrainerPlan
+import com.tsuyoku.ui.components.AppTab
+import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.Haptics
+import com.tsuyoku.ui.components.HeaderChip
+import com.tsuyoku.ui.components.LogoPaths
+import com.tsuyoku.ui.components.NavClearance
+import com.tsuyoku.ui.components.PrimaryButton
+import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.SecondaryButton
+import com.tsuyoku.ui.components.Stepper
+import com.tsuyoku.ui.components.TsuDialog
+import com.tsuyoku.ui.components.TsuHeader
+import com.tsuyoku.ui.components.glass
+import com.tsuyoku.ui.components.pressScale
+import com.tsuyoku.ui.components.rememberReduceMotion
+import com.tsuyoku.ui.steps.StripedProgress
+import com.tsuyoku.ui.steps.rememberStepState
+import com.tsuyoku.ui.theme.TsuyokuColors
+import com.tsuyoku.ui.theme.tsuSpring
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Small pure helpers for Home, kept apart so they can be tested. */
+object HomeMath {
+    /** Average of the parts that are known, each capped at 100%. */
+    fun score(vararg parts: Double?): Int? {
+        val known = parts.filterNotNull().map { it.coerceIn(0.0, 1.0) }
+        return if (known.isEmpty()) null else (known.average() * 100).roundToInt()
+    }
+
+    /** The next whole or half hour after [now]. */
+    fun nextHalfHour(now: LocalTime): LocalTime {
+        val minutes = now.hour * 60 + now.minute
+        val next = (minutes / 30 + 1) * 30
+        return LocalTime.of((next / 60) % 24, next % 60)
+    }
+
+    fun greeting(h: Int): String = when {
+        h < 5 -> "Good night"
+        h < 12 -> "Good morning"
+        h < 17 -> "Good afternoon"
+        h < 21 -> "Good evening"
+        else -> "Good night"
+    }
+}
+
+private val Orbit = CubicBezierEasing(0.3f, 1.2f, 0.4f, 1f)
+
+/**
+ * The Home tab (Home.dc.html): streak, your next activity slot, the plan target, weather with a
+ * sun and moon dial, today's overall score, a seven-day strip and "Start next set".
+ */
+@Composable
+fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: () -> Unit) {
+    val context = LocalContext.current
+    val container = context.appContainer
+    val log by container.workouts.log.collectAsStateWithLifecycle()
+    val water by container.water.log.collectAsStateWithLifecycle()
+    val runs by container.runs.log.collectAsStateWithLifecycle()
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    val progress by container.progress.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val is24 = DateFormat.is24HourFormat(context)
+
+    // A clock that ticks over each minute while Home is on screen.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(LocalDateTime.now(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = LocalDateTime.now()
+                delay(1_000L - System.currentTimeMillis() % 1_000L + 5)
+            }
+        }
+    }
+    val minuteNow = now.withSecond(0).withNano(0)
+    val today = minuteNow.toLocalDate()
+
+    val stepState = rememberStepState(settings.stepSource)
+    val steps = stepState?.history
+
+    var refreshWeather by remember { mutableIntStateOf(0) }
+    val weather by produceState<WeatherState>(WeatherState.Loading, settings.weatherEnabled, refreshWeather) {
+        value = if (!container.weather.hasKey) WeatherState.NotSetUp
+        else if (!settings.weatherEnabled || !container.weather.hasLocationPermission()) WeatherState.NeedsLocation
+        else container.weather.load(force = refreshWeather > 0)
+    }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scope.launch { container.settings.update { it.copy(weatherEnabled = true) } }
+    }
+
+    var activity by rememberSaveable { mutableStateOf(SlotActivity.WALK) }
+    var pickedDay by rememberSaveable { mutableIntStateOf(6) }
+    var editingSlot by remember { mutableStateOf(false) }
+
+    // Real activity streak: days with counted or logged reps, or a run.
+    val activeDays = log.sessions.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet() +
+        runs.runs.map { WorkoutStats.localDate(it.startedAtMs) }
+    val streak = WorkoutStats.streakDays(activeDays, today)
+
+    fun planFor(day: LocalDate) = progress.trainer.startedOnEpochDay?.let {
+        val next = MuscleUpSteps.firstOrNull { s -> s.id !in progress.completedSteps }?.title
+        TrainerPlan.dayPlan(progress.trainer, day, log.sessions, next)
+    }
+    val favourite = settings.favourites.first()
+    fun workoutPart(day: LocalDate) = WorkoutStats.repsOn(log.sessions, favourite, day).toDouble() / max(1, Goals.daily(favourite, settings, planFor(day)))
+    fun waterPart(day: LocalDate) = WaterStats.totalOn(water, day).toDouble() / max(1, water.goalMl)
+    fun stepPart(day: LocalDate) = steps?.let { it.on(day).toDouble() / max(1, settings.stepGoal) }
+    val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
+    val scores = week.map { HomeMath.score(workoutPart(it), waterPart(it), stepPart(it)) ?: 0 }
+    val shownDay = week[pickedDay.coerceIn(0, 6)]
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TsuHeader("Tsuyoku", trailing = { HeaderChip(if (streak > 0) "$streak day streak" else "No streak yet") })
+
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = NavClearance),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Greeting and the next slot for the chosen activity.
+            Column {
+                Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
+                Text("Your next ${activity.word} slot is", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = TsuyokuColors.White)
+            }
+            val start = settings.slotMinutes[activity]?.let { LocalTime.of(it / 60, it % 60) } ?: HomeMath.nextHalfHour(minuteNow.toLocalTime())
+            val end = start.plusMinutes(activity.minutes.toLong())
+            Box(
+                Modifier.fillMaxWidth().pointerInput(activity) {
+                    var dragged = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = {
+                            val i = activity.ordinal + if (dragged < -60) 1 else if (dragged > 60) -1 else 0
+                            activity = SlotActivity.entries[i.coerceIn(0, SlotActivity.entries.lastIndex)]
+                        },
+                    ) { _, amount -> dragged += amount }
+                },
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TimeTile(start, is24, Modifier.weight(1f)) { editingSlot = true }
+                    TimeTile(end, is24, Modifier.weight(1f)) { editingSlot = true }
+                }
+                Box(
+                    Modifier.align(Alignment.Center).size(34.dp).background(TsuyokuColors.Lime, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.size(18.dp)) {
+                        val s = size.width / 18f
+                        val p = LogoPaths.path("M3 9H15M10 4L15 9L10 14")
+                        scale(s, pivot = Offset.Zero) { drawPath(p, TsuyokuColors.Ink, style = Stroke(2.4f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+                    }
+                }
+            }
+
+            // Plan target for the chosen activity, from real data.
+            val target = planTarget(activity, steps, settings.stepGoal, runs.runs, log.sessions, settings, planFor(today), today)
+            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Plan target", style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                SecondaryButton(
+                    target.action,
+                    height = 44.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    onClick = {
+                        when (activity) {
+                            SlotActivity.WALK -> onTab(AppTab.STEPS)
+                            SlotActivity.RUN -> onOpenRun()
+                            else -> onOpenTrainer()
+                        }
+                    },
+                )
+            }
+            Column {
+                Text(target.name, style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
+                Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    target.facts.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E2FF)) }
+                }
+            }
+            StripedProgress(target.progress, "${(target.progress * 100).roundToInt()}%")
+            Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.Center) {
+                SlotActivity.entries.forEach { a ->
+                    val on = a == activity
+                    val w by animateDpAsState(if (on) 28.dp else 6.dp, tsuSpring(), label = "dot")
+                    Box(
+                        Modifier
+                            .width(44.dp)
+                            .fillMaxHeight()
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { activity = a }
+                            .semantics { contentDescription = "${a.word} slot"; selected = on },
+                        contentAlignment = Alignment.Center,
+                    ) { Box(Modifier.width(w).height(6.dp).background(if (on) TsuyokuColors.White else TsuyokuColors.White.copy(alpha = 0.45f), RoundedCornerShape(3.dp))) }
+                }
+            }
+
+            // Weather and the sky.
+            WeatherRow(
+                now = minuteNow,
+                is24 = is24,
+                weather = weather,
+                onShowLocal = {
+                    if (container.weather.hasLocationPermission()) scope.launch { container.settings.update { it.copy(weatherEnabled = true) } }
+                    else locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                },
+                onRetry = { refreshWeather++ },
+            )
+
+            // Today's (or the picked day's) overall score, and the three parts.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val dayLabel = if (shownDay == today) "today" else shownDay.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                TickDial(scores[pickedDay.coerceIn(0, 6)], dayLabel, Modifier.size(150.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    val reps = WorkoutStats.repsOn(log.sessions, favourite, shownDay)
+                    val goal = Goals.daily(favourite, settings, planFor(shownDay))
+                    MiniCard(favourite.chip, "$reps/$goal", reps.toFloat() / max(1, goal)) { onTab(AppTab.WORKOUT) }
+                    val ml = WaterStats.totalOn(water, shownDay)
+                    MiniCard("Water", "$ml ml", ml.toFloat() / max(1, water.goalMl)) { onTab(AppTab.WATER) }
+                    val st = steps?.on(shownDay)
+                    MiniCard("Steps", st?.let { String.format(Locale.getDefault(), "%,d", it) } ?: "–", (st ?: 0).toFloat() / max(1, settings.stepGoal)) { onTab(AppTab.STEPS) }
+                }
+            }
+
+            WeekStrip(week, scores, pickedDay) { pickedDay = it }
+
+            PrimaryButton("Start next set", onClick = { onTab(AppTab.WORKOUT) }, height = 52.dp)
+        }
+    }
+
+    if (editingSlot) {
+        val current = settings.slotMinutes[activity] ?: HomeMath.nextHalfHour(minuteNow.toLocalTime()).let { it.hour * 60 + it.minute }
+        var draft by remember(activity) { mutableIntStateOf(current) }
+        TsuDialog(
+            title = "Your ${activity.word} slot",
+            onDismiss = { editingSlot = false },
+            confirmText = "Save time",
+            dismissText = "Cancel",
+            onConfirm = {
+                scope.launch { container.settings.setSlot(activity, draft) }
+                Haptics.confirm(view)
+                editingSlot = false
+            },
+        ) {
+            val t = LocalTime.of(draft / 60, draft % 60)
+            Stepper(
+                value = formatTime(t, is24),
+                unit = if (is24) null else ampm(t),
+                onMinus = { draft = Math.floorMod(draft - 15, 24 * 60) },
+                onPlus = { draft = Math.floorMod(draft + 15, 24 * 60) },
+            )
+            Text("Starts every day at this time and lasts ${activity.minutes} minutes.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        }
+    }
+}
+
+private fun formatTime(t: LocalTime, is24: Boolean): String =
+    if (is24) t.format(DateTimeFormatter.ofPattern("H:mm")) else t.format(DateTimeFormatter.ofPattern("h:mm"))
+
+private fun ampm(t: LocalTime) = if (t.hour < 12) "AM" else "PM"
+
+@Composable
+private fun TimeTile(time: LocalTime, is24: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            .height(80.dp)
+            .pressScale(interaction)
+            .glass(Corners.CardLarge, fill = Color.White.copy(alpha = 0.14f))
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "${formatTime(time, is24)} ${if (is24) "" else ampm(time)}. Change time" },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RollingNumber(formatTime(time, is24), MaterialTheme.typography.headlineLarge, color = TsuyokuColors.White)
+        if (!is24) Text(" ${ampm(time)}", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+private data class PlanTarget(val name: String, val facts: List<String>, val progress: Float, val action: String)
+
+private fun planTarget(
+    activity: SlotActivity,
+    steps: com.tsuyoku.steps.StepHistory?,
+    stepGoal: Int,
+    runs: List<com.tsuyoku.data.SavedRun>,
+    sessions: List<com.tsuyoku.data.WorkoutSession>,
+    settings: com.tsuyoku.data.AppSettings,
+    plan: com.tsuyoku.trainer.DayPlan?,
+    today: LocalDate,
+): PlanTarget = when (activity) {
+    SlotActivity.WALK -> {
+        val n = steps?.on(today)
+        PlanTarget(
+            "Daily walk",
+            if (n == null) listOf("Steps not set up", "Goal ${"%,d".format(stepGoal)}")
+            else listOf("%,d steps".format(n), "goal %,d".format(stepGoal), "≈ %.1f km".format(StepMath.km(n))),
+            (n ?: 0).toFloat() / max(1, stepGoal),
+            "View steps",
+        )
+    }
+    SlotActivity.RUN -> {
+        val todayM = runs.filter { WorkoutStats.localDate(it.startedAtMs) == today }.sumOf { it.distanceM }
+        val last = runs.maxByOrNull { it.startedAtMs }
+        PlanTarget(
+            "3 km run",
+            listOfNotNull(
+                "${RunMath.formatKm(todayM)} km today",
+                last?.let { "last ${com.tsuyoku.ui.components.formatDuration(it.activeDurationMs)}" },
+                last?.let { "${RunMath.formatPace(RunMath.paceSecPerKm(it.distanceM, it.activeDurationMs))} /km" },
+            ).ifEmpty { listOf("No runs yet") },
+            (todayM / 3000.0).toFloat(),
+            "Start run",
+        )
+    }
+    else -> {
+        val type = if (activity == SlotActivity.PUSH_UPS) ExerciseType.PUSH_UP else ExerciseType.PULL_UP
+        val planned = plan?.takeIf { !it.isRest }?.items?.firstOrNull { it.exercise == type }
+        val goal = Goals.daily(type, settings, plan)
+        val done = WorkoutStats.repsOn(sessions, type, today)
+        PlanTarget(
+            if (planned != null) "${type.label} from today's plan" else "${type.label} goal",
+            listOfNotNull(
+                "$done/$goal reps",
+                planned?.let { "${it.sets} × ${it.reps}" },
+                "${activity.minutes} min",
+            ),
+            done.toFloat() / max(1, goal),
+            "View plan",
+        )
+    }
+}
+
+/** Live time, date and weather on the left; the sun and moon dial on the right. */
+@Composable
+private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState, onShowLocal: () -> Unit, onRetry: () -> Unit) {
+    val context = LocalContext.current
+    val snapshot = (weather as? WeatherState.Ready)?.snapshot
+    Row(Modifier.fillMaxWidth().heightIn(min = 200.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                RollingNumber(formatTime(now.toLocalTime(), is24), MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp), color = TsuyokuColors.White)
+                if (!is24) Text(" ${ampm(now.toLocalTime())}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 3.dp))
+            }
+            Text(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, modifier = Modifier.padding(bottom = 6.dp))
+            when (weather) {
+                WeatherState.NotSetUp -> {
+                    Text("Weather not set up", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
+                    Text("Add a WeatherAPI.com key to show local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                }
+                WeatherState.NeedsLocation -> {
+                    Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    SecondaryButton("Show local weather", onClick = onShowLocal, height = 44.dp, modifier = Modifier.padding(top = 4.dp))
+                    Text("Uses your approximate location.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
+                }
+                WeatherState.Loading -> Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                is WeatherState.Failed -> {
+                    Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text(weather.message, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    SecondaryButton("Try again", onClick = onRetry, height = 44.dp)
+                }
+                is WeatherState.Ready -> {
+                    val w = weather.snapshot
+                    Text("${w.tempC?.roundToInt() ?: "–"}°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text(w.condition ?: "–", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
+                    Text(w.city ?: "Your location", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                        Column {
+                            Text(w.humidity?.let { "$it%" } ?: "–", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp), color = TsuyokuColors.White)
+                            Text("Humidity", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
+                        }
+                        Column {
+                            Text(w.uv?.roundToInt()?.toString() ?: "–", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp), color = TsuyokuColors.White)
+                            Text("UV index", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
+                        }
+                    }
+                }
+            }
+            if (weather !is WeatherState.NotSetUp) {
+                Text(
+                    "Weather by WeatherAPI.com",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = TsuyokuColors.Muted,
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .clickable(role = Role.Button) {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.weatherapi.com/"))) }
+                        }
+                        .padding(top = 8.dp),
+                )
+            }
+        }
+        SkyDial(now, snapshot, is24, Modifier.size(200.dp))
+    }
+}
+
+/**
+ * The 200 dp sun and moon dial: left horizon rising, top highest, right horizon setting, bottom
+ * far below. Each body trails a fading arc and is dimmed below the horizon; both orbit into place
+ * when Home appears. The centre shows the next sunrise or sunset.
+ */
+@Composable
+private fun SkyDial(now: LocalDateTime, snapshot: com.tsuyoku.data.WeatherSnapshot?, is24: Boolean, modifier: Modifier = Modifier) {
+    val today = now.toLocalDate()
+    val astro = snapshot?.astro(today)
+    val sunrise = WeatherParse.time(astro?.sunrise)
+    val sunset = WeatherParse.time(astro?.sunset)
+    val t = now.toLocalTime()
+    val sun = if (sunrise != null && sunset != null) SkyMath.sunAngle(t, sunrise, sunset) else null
+    val moonrise = WeatherParse.time(astro?.moonrise)
+    val moonset = WeatherParse.time(astro?.moonset)
+    val moon = when {
+        moonrise != null && moonset != null -> SkyMath.moonAngle(t, moonrise, moonset)
+        sunrise != null && sunset != null -> SkyMath.moonAngleFromPhase(Instant.now(), t, sunrise, sunset)
+        else -> null
+    }
+    val day = sunrise != null && sunset != null && t >= sunrise && t < sunset
+    val nextName = if (day) "Sunset" else "Sunrise"
+    val nextTime = when {
+        day -> sunset
+        sunrise != null && t < sunrise -> sunrise
+        else -> WeatherParse.time(snapshot?.astro(today.plusDays(1))?.sunrise) ?: sunrise
+    }
+
+    val reduce = rememberReduceMotion()
+    val enter = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!reduce) enter.animateTo(1f, tween(1_600, easing = Orbit)) }
+    val sunDeg by animateFloatAsState((sun ?: 0).toFloat(), tween(800), label = "sun")
+    val moonDeg by animateFloatAsState((moon ?: 0).toFloat(), tween(800), label = "moon")
+    val orbitOffset = (1f - enter.value) * -110f
+
+    Box(
+        modifier.semantics {
+            contentDescription = if (sun == null) "Sun and moon dial: no sunrise data yet" else
+                "Sun ${if (SkyMath.isUp(sun)) "above" else "below"} the horizon, moon ${if (moon != null && SkyMath.isUp(moon)) "above" else "below"}. $nextName at ${nextTime?.let { formatTime(it, is24) } ?: "unknown"}"
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val s = size.width / 200f
+            val c = Offset(size.width / 2, size.height / 2)
+            drawCircle(Color.White.copy(alpha = 0.05f), 100f * s, c)
+            drawCircle(Color.White.copy(alpha = 0.14f), 99.5f * s, c, style = Stroke(1f * s))
+            drawCircle(Color.White.copy(alpha = 0.06f), 74f * s, c)
+            drawCircle(Color.White.copy(alpha = 0.14f), 73.5f * s, c, style = Stroke(1f * s))
+            // Dashed horizon lines, left and right.
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4f * s, 4f * s))
+            drawLine(Color.White.copy(alpha = 0.4f), Offset(-4f * s, c.y), Offset(48f * s, c.y), 2f * s, pathEffect = dash)
+            drawLine(Color.White.copy(alpha = 0.4f), Offset(size.width - 48f * s, c.y), Offset(size.width + 4f * s, c.y), 2f * s, pathEffect = dash)
+
+            if (sun != null) body(sunDeg + orbitOffset, 85f * s, 85.5f * s, 13f * s, Color(0xFFFF8C28), SkyMath.isUp(sun), c) { drawSun(it, 12f * s) }
+            if (moon != null) body(moonDeg + orbitOffset, 63f * s, 63f * s, 12f * s, Color.White, SkyMath.isUp(moon), c) { drawMoon(it, 10f * s) }
+            drawCircle(Color(0xFF2A20CC), 52f * s, c)
+            drawCircle(Color.White.copy(alpha = 0.14f), 51.5f * s, c, style = Stroke(1f * s))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Canvas(Modifier.size(22.dp, 14.dp)) {
+                val p = LogoPaths.path("M1 13H21M6 13A5 5 0 0 1 16 13M11 1V4M3 5L5 7M19 5L17 7")
+                scale(size.width / 22f, pivot = Offset.Zero) { drawPath(p, Color.White, style = Stroke(2f, cap = StrokeCap.Round)) }
+            }
+            Text(nextTime?.let { formatTime(it, is24) + if (is24) "" else " ${ampm(it)}" } ?: "–", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
+            Text(nextName, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.White)
+        }
+    }
+}
+
+/** A body on its orbit at [deg] (clockwise from the top), with a fading trail behind it. */
+private fun DrawScope.body(deg: Float, radius: Float, trailRadius: Float, trailWidth: Float, trail: Color, up: Boolean, c: Offset, draw: DrawScope.(Offset) -> Unit) {
+    val dim = if (up) 1f else 0.55f
+    // Trail: from 110° behind the body up to it, getting stronger towards the body.
+    val segments = 24
+    for (i in 0 until segments) {
+        val f = i / segments.toFloat()
+        val a0 = deg - 110f + 107f * f
+        val alpha = when {
+            f < 0.65f -> 0.45f * (f / 0.65f)
+            else -> 0.45f + 0.55f * ((f - 0.65f) / 0.35f)
+        } * dim
+        drawArc(
+            trail.copy(alpha = alpha.coerceIn(0f, 1f) * 0.8f),
+            startAngle = a0 - 90f,
+            sweepAngle = 107f / segments + 0.6f,
+            useCenter = false,
+            topLeft = Offset(c.x - trailRadius, c.y - trailRadius),
+            size = Size(trailRadius * 2, trailRadius * 2),
+            style = Stroke(trailWidth),
+        )
+    }
+    val rad = Math.toRadians((deg - 90f).toDouble())
+    val p = Offset(c.x + radius * cos(rad).toFloat(), c.y + radius * sin(rad).toFloat())
+    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint().apply { alpha = dim })
+    draw(p)
+    drawContext.canvas.restore()
+}
+
+private fun DrawScope.drawSun(at: Offset, r: Float) {
+    drawCircle(Brush.radialGradient(listOf(Color(0x66FF9D3C), Color.Transparent), at, r * 1.8f), r * 1.8f, at)
+    drawCircle(Color(0xFFFFD45C), r * 7f / 14f, at)
+    val k = r / 14f
+    translate(at.x - 14f * k, at.y - 14f * k) {
+        val rays = LogoPaths.path("M14 1V4M14 24V27M1 14H4M24 14H27M5 5L7 7M21 21L23 23M5 23L7 21M21 7L23 5")
+        scale(k, pivot = Offset.Zero) { drawPath(rays, Color(0xFFFFD45C), style = Stroke(2.4f, cap = StrokeCap.Round)) }
+    }
+}
+
+private fun DrawScope.drawMoon(at: Offset, r: Float) {
+    drawCircle(Brush.radialGradient(listOf(Color(0x55FFFFFF), Color.Transparent), at, r * 1.8f), r * 1.8f, at)
+    val k = r / 14f
+    translate(at.x - 14f * k, at.y - 14f * k) {
+        val crescent = LogoPaths.path("M18 3A11.5 11.5 0 1 0 25 20A10 10 0 0 1 18 3Z")
+        scale(k, pivot = Offset.Zero) { drawPath(crescent, Color(0xFFEEF0FF), style = Fill) }
+    }
+}
+
+/** 48 ticks over a 270° arc; lit (lime) up to [percent], with the number rolling in the middle. */
+@Composable
+private fun TickDial(percent: Int, label: String, modifier: Modifier = Modifier) {
+    val lit = (percent / 100f * 48).roundToInt().coerceIn(0, 48)
+    val colors = (0 until 48).map { k ->
+        animateColorAsState(if (k < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.2f), tween(250, delayMillis = k * 12), label = "tick").value
+    }
+    Box(modifier.semantics { contentDescription = "$percent percent $label" }) {
+        Canvas(Modifier.fillMaxSize()) {
+            val s = size.width / 270f
+            val c = Offset(135f * s, 135f * s)
+            for (k in 0 until 48) {
+                val a = Math.toRadians(135.0 + k * 270.0 / 47.0)
+                val ca = cos(a).toFloat()
+                val sa = sin(a).toFloat()
+                drawLine(colors[k], Offset(c.x + 106f * s * ca, c.y + 106f * s * sa), Offset(c.x + 128f * s * ca, c.y + 128f * s * sa), 9f * s, cap = StrokeCap.Round)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 50.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                RollingNumber(percent.toString(), MaterialTheme.typography.headlineLarge, color = TsuyokuColors.White)
+                Text("%", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.White)
+        }
+    }
+}
+
+@Composable
+private fun MiniCard(title: String, value: String, progress: Float, onClick: () -> Unit) {
+    val fill by animateFloatAsState(progress.coerceIn(0f, 1f), tween(500), label = "mini")
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 45.dp)
+            .pressScale(interaction)
+            .glass(Corners.Chip)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(title, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp), color = TsuyokuColors.White)
+        }
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.2f))) {
+            Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(TsuyokuColors.Lime))
+        }
+    }
+}
+
+/** Seven days ending today; tap one to see its score in the dial and cards. */
+@Composable
+private fun WeekStrip(days: List<LocalDate>, scores: List<Int>, picked: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        days.forEachIndexed { i, day ->
+            val on = i == picked
+            val color by animateColorAsState(if (on) TsuyokuColors.Lime else Color.White.copy(alpha = 0.55f), tween(250), label = "weekBar")
+            val h by animateFloatAsState(scores[i] / 100f, tsuSpring(), label = "weekH")
+            val name = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            Column(
+                Modifier
+                    .weight(1f)
+                    .height(64.dp)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onPick(i) }
+                    .semantics { contentDescription = "$name: ${scores[i]} percent"; selected = on },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().fillMaxHeight(h.coerceIn(0f, 1f)).background(color))
+                }
+                Text(name, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.White, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
