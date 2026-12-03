@@ -14,9 +14,27 @@ Resume from the first item that isn't done.
 - [x] Part C: UI polish (+ wheel pickers for age, height, weight)
 - [x] Part D: tab switching
 - [ ] Part E1: Daybreak animation
-- [ ] Part E2: intro zoom fix
+- [x] Part E2: intro zoom fix (done before E1 because it's a visible bug on every launch)
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Part E2: intro zoom fix
+- Cause: the app underneath was only composed when the zoom began, so its first (slow) frame
+  landed in the middle of the zoom and the time-based timeline jumped past it. On a cold start the
+  zoom was often never seen.
+- Now the app content is composed and drawn (hidden inside a tiny circle) from the very first intro
+  frame. The zoom waits until that content has actually drawn once before it starts.
+- The timeline runs on frame callbacks with a cap on how much time one frame may advance (250 ms
+  while the logo draws, 50 ms during the zoom). A long frame now slows the zoom slightly instead
+  of skipping it.
+- Progress is read only in the draw and layer phases (Canvas draw lambda, graphicsLayer and
+  drawWithContent), so the 60/120 frames per second of the intro don't recompose anything.
+- A full-screen tap layer sits above everything during the intro: tap to skip, and taps can't fall
+  through to the app underneath.
+- Tested on the emulator with cold starts (force-stop, then launch, with a screencap burst):
+  normal launch shows the word growing with Home visible inside the O, then Home revealed
+  through the circle; first launch (setup not done) opens onto "Pick your top 3". Not tested on
+  the phone yet.
 
 ## Part D: tab switching
 - The four tabs now live side by side in a HorizontalPager with all of them kept composed (no

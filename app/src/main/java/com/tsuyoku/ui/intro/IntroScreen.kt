@@ -1,5 +1,9 @@
 package com.tsuyoku.ui.intro
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -132,39 +136,53 @@ private fun fit(size: Size): Fit {
  * switch whose track turns lime, then becomes the O again; then the drawing zooms 34× into the
  * O while [content] appears through a circle growing out of it, scaling up from 0.55. A tap
  * skips straight to the zoom. With [play] false, [content] is shown at once.
+ *
+ * So the zoom is always seen, even on a slow first frame: [content] is composed and drawn
+ * (clipped to an invisible circle) from the very first frame, the zoom only starts once it has
+ * drawn, the timeline runs on the frame clock and during the zoom each frame advances it at most
+ * 50 ms (a long frame slows the zoom down instead of skipping it), and progress is only read in the draw and
+ * layer phases, so nothing recomposes while it plays. [content] keeps its place in the tree, so
+ * it isn't recreated when the intro ends.
  */
 @Composable
 fun IntroHost(play: Boolean, content: @Composable () -> Unit) {
     var done by rememberSaveable { mutableStateOf(!play) }
-    val progress = remember { Animatable(if (play) 0f else 1f) }
-    val scope = rememberCoroutineScope()
+    val progress = remember { mutableFloatStateOf(if (play) 0f else 1f) }
+    val contentDrawn = remember { mutableStateOf(false) }
+    val skip = remember { mutableStateOf(false) }
     val mark = remember { Trace(LogoPaths.FULL) }
 
     LaunchedEffect(Unit) {
         if (done) return@LaunchedEffect
-        progress.animateTo(ZOOM_TO, tween(((ZOOM_TO - progress.value) * LOOP_MS).toInt(), easing = LinearEasing))
+        var last = withFrameNanos { it }
+        /** [maxStepMs] caps how far one frame can move the timeline (a long frame slows it instead). */
+        suspend fun runTo(target: Float, durationMs: Float, maxStepMs: Float) {
+            val from = progress.floatValue
+            var t = 0f
+            while (t < durationMs) {
+                val now = withFrameNanos { it }
+                t += ((now - last) / 1_000_000f).coerceAtMost(maxStepMs)
+                last = now
+                if (skip.value && target == ZOOM_FROM) break
+                progress.floatValue = from + (target - from) * (t / durationMs).coerceAtMost(1f)
+            }
+            progress.floatValue = target
+        }
+        // Drawing the T, the word and the switch (0 to 6.12 s).
+        runTo(ZOOM_FROM, (ZOOM_FROM - progress.floatValue) * LOOP_MS, maxStepMs = 250f)
+        // Wait until the app behind has really drawn, then give it a frame to settle.
+        snapshotFlow { contentDrawn.value }.first { it }
+        last = withFrameNanos { it }
+        // The zoom through the O (0.9 s, never skipped).
+        runTo(ZOOM_TO, (ZOOM_TO - ZOOM_FROM) * LOOP_MS, maxStepMs = 50f)
         delay(END_MS - (ZOOM_TO * LOOP_MS).toLong())
         done = true
     }
 
-    val p = progress.value
     Box(Modifier.fillMaxSize()) {
         if (!done) {
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .semantics { contentDescription = "Tsuyoku" }
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        // Skip to the zoom, so the app still opens out of the O.
-                        if (progress.value < ZOOM_FROM) scope.launch {
-                            progress.stop()
-                            progress.snapTo(ZOOM_FROM)
-                            progress.animateTo(ZOOM_TO, tween(((ZOOM_TO - ZOOM_FROM) * LOOP_MS).toInt(), easing = LinearEasing))
-                            delay(END_MS - (ZOOM_TO * LOOP_MS).toLong())
-                            done = true
-                        }
-                    },
-            ) {
+            Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Tsuyoku" }) {
+                val p = progress.floatValue
                 drawRect(TsuyokuColors.Blue)
                 val f = fit(size)
                 val z = 1f + 33f * zoomProgress(p)
@@ -177,35 +195,45 @@ fun IntroHost(play: Boolean, content: @Composable () -> Unit) {
                 }) { drawIntro(p, mark) }
             }
         }
-        if (done || p >= ZOOM_FROM) {
-            val zp = if (done) 1f else zoomProgress(p)
-            // The hole fades in over the first 2% of the zoom (68-70%).
-            val holeAlpha = if (done) 1f else ((p - ZOOM_FROM) / 0.02f).coerceIn(0f, 1f)
+        // The app, always composed here; during the intro it shows only through the growing circle.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (done) Modifier else Modifier
+                        .drawWithContent {
+                            val p = progress.floatValue
+                            val zp = zoomProgress(p)
+                            // Before the zoom the circle has no size: drawn (so it's ready) but invisible.
+                            val holeAlpha = ((p - ZOOM_FROM) / 0.02f).coerceIn(0f, 1f)
+                            val f = fit(size)
+                            val cover = max(
+                                max(hypot(f.ox, f.oy), hypot(size.width - f.ox, f.oy)),
+                                max(hypot(f.ox, size.height - f.oy), hypot(size.width - f.ox, size.height - f.oy)),
+                            )
+                            val r = if (holeAlpha <= 0f) 0.01f else 17f * f.s + (cover - 17f * f.s) * zp
+                            val circle = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(f.ox, f.oy), r)) }
+                            clipPath(circle) { this@drawWithContent.drawContent() }
+                            if (!contentDrawn.value) contentDrawn.value = true
+                        }
+                        .graphicsLayer {
+                            val p = progress.floatValue
+                            val f = fit(size)
+                            val sc = 0.55f + 0.45f * zoomProgress(p)
+                            scaleX = sc
+                            scaleY = sc
+                            alpha = ((p - ZOOM_FROM) / 0.02f).coerceIn(0f, 1f).coerceAtLeast(0.01f)
+                            transformOrigin = TransformOrigin(f.ox / size.width, f.oy / size.height)
+                        },
+                ),
+        ) { content() }
+        if (!done) {
+            // On top during the intro: the app underneath can't be touched yet; a tap skips to the zoom.
             Box(
                 Modifier
                     .fillMaxSize()
-                    .then(
-                        if (done) Modifier else Modifier
-                            .graphicsLayer { alpha = holeAlpha }
-                            .drawWithContent {
-                                val f = fit(size)
-                                val cover = max(
-                                    max(hypot(f.ox, f.oy), hypot(size.width - f.ox, f.oy)),
-                                    max(hypot(f.ox, size.height - f.oy), hypot(size.width - f.ox, size.height - f.oy)),
-                                )
-                                val r = 17f * f.s + (cover - 17f * f.s) * zp
-                                val circle = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(f.ox, f.oy), r)) }
-                                clipPath(circle) { this@drawWithContent.drawContent() }
-                            }
-                            .graphicsLayer {
-                                val f = fit(size)
-                                val sc = 0.55f + 0.45f * zp
-                                scaleX = sc
-                                scaleY = sc
-                                transformOrigin = TransformOrigin(f.ox / size.width, f.oy / size.height)
-                            },
-                    ),
-            ) { content() }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { skip.value = true },
+            )
         }
     }
 }
