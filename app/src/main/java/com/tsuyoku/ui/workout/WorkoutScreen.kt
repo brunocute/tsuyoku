@@ -1,0 +1,555 @@
+package com.tsuyoku.ui.workout
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tsuyoku.appContainer
+import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.Goals
+import com.tsuyoku.data.WorkoutStats
+import com.tsuyoku.muscleup.MuscleUpSteps
+import com.tsuyoku.trainer.TrainerPlan
+import com.tsuyoku.ui.components.ChartRange
+import com.tsuyoku.ui.components.Corners
+import com.tsuyoku.ui.components.GlassCard
+import com.tsuyoku.ui.components.Haptics
+import com.tsuyoku.ui.components.NavClearance
+import com.tsuyoku.ui.components.PrimaryButton
+import com.tsuyoku.ui.components.RangeToggle
+import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.SecondaryButton
+import com.tsuyoku.ui.components.Stepper
+import com.tsuyoku.ui.components.TabFrame
+import com.tsuyoku.ui.components.TsuDialog
+import com.tsuyoku.ui.components.glass
+import com.tsuyoku.ui.components.pressScale
+import com.tsuyoku.ui.components.rememberReduceMotion
+import com.tsuyoku.ui.home.RepChart
+import com.tsuyoku.ui.home.RepPeriod
+import com.tsuyoku.ui.theme.TsuyokuColors
+import com.tsuyoku.ui.theme.tsuSpring
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+private const val LEVELS = 12
+private const val HOLD_MS = 600L
+
+/**
+ * The Workout tab (Reps.dc.html): your three favourite workouts as chips (hold one to change
+ * it), a big rolling count, percent of today's goal, a block chart per period, stats and the
+ * main action: the camera counter, or logging by hand. All numbers come from saved sets.
+ */
+@Composable
+fun WorkoutScreen(
+    onStartCounter: (ExerciseType) -> Unit,
+    onHistory: () -> Unit,
+    onMuscleUpSteps: () -> Unit,
+) {
+    val context = LocalContext.current
+    val container = context.appContainer
+    val log by container.workouts.log.collectAsStateWithLifecycle()
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    val progress by container.progress.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val reduce = rememberReduceMotion()
+    val today = LocalDate.now()
+
+    var slot by rememberSaveable { mutableIntStateOf(0) }
+    var range by rememberSaveable { mutableStateOf(ChartRange.WEEK) }
+    var editing by remember { mutableStateOf<Int?>(null) }
+    var showGoal by rememberSaveable { mutableStateOf(false) }
+    var showLog by rememberSaveable { mutableStateOf(false) }
+
+    val favourites = settings.favourites
+    val type = favourites.getOrElse(slot) { favourites.first() }
+    var picked by rememberSaveable(range, type) { mutableStateOf(RepChart.defaultSelection(range)) }
+
+    val periods = RepChart.periods(log.sessions, type, range, today)
+    val selected = picked?.takeIf { it in periods.indices }
+    val value = selected?.let { periods[it].reps } ?: periods.sumOf { it.reps }
+    val setsInView = selected?.let { periods[it].sets } ?: periods.sumOf { it.sets }
+    val sets = log.sessions.filter { it.type == type }
+    val best = WorkoutStats.bestSet(log.sessions, type)
+    val streak = WorkoutStats.streakDays(sets.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet(), today)
+    val todayAmount = WorkoutStats.repsOn(log.sessions, type, today)
+    val plan = progress.trainer.startedOnEpochDay?.let {
+        val next = MuscleUpSteps.firstOrNull { s -> s.id !in progress.completedSteps }?.title
+        TrainerPlan.weekPlan(progress.trainer, today, log.sessions, next).firstOrNull { p -> p.date == today }
+    }
+    val goal = Goals.daily(type, settings, plan)
+    val planned = Goals.plannedReps(plan, type) != null
+
+    // Clear and fill: switching workout or range drops lit blocks and numbers to zero at once,
+    // then after 150 ms counts back up (8 steps over 520 ms, easing out) while blocks relight
+    // from the bottom. Each switch restarts this, so quick switching never leaves stale values.
+    var draining by remember { mutableStateOf(false) }
+    var k by remember { mutableFloatStateOf(1f) }
+    var firstRun by remember { mutableStateOf(true) }
+    LaunchedEffect(type, range) {
+        if (firstRun || reduce) {
+            firstRun = false
+            return@LaunchedEffect
+        }
+        draining = true
+        k = 0f
+        delay(150)
+        draining = false
+        for (n in 1..8) {
+            delay(65)
+            val f = n / 8f
+            k = 1f - (1f - f) * (1f - f)
+        }
+    }
+    fun scaled(n: Int) = (n * k).roundToInt()
+
+    val whenText = if (selected == null || selected == RepChart.defaultSelection(range)) {
+        if (range == ChartRange.MONTH) "this week" else "today"
+    } else "on ${periods[selected].label}"
+
+    Box(Modifier.fillMaxSize()) {
+        TabFrame("Workout", trailing = { RangeToggle(range, onSelect = { range = it }) }) {
+            // Favourites, with the hint and a way to History.
+            Column {
+                FavouriteChips(
+                    favourites = favourites,
+                    slot = slot,
+                    onSelect = { slot = it },
+                    onHold = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        editing = it
+                    },
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Hold a workout to change it", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button, onClick = onHistory),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "History",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                            color = TsuyokuColors.White,
+                            modifier = Modifier.glass(Corners.Chip).padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            // Count, caption and the lime goal box.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    RollingNumber(scaled(value).toString(), MaterialTheme.typography.displayLarge, color = TsuyokuColors.White)
+                    Text("${type.unitPlural} $whenText", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White)
+                    Text(if (type.camera) "Counted by camera" else "Logged by hand", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                }
+                val boxInteraction = remember { MutableInteractionSource() }
+                Column(
+                    Modifier
+                        .pressScale(boxInteraction)
+                        .clip(RoundedCorner16)
+                        .background(TsuyokuColors.Lime)
+                        .clickable(interactionSource = boxInteraction, indication = null, role = Role.Button) { showGoal = true }
+                        .semantics { contentDescription = "${(todayAmount * 100 / max(1, goal))} percent of today's goal of $goal. Change goal" }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    RollingNumber("${scaled(todayAmount * 100 / max(1, goal))}%", MaterialTheme.typography.headlineSmall, color = TsuyokuColors.Ink)
+                    Text("of daily goal", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Ink)
+                }
+            }
+
+            if (type == ExerciseType.MUSCLE_UP) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("The muscle-up counter is in beta.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted, modifier = Modifier.weight(1f))
+                    SecondaryButton("Muscle-up steps", onClick = onMuscleUpSteps, height = 44.dp)
+                }
+            }
+
+            BlockChart(
+                periods = periods,
+                type = type,
+                selected = selected,
+                draining = draining,
+                onSelect = { picked = if (picked == it && range == ChartRange.DAY) null else it },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+
+            GlassCard(padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    StatBlock(scaled(setsInView).toString(), if (setsInView == 1) "Set" else "Sets")
+                    StatBlock(scaled(best).toString(), "Best set")
+                    StatBlock(streak.toString(), "Day streak")
+                }
+            }
+
+            PrimaryButton(
+                text = when {
+                    type.camera -> "Start set"
+                    type.seconds -> "Log seconds"
+                    else -> "Log reps"
+                },
+                onClick = { if (type.camera) onStartCounter(type) else showLog = true },
+            )
+        }
+
+        ChangeWorkoutSheet(
+            slot = editing,
+            favourites = favourites,
+            onPick = { newType ->
+                val s = editing ?: return@ChangeWorkoutSheet
+                scope.launch { container.settings.replaceFavourite(s, newType) }
+                slot = s
+                editing = null
+            },
+            onClose = { editing = null },
+        )
+    }
+
+    if (showGoal) {
+        var draft by remember(type) { mutableIntStateOf(settings.goals[type] ?: type.defaultGoal) }
+        TsuDialog(
+            title = "Daily goal for ${type.label.lowercase()}",
+            onDismiss = { showGoal = false },
+            confirmText = "Save goal",
+            dismissText = "Cancel",
+            onConfirm = {
+                scope.launch { container.settings.setGoal(type, draft) }
+                Haptics.confirm(view)
+                showGoal = false
+            },
+        ) {
+            Stepper(
+                value = draft.toString(),
+                unit = if (type.seconds) "s" else "reps",
+                onMinus = { draft = Goals.clamp(type, draft - Goals.step(type)) },
+                onPlus = { draft = Goals.clamp(type, draft + Goals.step(type)) },
+            )
+            if (planned) {
+                Text(
+                    "Today's trainer plan sets this goal ($goal). Yours applies on days the plan doesn't cover ${type.label.lowercase()}.",
+                    style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
+                )
+            }
+        }
+    }
+
+    if (showLog) {
+        val unitStep = if (type.seconds) 5 else 1
+        var amount by remember(type) { mutableIntStateOf(if (type.seconds) 30 else 10) }
+        TsuDialog(
+            title = if (type.seconds) "Log plank" else "Log ${type.label.lowercase()}",
+            onDismiss = { showLog = false },
+            confirmText = "Save",
+            dismissText = "Cancel",
+            onConfirm = {
+                scope.launch { container.workouts.logByHand(type, amount) }
+                Haptics.confirm(view)
+                showLog = false
+            },
+        ) {
+            Stepper(
+                value = amount.toString(),
+                unit = if (type.seconds) "s" else "reps",
+                onMinus = { amount = max(unitStep, amount - unitStep) },
+                onPlus = { amount = minOf(if (type.seconds) 3_600 else 999, amount + unitStep) },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (add in if (type.seconds) listOf(15, 30, 60) else listOf(5, 10, 20)) {
+                    SecondaryButton("+$add", onClick = { amount = minOf(if (type.seconds) 3_600 else 999, amount + add) }, modifier = Modifier.weight(1f), height = 44.dp)
+                }
+            }
+            Text("Saved as one set, like a counted one, and shown in History.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        }
+    }
+}
+
+private val RoundedCorner16 = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+
+@Composable
+private fun StatBlock(value: String, label: String) {
+    Column {
+        RollingNumber(value, MaterialTheme.typography.headlineSmall.copy(fontSize = 23.sp), color = TsuyokuColors.White)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
+    }
+}
+
+/**
+ * Three chips with a white highlight that slides to the selected one. A tap selects; holding
+ * for 600 ms (a lime bar fills along the bottom) changes that slot's workout.
+ */
+@Composable
+private fun FavouriteChips(
+    favourites: List<ExerciseType>,
+    slot: Int,
+    onSelect: (Int) -> Unit,
+    onHold: (Int) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    BoxWithConstraints(Modifier.fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(4.dp)) {
+        val chipWidth = maxWidth / 3
+        val x by animateDpAsState(chipWidth * slot, tsuSpring(), label = "chipHighlight")
+        Box(Modifier.offset(x = x).width(chipWidth).height(46.dp).background(TsuyokuColors.White, Corners.Chip))
+        Row {
+            favourites.forEachIndexed { i, type ->
+                val on = i == slot
+                val fg by animateColorAsState(if (on) TsuyokuColors.Ink else TsuyokuColors.White, tween(300), label = "chipFg")
+                val charge = remember { Animatable(0f) }
+                var held by remember { mutableStateOf(false) }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(Corners.Chip)
+                        .pointerInput(i) {
+                            detectTapGestures(
+                                onPress = {
+                                    held = false
+                                    val hold = scope.launch {
+                                        charge.snapTo(0f)
+                                        charge.animateTo(1f, tween(HOLD_MS.toInt(), easing = LinearEasing))
+                                        held = true
+                                        onHold(i)
+                                    }
+                                    tryAwaitRelease()
+                                    hold.cancel()
+                                    scope.launch { charge.snapTo(0f) }
+                                },
+                                onTap = { if (!held) onSelect(i) },
+                            )
+                        }
+                        .semantics {
+                            role = Role.Tab
+                            selected = on
+                            contentDescription = type.label
+                            onClick(label = "Select") { onSelect(i); true }
+                            onLongClick(label = "Change workout") { onHold(i); true }
+                            customActions = listOf(CustomAccessibilityAction("Change workout") { onHold(i); true })
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(type.chip, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = fg, maxLines = 1)
+                    if (charge.value > 0f) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .graphicsLayer {
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    scaleX = charge.value
+                                }
+                                .background(TsuyokuColors.Lime, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One column per period, 12 rounded blocks each. Unlit blocks (white 13%) are always there; lit
+ * ones are white, lime in the selected column. Clearing is fast (80 ms, all together); filling
+ * runs bottom-up, 32 ms per level, 160 ms each.
+ */
+@Composable
+private fun BlockChart(
+    periods: List<RepPeriod>,
+    type: ExerciseType,
+    selected: Int?,
+    draining: Boolean,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val top = max(1, periods.maxOfOrNull { it.reps } ?: 0)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        periods.forEachIndexed { i, period ->
+            val lit = if (period.reps > 0) max(1, (period.reps.toFloat() / top * LEVELS).roundToInt()) else 0
+            val on = selected == null || selected == i
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onSelect(i) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "${period.description}: ${period.reps} ${type.unitPlural}"
+                        this.selected = selected == i
+                    },
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (row in 0 until LEVELS) {
+                    val level = LEVELS - 1 - row // 0 is the bottom block
+                    val isLit = !draining && level < lit
+                    val target = when {
+                        !isLit -> TsuyokuColors.Unlit
+                        on -> TsuyokuColors.Lime
+                        else -> TsuyokuColors.White
+                    }
+                    val color by animateColorAsState(
+                        target,
+                        if (draining) tween(80) else tween(160, delayMillis = level * 32),
+                        label = "block",
+                    )
+                    Box(Modifier.weight(1f).fillMaxWidth().background(color, Corners.Block))
+                }
+                Text(
+                    period.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TsuyokuColors.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** The sheet that replaces a favourite: all eight workouts; picking one in another slot swaps them. */
+@Composable
+private fun ChangeWorkoutSheet(
+    slot: Int?,
+    favourites: List<ExerciseType>,
+    onPick: (ExerciseType) -> Unit,
+    onClose: () -> Unit,
+) {
+    var lastSlot by remember { mutableIntStateOf(0) }
+    if (slot != null) lastSlot = slot
+    val shown = slot != null
+    AnimatedVisibility(shown, enter = fadeIn(tween(250)), exit = fadeOut(tween(200))) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0xA6080628))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+                .semantics { contentDescription = "Close" },
+        )
+    }
+    AnimatedVisibility(
+        shown,
+        enter = slideInVertically(tsuSpring()) { it / 3 } + fadeIn(tween(200)),
+        exit = slideOutVertically(tween(200)) { it / 3 } + fadeOut(tween(150)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier
+                    .navigationBarsPadding()
+                    .padding(start = 12.dp, end = 12.dp, bottom = NavClearance - 4.dp)
+                    .fillMaxWidth()
+                    .background(TsuyokuColors.Ink, Corners.Sheet)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Replace ${favourites.getOrNull(lastSlot)?.chip ?: ""}",
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                    color = TsuyokuColors.White,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                ExerciseType.entries.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { type ->
+                            val current = favourites.getOrNull(lastSlot) == type
+                            val inOther = !current && type in favourites
+                            val interaction = remember { MutableInteractionSource() }
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(52.dp)
+                                    .pressScale(interaction)
+                                    .clip(Corners.Chip)
+                                    .background(
+                                        when {
+                                            current -> TsuyokuColors.Lime
+                                            inOther -> Color(0xFF3A36A8)
+                                            else -> Color(0xFF242060)
+                                        },
+                                    )
+                                    .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onPick(type) }
+                                    .semantics { contentDescription = type.pickerLabel + if (inOther) ", swaps with its slot" else "" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(type.chip, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = if (current) TsuyokuColors.Ink else TsuyokuColors.White)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

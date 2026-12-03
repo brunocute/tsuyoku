@@ -32,7 +32,7 @@ import com.tsuyoku.ui.components.AppTab
 import com.tsuyoku.ui.components.TabFrame
 import com.tsuyoku.ui.history.HistoryScreen
 import com.tsuyoku.ui.home.ExercisePickerScreen
-import com.tsuyoku.ui.home.HomeScreen
+import com.tsuyoku.ui.workout.WorkoutScreen
 import com.tsuyoku.ui.main.MainScreen
 import com.tsuyoku.ui.theme.TsuyokuColors
 import com.tsuyoku.water.WaterScreen
@@ -114,10 +114,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             MainScreen(requestedTab = requestedTab, onTabHandled = { requestedTab = null }) { tab, select ->
                 when (tab) {
                     AppTab.HOME -> PendingTab("Tsuyoku")
-                    AppTab.WORKOUT -> HomeScreen(
-                        exercise = homeExercise,
-                        onStartSet = { type -> counterRoute(type)?.let { nav.openFrom(entry, it) } },
-                        onPickExercise = { nav.openFrom(entry, Routes.EXERCISES) },
+                    AppTab.WORKOUT -> WorkoutScreen(
+                        onStartCounter = { type -> counterRoute(type)?.let { nav.openFrom(entry, it) } },
+                        onHistory = { nav.openFrom(entry, Routes.HISTORY) },
+                        onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
                     )
                     AppTab.STEPS -> PendingTab("Steps")
                     AppTab.WATER -> WaterScreen()
