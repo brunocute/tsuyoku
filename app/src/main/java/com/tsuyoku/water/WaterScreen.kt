@@ -2,6 +2,10 @@ package com.tsuyoku.water
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -65,7 +69,6 @@ import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.components.TsuDialog
 import com.tsuyoku.ui.components.pressScale
-import com.tsuyoku.ui.components.rememberSteppedCount
 import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -76,6 +79,9 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
+
+/** Each bottle holds a litre; more than that fills the next bottle. */
+private const val BOTTLE_ML = 1000
 
 /** Amounts on the Water tab (Water.dc.html). */
 private val Amounts = listOf(150, 250, 500, 750)
@@ -95,16 +101,46 @@ fun WaterScreen() {
     val pct = (WaterStats.progress(total, log.goalMl) * 100).toInt()
     var amount by rememberSaveable { mutableIntStateOf(250) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
-    val shownTotal = rememberSteppedCount(total)
+    // Rolls once to the new total: each place glides in its own time (units fastest).
+    val shownTotal = total
+    var pourKey by remember { mutableIntStateOf(0) }
 
     TabFrame("Water", trailing = {
         HeaderChip("$pct% of goal", onClick = { showDetails = true }, modifier = Modifier.semantics { contentDescription = "$pct percent of goal. Goal, today's drinks and history" })
     }) {
-        WaterBottle(
-            fraction = WaterStats.progress(total, log.goalMl),
-            contentDescription = "Water bottle, $pct percent of your daily goal",
-            modifier = Modifier.weight(1f, fill = false).heightIn(min = 160.dp, max = 352.dp).align(Alignment.CenterHorizontally),
-        )
+        // One 1 L bottle per litre drunk today; swipe between them. A new log scrolls to the bottle
+        // that receives it, which then pours.
+        val bottles = maxOf(1, (total + BOTTLE_ML - 1) / BOTTLE_ML)
+        val pager = rememberPagerState(initialPage = bottles - 1) { bottles }
+        LaunchedEffect(bottles) { if (pager.currentPage != bottles - 1) pager.animateScrollToPage(bottles - 1) }
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f, fill = false).heightIn(min = 160.dp, max = 352.dp).fillMaxWidth(),
+            pageSpacing = 16.dp,
+            beyondViewportPageCount = 1,
+        ) { i ->
+            val inBottle = (total - i * BOTTLE_ML).coerceIn(0, BOTTLE_ML)
+            val receiving = i == bottles - 1
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                WaterBottle(
+                    fraction = inBottle / BOTTLE_ML.toFloat(),
+                    contentDescription = "Bottle ${i + 1} of $bottles, $inBottle of $BOTTLE_ML ml. $pct percent of your daily goal",
+                    pourKey = if (receiving) pourKey else 0,
+                )
+            }
+        }
+        if (bottles > 1) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                repeat(bottles) { i ->
+                    val on = i == pager.currentPage
+                    val w by animateDpAsState(if (on) 18.dp else 6.dp, label = "bottleDot")
+                    Box(
+                        Modifier.padding(horizontal = 3.dp).height(6.dp).width(w).clip(Corners.Button)
+                            .background(if (on) TsuyokuColors.Lime else TsuyokuColors.GlassBorder),
+                    )
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
             RollingNumber(shownTotal.toString(), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
             Text("  of ${log.goalMl} ml", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 7.dp))
@@ -136,6 +172,7 @@ fun WaterScreen() {
         PrimaryButton(
             "Log $amount ml",
             onClick = {
+                pourKey++
                 scope.launch { repo.add(amount) }
                 Haptics.confirm(view)
             },

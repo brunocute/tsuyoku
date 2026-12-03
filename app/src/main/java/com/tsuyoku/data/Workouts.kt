@@ -23,8 +23,10 @@ enum class ExerciseType(
     val camera: Boolean,
     /** Daily goal until the user sets one (or the trainer plans one). */
     val defaultGoal: Int,
-    /** Measured in seconds rather than reps (plank). */
-    val seconds: Boolean = false,
+    /** What one unit is: a rep, a second (plank) or a minute (running, brisk walking). */
+    val measure: Measure = Measure.REPS,
+    /** How an amount reads in a caption when it isn't one: "push-ups", "minutes of running". */
+    private val plural: String = label.lowercase(),
 ) {
     PUSH_UP("Push-ups", "push-up", "Push-ups", "Push-ups", camera = true, defaultGoal = 50),
     PULL_UP("Pull-ups", "pull-up", "Pull-ups", "Pull-ups", camera = true, defaultGoal = 15),
@@ -33,12 +35,36 @@ enum class ExerciseType(
     SIT_UP("Sit-ups", "sit-up", "Sit-ups", "Sit-ups", camera = false, defaultGoal = 40),
     DIP("Dips", "dip", "Dips", "Dips", camera = false, defaultGoal = 30),
     LUNGE("Lunges", "lunge", "Lunges", "Lunges", camera = false, defaultGoal = 40),
-    PLANK("Plank", "second of plank", "Plank", "Plank", camera = false, defaultGoal = 90, seconds = true);
+    PLANK("Plank", "second of plank", "Plank", "Plank", camera = false, defaultGoal = 90, measure = Measure.SECONDS, plural = "seconds of plank"),
+    RUNNING("Running", "minute of running", "Running", "Running", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of running"),
+    BRISK_WALK("Brisk walk", "minute of brisk walking", "Brisk walk", "Brisk walk", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of brisk walking");
 
-    /** How an amount reads in a caption: "push-ups", "seconds of plank". */
-    val unitPlural: String get() = if (seconds) "seconds of plank" else label.lowercase()
+    /** Measured in seconds rather than reps (plank). */
+    val seconds: Boolean get() = measure == Measure.SECONDS
+
+    val unitPlural: String get() = plural
 
     fun amount(n: Int): String = if (n == 1) singular else unitPlural
+}
+
+/** The unit a workout is counted in, with the steps and limits its pickers use. */
+enum class Measure(
+    /** Short unit beside a number: "reps", "s", "min". */
+    val short: String,
+    /** Largest amount for one set or a daily goal. */
+    val max: Int,
+    /** Step for the goal picker. */
+    val goalStep: Int,
+    /** Step for the log picker's − and +. */
+    val logStep: Int,
+    /** First amount the log picker shows. */
+    val logStart: Int,
+    /** The quick-add buttons in the log picker. */
+    val quickAdds: List<Int>,
+) {
+    REPS("reps", 1_000, 5, 1, 10, listOf(5, 10, 20)),
+    SECONDS("s", 3_600, 15, 5, 30, listOf(15, 30, 60)),
+    MINUTES("min", 600, 5, 1, 20, listOf(5, 10, 15)),
 }
 
 /** One set counted by the camera. */

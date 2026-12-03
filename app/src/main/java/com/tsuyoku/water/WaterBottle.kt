@@ -1,6 +1,10 @@
 package com.tsuyoku.water
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -76,21 +80,49 @@ private val WobbleB = listOf(0f to 0f, .40f to -4f, .75f to 3f, 1f to -1f)
  * The glass bottle from the mockup, filled to [fraction] of the goal. The water is only a little
  * darker than the screen, with two gentle waves, a thin light surface line and six small bubbles
  * rising from the bottom of the water to its surface. Each takes 4.4-5.5 s whatever the level, so
- * they move slower when the water is low. Animates only while the screen is resumed; still when
- * system animations are off.
+ * they move slower when the water is low. Each time [pourKey] changes, the cap lifts, a stream
+ * pours in from above, the level rises and the surface sloshes (a damped spring) until it
+ * settles. Animates only while the screen is resumed; still when system animations are off.
  */
 @Composable
-fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier = Modifier) {
+fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier = Modifier, pourKey: Int = 0) {
     val reduce = rememberReduceMotion()
-    val level by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(500, easing = LinearEasing), label = "level")
+    val level = remember { Animatable(fraction.coerceIn(0f, 1f)) }
     var nowMs by remember { mutableLongStateOf(0L) }
+    var pourStart by remember { mutableLongStateOf(-1L) }
+    val slosh = remember { Slosh() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     if (!reduce) {
         LaunchedEffect(lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                val start = withFrameNanos { it }
-                while (true) withFrameNanos { nowMs = (it - start) / 1_000_000 }
+                val start = withFrameNanos { it } - nowMs * 1_000_000
+                while (true) withFrameNanos {
+                    val next = (it - start) / 1_000_000
+                    val dt = ((next - nowMs).coerceIn(0, 50)) / 1000f
+                    nowMs = next
+                    // The stream lands 450 ms into a pour: kick the surface.
+                    if (pourStart >= 0 && !slosh.kicked && nowMs - pourStart >= STREAM_HITS_MS) slosh.kick()
+                    slosh.step(dt, pouring = pourStart >= 0 && nowMs - pourStart in STREAM_HITS_MS..STREAM_ENDS_MS)
+                }
             }
+        }
+    }
+    LaunchedEffect(pourKey) {
+        if (pourKey > 0 && !reduce) {
+            pourStart = nowMs
+            slosh.kicked = false
+        }
+    }
+    LaunchedEffect(fraction) {
+        val target = fraction.coerceIn(0f, 1f)
+        if (reduce) {
+            level.snapTo(target)
+        } else if (pourStart >= 0 && nowMs - pourStart < STREAM_HITS_MS) {
+            // Rise once the stream reaches the water, over the time it pours.
+            kotlinx.coroutines.delay(STREAM_HITS_MS - (nowMs - pourStart))
+            level.animateTo(target, tween((STREAM_ENDS_MS - STREAM_HITS_MS).toInt(), easing = FastOutSlowInEasing))
+        } else {
+            level.animateTo(target, tween(500, easing = FastOutSlowInEasing))
         }
     }
 
@@ -105,7 +137,8 @@ fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier 
         val s = size.width / VIEW_W
         withTransform({ scale(s, s, pivot = Offset.Zero) }) {
             val t = nowMs.toFloat()
-            val surface = EMPTY_Y + (FULL_Y - EMPTY_Y) * level
+            val surface = EMPTY_Y + (FULL_Y - EMPTY_Y) * level.value + slosh.bob
+            val pour = if (pourStart >= 0) nowMs - pourStart else Long.MAX_VALUE
 
             // Shadow on the "table".
             drawOval(
@@ -119,7 +152,7 @@ fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier 
             ))
 
             clipPath(bottle) {
-                if (level > 0.001f) drawWater(surface, t, nowMs)
+                if (level.value > 0.001f || pour < STREAM_ENDS_MS) drawWater(surface, t, nowMs, slosh.tilt, 1f + slosh.energy * 2.5f)
                 // Depth shading at the sides, the light base and the glass highlights.
                 drawRect(Brush.horizontalGradient(
                     0f to Color(0xFF06246B).copy(alpha = .38f), .22f to Color.Transparent, .72f to Color.Transparent,
@@ -131,19 +164,26 @@ fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier 
                 drawRoundRect(Color.White.copy(alpha = .22f), Offset(130f, 136f), Size(3f, 204f), CornerRadius(1.5f))
             }
 
+            if (pour < CAP_BACK_MS) drawPour(pour, surface)
+
             // Outline, base curve and neck ring.
             drawPath(bottle, Color.White.copy(alpha = .9f), style = Stroke(2f))
             drawPath(Path().apply {
                 moveTo(39f, 346f); quadraticTo(42f, 363f, 60f, 363f); lineTo(120f, 363f); quadraticTo(138f, 363f, 141f, 346f)
             }, Color.White.copy(alpha = .6f), style = Stroke(2f))
             drawRoundRect(Color.White.copy(alpha = .8f), Offset(66f, 48f), Size(48f, 8f), CornerRadius(3f))
-            // Steel cap.
-            drawRoundRect(Brush.horizontalGradient(
-                0f to Color(0xFF4A4A4C), .22f to Color(0xFFF4F4F5), .45f to Color(0xFF9D9DA1), .75f to Color(0xFFE2E2E5), 1f to Color(0xFF454548),
-                startX = 63f, endX = 117f,
-            ), Offset(63f, 8f), Size(54f, 42f), CornerRadius(9f))
-            drawLine(Color(0xFF333333).copy(alpha = .35f), Offset(64f, 38f), Offset(116f, 38f), 1f)
-            drawLine(Color(0xFF333333).copy(alpha = .35f), Offset(64f, 43f), Offset(116f, 43f), 1f)
+            // Steel cap: lifts off while water pours, then drops back on.
+            val lift = capLift(pour)
+            translate(lift * 22f, -lift * 44f) {
+                rotate(lift * 18f, pivot = Offset(90f, 29f)) {
+                    drawRoundRect(Brush.horizontalGradient(
+                        0f to Color(0xFF4A4A4C), .22f to Color(0xFFF4F4F5), .45f to Color(0xFF9D9DA1), .75f to Color(0xFFE2E2E5), 1f to Color(0xFF454548),
+                        startX = 63f, endX = 117f,
+                    ), Offset(63f, 8f), Size(54f, 42f), CornerRadius(9f))
+                    drawLine(Color(0xFF333333).copy(alpha = .35f), Offset(64f, 38f), Offset(116f, 38f), 1f)
+                    drawLine(Color(0xFF333333).copy(alpha = .35f), Offset(64f, 43f), Offset(116f, 43f), 1f)
+                }
+            }
 
             // Branding at the top of the bottle: the T mark and TSUYOKU.
             withTransform({ translate(59.7f, 105f); scale(.3f, .3f, pivot = Offset.Zero) }) {
@@ -158,16 +198,19 @@ fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier 
 }
 
 /** Two wave layers, the dark-blue body, a thin light surface line and the rising bubbles. */
-private fun DrawScope.drawWater(surface: Float, t: Float, nowMs: Long) {
+private fun DrawScope.drawWater(surface: Float, t: Float, nowMs: Long, tilt: Float, ampScale: Float) {
+    // Sloshing tilts the whole surface about the bottle's centre line.
+    fun y(x: Float, base: Float) = surface + base + tilt * (x - 90f)
     fun wave(amp: Float, base: Float, shift: Float): Path = Path().apply {
-        moveTo(-80f + shift, surface + base)
+        val a = amp * ampScale
+        moveTo(-80f + shift, y(-80f + shift, base))
         var x = -80f + shift
         while (x < 260f) {
-            quadraticTo(x + 20f, surface + base - amp, x + 40f, surface + base)
-            quadraticTo(x + 60f, surface + base + amp, x + 80f, surface + base)
+            quadraticTo(x + 20f, y(x + 20f, base) - a, x + 40f, y(x + 40f, base))
+            quadraticTo(x + 60f, y(x + 60f, base) + a, x + 80f, y(x + 80f, base))
             x += 80f
         }
-        lineTo(x, 380f); lineTo(-80f + shift, 380f); close()
+        lineTo(x, 400f); lineTo(-80f + shift, 400f); close()
     }
     // The back layer drifts right over 3.4 s, the front one left over 2.6 s (mockup `wave`).
     val back = ((t / 3_400f) % 1f) * 80f - 80f
@@ -198,16 +241,97 @@ private fun DrawScope.drawWater(surface: Float, t: Float, nowMs: Long) {
     }
 
     // Thin light line on the front wave so the surface reads against the blue.
-    translate(front, 0f) {
-        val line = Path().apply {
-            moveTo(-80f, surface + 2f)
-            var x = -80f
-            while (x < 260f) {
-                quadraticTo(x + 20f, surface - 3f, x + 40f, surface + 2f)
-                quadraticTo(x + 60f, surface + 7f, x + 80f, surface + 2f)
-                x += 80f
-            }
+    val line = Path().apply {
+        val a = 5f * ampScale
+        var x = -80f + front
+        moveTo(x, y(x, 2f))
+        while (x < 260f) {
+            quadraticTo(x + 20f, y(x + 20f, 2f) - a, x + 40f, y(x + 40f, 2f))
+            quadraticTo(x + 60f, y(x + 60f, 2f) + a, x + 80f, y(x + 80f, 2f))
+            x += 80f
         }
-        drawPath(line, TsuyokuColors.WaterSurface, style = Stroke(1.4f))
+    }
+    drawPath(line, TsuyokuColors.WaterSurface, style = Stroke(1.4f))
+}
+
+// Pour timeline (ms from the tap): cap lifts, stream falls, pours, tail falls, cap returns.
+private const val STREAM_STARTS_MS = 250L
+private const val STREAM_HITS_MS = 450L
+private const val STREAM_ENDS_MS = 1_150L
+private const val STREAM_GONE_MS = 1_350L
+private const val CAP_BACK_MS = 1_700L
+
+/** How far the cap is lifted (0 on, 1 fully off). */
+private fun capLift(pour: Long): Float = when {
+    pour < 0 || pour >= CAP_BACK_MS -> 0f
+    pour < STREAM_STARTS_MS -> FastOutSlowInEasing.transform(pour / STREAM_STARTS_MS.toFloat())
+    pour < STREAM_GONE_MS -> 1f
+    else -> 1f - FastOutSlowInEasing.transform((pour - STREAM_GONE_MS) / (CAP_BACK_MS - STREAM_GONE_MS).toFloat())
+}
+
+/** The falling stream and a few splash drops where it lands. */
+private fun DrawScope.drawPour(pour: Long, surface: Float) {
+    val topStart = -20f
+    if (pour in STREAM_STARTS_MS until STREAM_GONE_MS) {
+        val fall = ((pour - STREAM_STARTS_MS) / (STREAM_HITS_MS - STREAM_STARTS_MS).toFloat()).coerceIn(0f, 1f)
+        val tail = ((pour - STREAM_ENDS_MS) / (STREAM_GONE_MS - STREAM_ENDS_MS).toFloat()).coerceIn(0f, 1f)
+        val top = topStart + (surface - topStart) * (tail * tail)
+        val bottom = topStart + (surface - topStart) * (fall * fall)
+        if (bottom > top) {
+            val wobble = kotlin.math.sin(pour / 40.0).toFloat() * 0.6f
+            drawRoundRect(
+                Brush.verticalGradient(listOf(TsuyokuColors.WaterSurface, TsuyokuColors.WaterTop), startY = top, endY = bottom),
+                topLeft = Offset(87f + wobble, top), size = Size(6f, bottom - top), cornerRadius = CornerRadius(3f),
+            )
+            drawLine(Color.White.copy(alpha = .55f), Offset(88.5f + wobble, top), Offset(88.5f + wobble, bottom), 1f)
+        }
+    }
+    // Splash: drops fly up and fall back for 450 ms after the stream lands.
+    val e = (pour - STREAM_HITS_MS) / 1000f
+    if (e in 0f..0.45f) {
+        for (i in 0 until 5) {
+            val vx = (i - 2) * 22f
+            val vy = -70f - (i % 2) * 25f
+            val x = 90f + vx * e
+            val yy = surface + vy * e + 0.5f * 420f * e * e
+            if (yy <= surface + 2f) drawCircle(TsuyokuColors.WaterSurface.copy(alpha = 1f - e / 0.45f), 1.6f, Offset(x, yy))
+        }
+    }
+}
+
+/**
+ * The surface's slosh as two damped springs: a tilt (slope across the bottle) and a vertical bob.
+ * A pour kicks both; while the stream runs it keeps stirring; then they ring down and settle.
+ */
+private class Slosh {
+    var tilt by mutableFloatStateOf(0f)
+        private set
+    var bob by mutableFloatStateOf(0f)
+        private set
+    private var tiltV = 0f
+    private var bobV = 0f
+    var kicked = false
+    private var side = 1f
+
+    /** 0 when still, up to about 1 just after a pour; used to make the waves livelier. */
+    val energy: Float get() = (kotlin.math.abs(tilt) / 0.12f + kotlin.math.abs(bob) / 6f).coerceIn(0f, 1f)
+
+    fun kick() {
+        kicked = true
+        side = -side
+        tiltV += 0.9f * side
+        bobV += 38f
+    }
+
+    fun step(dt: Float, pouring: Boolean) {
+        if (dt <= 0f) return
+        val w1 = 2f * Math.PI.toFloat() * 1.3f
+        val w2 = 2f * Math.PI.toFloat() * 2.1f
+        val stir = if (pouring) kotlin.math.sin(System.nanoTime() / 9e7).toFloat() * 0.35f else 0f
+        tiltV += (-w1 * w1 * tilt - 2f * 0.11f * w1 * tiltV + stir) * dt
+        tilt += tiltV * dt
+        bobV += (-w2 * w2 * bob - 2f * 0.18f * w2 * bobV) * dt
+        bob += bobV * dt
+        tilt = tilt.coerceIn(-0.16f, 0.16f)
     }
 }

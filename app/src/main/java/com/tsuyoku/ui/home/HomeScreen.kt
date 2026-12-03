@@ -6,6 +6,12 @@ import android.net.Uri
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -183,14 +189,31 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
     val stepState = rememberStepState(settings.stepSource)
     val steps = stepState?.history
 
+    // Weather loads by itself and refreshes every hour while Home is on screen; Refresh forces it.
     var refreshWeather by remember { mutableIntStateOf(0) }
-    val weather by produceState<WeatherState>(WeatherState.Loading, settings.weatherEnabled, refreshWeather) {
-        value = if (!container.weather.hasKey) WeatherState.NotSetUp
-        else if (!settings.weatherEnabled || !container.weather.hasLocationPermission()) WeatherState.NeedsLocation
-        else container.weather.load(force = refreshWeather > 0)
+    var permissionTick by remember { mutableIntStateOf(0) }
+    var weather by remember { mutableStateOf<WeatherState>(WeatherState.Loading) }
+    LaunchedEffect(refreshWeather, permissionTick, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var force = refreshWeather > 0
+            while (true) {
+                weather = when {
+                    !container.weather.hasKey -> WeatherState.NotSetUp
+                    !container.weather.hasLocationPermission() -> WeatherState.NeedsLocation
+                    else -> container.weather.load(force = force)
+                }
+                force = false
+                delay(60 * 60 * 1000L)
+            }
+        }
     }
-    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) scope.launch { container.settings.update { it.copy(weatherEnabled = true) } }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
+    // Ask for approximate location once, the first time Home opens with weather set up.
+    LaunchedEffect(Unit) {
+        if (container.weather.hasKey && !container.weather.hasLocationPermission() && !settings.weatherEnabled) {
+            container.settings.update { it.copy(weatherEnabled = true) }
+            locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
     }
 
     var activity by rememberSaveable { mutableStateOf(SlotActivity.WALK) }
@@ -231,65 +254,79 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
                 .padding(bottom = NavClearance),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Greeting and the next slot for the chosen activity.
-            Column {
-                Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
-                Text("Your next ${activity.word} slot is", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = TsuyokuColors.White)
-            }
-            val start = settings.slotMinutes[activity]?.let { LocalTime.of(it / 60, it % 60) } ?: HomeMath.nextHalfHour(minuteNow.toLocalTime())
-            val end = start.plusMinutes(activity.minutes.toLong())
-            Box(
-                Modifier.fillMaxWidth().pointerInput(activity) {
+            // Greeting, the next slot and the plan target swipe together between activities.
+            Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
+            AnimatedContent(
+                targetState = activity,
+                transitionSpec = {
+                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (slideInHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { dir * it / 3 } + fadeIn(tween(300))) togetherWith
+                        (slideOutHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { -dir * it / 3 } + fadeOut(tween(200)))
+                },
+                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
                     var dragged = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { dragged = 0f },
                         onDragEnd = {
-                            val i = activity.ordinal + if (dragged < -60) 1 else if (dragged > 60) -1 else 0
-                            activity = SlotActivity.entries[i.coerceIn(0, SlotActivity.entries.lastIndex)]
+                            val step = if (dragged < -60) 1 else if (dragged > 60) -1 else 0
+                            val i = (activity.ordinal + step).coerceIn(0, SlotActivity.entries.lastIndex)
+                            activity = SlotActivity.entries[i]
                         },
                     ) { _, amount -> dragged += amount }
                 },
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TimeTile(start, is24, Modifier.weight(1f)) { editingSlot = true }
-                    TimeTile(end, is24, Modifier.weight(1f)) { editingSlot = true }
+                label = "slot",
+            ) { shown ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val timeSet = settings.slotMinutes[shown] != null
+                Column {
+                    Text(if (timeSet) "Your next ${shown.word} slot is" else "Set your timetable.", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = TsuyokuColors.White)
                 }
-                Box(
-                    Modifier.align(Alignment.Center).size(34.dp).background(TsuyokuColors.Lime, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Canvas(Modifier.size(18.dp)) {
-                        val s = size.width / 18f
-                        val p = LogoPaths.path("M3 9H15M10 4L15 9L10 14")
-                        scale(s, pivot = Offset.Zero) { drawPath(p, TsuyokuColors.Ink, style = Stroke(2.4f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+                // Until a time is set, the tiles show the current time; tap one to set it.
+                val start = settings.slotMinutes[shown]?.let { LocalTime.of(it / 60, it % 60) } ?: minuteNow.toLocalTime()
+                val end = start.plusMinutes(shown.minutes.toLong())
+                Box(Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimeTile(start, is24, Modifier.weight(1f)) { editingSlot = true }
+                        TimeTile(end, is24, Modifier.weight(1f)) { editingSlot = true }
+                    }
+                    Box(
+                        Modifier.align(Alignment.Center).size(34.dp).background(TsuyokuColors.Lime, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.size(18.dp)) {
+                            val s = size.width / 18f
+                            val p = LogoPaths.path("M3 9H15M10 4L15 9L10 14")
+                            scale(s, pivot = Offset.Zero) { drawPath(p, TsuyokuColors.Ink, style = Stroke(2.4f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+                        }
                     }
                 }
-            }
 
-            // Plan target for the chosen activity, from real data.
-            val target = planTarget(activity, steps, settings.stepGoal, runs.runs, log.sessions, settings, planFor(today), today)
-            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Plan target", style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
-                SecondaryButton(
-                    target.action,
-                    height = 44.dp,
-                    shape = RoundedCornerShape(22.dp),
-                    onClick = {
-                        when (activity) {
-                            SlotActivity.WALK -> onTab(AppTab.STEPS)
-                            SlotActivity.RUN -> onOpenRun()
-                            else -> onOpenTrainer()
-                        }
-                    },
-                )
-            }
-            Column {
-                Text(target.name, style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
-                Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    target.facts.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E2FF)) }
+                // Plan target for the chosen shown, from real data.
+                val target = planTarget(shown, steps, settings.stepGoal, runs.runs, log.sessions, settings, planFor(today), today)
+                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Plan target", style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                    SecondaryButton(
+                        target.action,
+                        height = 44.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        onClick = {
+                            when (shown) {
+                                SlotActivity.WALK -> onTab(AppTab.STEPS)
+                                SlotActivity.RUN -> onOpenRun()
+                                else -> onOpenTrainer()
+                            }
+                        },
+                    )
+                }
+                Column {
+                    Text(target.name, style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
+                    Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        target.facts.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E2FF)) }
+                    }
+                }
+                StripedProgress(target.progress, "${(target.progress * 100).roundToInt()}%")
                 }
             }
-            StripedProgress(target.progress, "${(target.progress * 100).roundToInt()}%")
             Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.Center) {
                 SlotActivity.entries.forEach { a ->
                     val on = a == activity
@@ -310,11 +347,7 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
                 now = minuteNow,
                 is24 = is24,
                 weather = weather,
-                onShowLocal = {
-                    if (container.weather.hasLocationPermission()) scope.launch { container.settings.update { it.copy(weatherEnabled = true) } }
-                    else locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                },
-                onRetry = { refreshWeather++ },
+                onRefresh = { refreshWeather++ },
             )
 
             // Today's (or the picked day's) overall score, and the three parts.
@@ -443,7 +476,7 @@ private fun planTarget(
 
 /** Live time, date and weather on the left; the sun and moon dial on the right. */
 @Composable
-private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState, onShowLocal: () -> Unit, onRetry: () -> Unit) {
+private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState, onRefresh: () -> Unit) {
     val context = LocalContext.current
     val snapshot = (weather as? WeatherState.Ready)?.snapshot
     Row(Modifier.fillMaxWidth().heightIn(min = 200.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -460,14 +493,12 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
                 }
                 WeatherState.NeedsLocation -> {
                     Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
-                    SecondaryButton("Show local weather", onClick = onShowLocal, height = 44.dp, modifier = Modifier.padding(top = 4.dp))
-                    Text("Uses your approximate location.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
+                    Text("Allow approximate location for Tsuyoku in Settings to see local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 WeatherState.Loading -> Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                 is WeatherState.Failed -> {
                     Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                     Text(weather.message, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
-                    SecondaryButton("Try again", onClick = onRetry, height = 44.dp)
                 }
                 is WeatherState.Ready -> {
                     val w = weather.snapshot
@@ -487,6 +518,7 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
                 }
             }
             if (weather !is WeatherState.NotSetUp) {
+                SecondaryButton("Refresh", onClick = onRefresh, height = 36.dp, modifier = Modifier.padding(top = 6.dp))
                 Text(
                     "Weather by WeatherAPI.com",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),

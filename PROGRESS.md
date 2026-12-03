@@ -95,6 +95,27 @@ locally (not pushed). Checked on the Pixel 8 emulator (API 35); **not yet checke
   from the Workout tab; muscle-up steps from the Workout tab when Muscle β is selected.
 - **Counter screen** keeps an ink card over the camera for legibility; everything else is glass.
 
+**Changes after the first v2 phone test (your requests, overriding the brief where noted):**
+- **Timetable in setup:** a third setup page sets walk, run, push-up and pull-up times, or
+  *Later*. Until a time is set, Home says "Set your timetable." and its tiles show the current time.
+- **Home plan target swipes** left/right to the next activity (with the slot above it).
+- **Weather:** no "Show local weather" button (the brief asked for location only through it).
+  Home asks for approximate location once, refreshes every hour while open, and has a Refresh
+  button.
+- **Rolling digits:** replaces the trailing digits above. All places now roll together, the new
+  digit gliding up right behind the old one, with soft edges. Units take 170 ms, each higher
+  place 110 ms longer (tens 280, hundreds 390, thousands 500). The water total rolls straight to
+  the new value instead of counting up in steps.
+- **Water pours:** logging lifts the cap, a stream falls from above, and the level rises once it
+  lands. The surface sloshes on a damped spring (a tilt plus a bob) and settles in about two
+  seconds.
+- **1 L bottles:** each bottle holds 1000 ml; more fills the next one. Swipe between bottles
+  (dots below); logging jumps to the bottle being filled.
+- **Workout plus button:** a small + under the chips (right corner) opens every workout to view
+  and log without replacing a favourite. Tapping a chip goes back to it. Holding a chip still
+  replaces it.
+- **Running and brisk walk** are new hand-logged workouts, counted in minutes (default goal 30).
+
 **Step tracking accuracy ("This phone"):** the step sensor is a running total since boot. The
 app samples it every 15 minutes with WorkManager (Android may stretch this in Doze, often to an
 hour or more overnight), every 30 s while the Steps or Home tab is on screen, and when it opens.

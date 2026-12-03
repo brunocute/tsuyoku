@@ -116,7 +116,7 @@ sealed interface WeatherState {
 
 /**
  * Weather from WeatherAPI.com: one forecast.json request (days=2) for the rounded location,
- * cached for 30 minutes and used offline when the network fails.
+ * refreshed hourly (cached for an hour) and used offline when the network fails.
  */
 class WeatherRepository(private val context: Context, private val cacheFile: File) {
     val hasKey: Boolean get() = BuildConfig.WEATHER_API_KEY.isNotBlank()
@@ -195,6 +195,7 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
     }
 
     private companion object {
-        const val CACHE_MS = 30L * 60 * 1000
+        /** Refreshed every hour; a forecast younger than this is reused. */
+        const val CACHE_MS = 60L * 60 * 1000
     }
 }

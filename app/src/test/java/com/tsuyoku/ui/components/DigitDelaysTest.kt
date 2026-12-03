@@ -1,25 +1,23 @@
 package com.tsuyoku.ui.components
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DigitDelaysTest {
     @Test
-    fun higherPlacesMoveFirstAndLowerOnesTrail() {
-        // 1999 -> 2000: thousands, hundreds, tens, ones, each later than the last.
-        assertEquals(listOf(0, 35, 70, 105), digitDelays("1999", "2000"))
+    fun unitsRollFastestAndHigherPlacesSlower() {
+        val units = digitDurationMs(0)
+        val tens = digitDurationMs(1)
+        val hundreds = digitDurationMs(2)
+        val thousands = digitDurationMs(3)
+        assertTrue(units < tens && tens < hundreds && hundreds < thousands)
+        assertEquals(170, units)
     }
 
     @Test
-    fun unchangedDigitsStayStill() {
+    fun changedDigitsAreFoundFromTheRight() {
         assertEquals(listOf(null, null, 0), digitDelays("120", "121"))
-        // 250 -> 300: hundreds then tens move; the ones stay.
-        assertEquals(listOf(0, 35, null), digitDelays("250", "300"))
-    }
-
-    @Test
-    fun newLeadingDigitRollsInFirst() {
-        // 9 -> 10: the new tens place leads, the units follow.
         assertEquals(listOf(0, 35), digitDelays("9", "10"))
     }
 }

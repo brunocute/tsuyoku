@@ -1,5 +1,10 @@
 package com.tsuyoku.ui.components
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -106,9 +111,16 @@ internal fun digitDelays(previous: String, text: String): List<Int?> {
     }
 }
 
+/** Smooth in-and-out: both digits glide together, no snap at either end. */
+private val DigitGlide = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+
+/** Units roll quickly; each higher place takes longer, so thousands roll slowest. */
+internal fun digitDurationMs(placeFromRight: Int): Int = 170 + 110 * placeFromRight.coerceAtMost(5)
+
 /**
- * A number that rolls like a digital clock: each changed digit slides up and out while the new
- * one comes in from below (about 120 ms), higher places first. Unchanged digits stay still.
+ * A number that rolls like a digital clock: the new digit glides in from below while the old
+ * one glides out the top, in step. Units move fast and higher places progressively slower.
+ * Unchanged digits stay still. Digits are matched from the right.
  */
 @Composable
 fun RollingNumber(
@@ -119,30 +131,57 @@ fun RollingNumber(
 ) {
     val reduce = rememberReduceMotion()
     val digitStyle = style.copy(lineHeight = TextUnit.Unspecified)
-    var previous by remember { mutableStateOf(text) }
-    val delays = remember(text) { digitDelays(previous, text) }
-    SideEffect { previous = text }
     Row(modifier.semantics(mergeDescendants = true) { contentDescription = text }) {
         val chars = text.toList()
         chars.forEachIndexed { i, c ->
-            key(chars.size - i) {
+            val place = chars.size - 1 - i
+            key(place) {
                 if (reduce) {
                     Text(c.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false)
                 } else {
-                    val delay = delays.getOrNull(i) ?: 0
-                    Box(Modifier.graphicsLayer { clip = true }) {
+                    val ms = digitDurationMs(place)
+                    // The text box is taller than the digits (font ascent and descent), so mask to
+                    // the digits' own band with short soft edges: the old digit fades out as it
+                    // leaves the top and the new one fades in as it rises from the bottom.
+                    var baseline by remember { mutableFloatStateOf(0f) }
+                    Box(
+                        Modifier
+                            .graphicsLayer { clip = true; compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                val h = size.height
+                                if (baseline <= 0f || h <= 0f) return@drawWithContent
+                                val em = digitStyle.fontSize.toPx()
+                                // Fully visible from just above cap height to just below the
+                                // baseline; the fades sit outside that, so resting digits are whole.
+                                val fade = em * 0.12f
+                                val top = (baseline - em * 0.80f - fade).coerceIn(0f, h)
+                                val bottom = (baseline + em * 0.03f + fade).coerceIn(top + 2 * fade, h)
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        top / h to Color.Transparent,
+                                        (top + fade) / h to Color.Black,
+                                        (bottom - fade) / h to Color.Black,
+                                        bottom / h to Color.Transparent,
+                                        1f to Color.Transparent,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            },
+                    ) {
                         AnimatedContent(
                             targetState = c,
                             transitionSpec = {
-                                (slideInVertically(tween(DIGIT_MS, delay, EaseOut)) { it } +
-                                    fadeIn(tween(DIGIT_MS / 2, delay)) togetherWith
-                                    slideOutVertically(tween(DIGIT_MS, delay, EaseOut)) { -it } +
-                                    fadeOut(tween(DIGIT_MS / 2, delay + DIGIT_MS / 3)))
+                                // Travel one digit height (about 70% of the text box), so the new
+                                // digit follows right behind the old one.
+                                (slideInVertically(tween(ms, easing = DigitGlide)) { (it * 0.7f).toInt() } togetherWith
+                                    slideOutVertically(tween(ms, easing = DigitGlide)) { -(it * 0.7f).toInt() })
                                     .using(SizeTransform(clip = false))
                             },
                             label = "digit",
                         ) { ch ->
-                            Text(ch.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false)
+                            Text(ch.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false, onTextLayout = { baseline = it.firstBaseline })
                         }
                     }
                 }

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Goals
+import com.tsuyoku.data.Measure
 import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.muscleup.MuscleUpSteps
 import com.tsuyoku.trainer.TrainerPlan
@@ -122,11 +125,15 @@ fun WorkoutScreen(
     var slot by rememberSaveable { mutableIntStateOf(0) }
     var range by rememberSaveable { mutableStateOf(ChartRange.WEEK) }
     var editing by remember { mutableStateOf<Int?>(null) }
+    // A workout picked with the plus button: shown without replacing one of the three chips.
+    var chosen by rememberSaveable { mutableStateOf<ExerciseType?>(null) }
+    var choosing by remember { mutableStateOf(false) }
     var showGoal by rememberSaveable { mutableStateOf(false) }
     var showLog by rememberSaveable { mutableStateOf(false) }
 
     val favourites = settings.favourites
-    val type = favourites.getOrElse(slot) { favourites.first() }
+    val extra = chosen?.takeIf { it !in favourites }
+    val type = extra ?: favourites.getOrElse(slot) { favourites.first() }
     var picked by rememberSaveable(range, type) { mutableStateOf(RepChart.defaultSelection(range)) }
 
     val periods = RepChart.periods(log.sessions, type, range, today)
@@ -177,19 +184,29 @@ fun WorkoutScreen(
             Column {
                 FavouriteChips(
                     favourites = favourites,
-                    slot = slot,
-                    onSelect = { slot = it },
+                    slot = if (extra != null) -1 else slot,
+                    onSelect = { slot = it; chosen = null },
                     onHold = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         editing = it
                     },
                 )
+                Box(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    Modifier.align(Alignment.Center),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Hold a workout to change it", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    if (extra != null) {
+                        Text(
+                            extra.chip,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                            color = TsuyokuColors.Ink,
+                            modifier = Modifier.background(TsuyokuColors.White, Corners.Chip).padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    } else {
+                        Text("Hold a workout to change it", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    }
                     Spacer(Modifier.width(8.dp))
                     Box(
                         Modifier
@@ -204,6 +221,8 @@ fun WorkoutScreen(
                             modifier = Modifier.glass(Corners.Chip).padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
+                }
+                PlusButton(onClick = { choosing = true }, modifier = Modifier.align(Alignment.CenterEnd))
                 }
             }
 
@@ -249,7 +268,7 @@ fun WorkoutScreen(
             GlassCard(padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     StatBlock(scaled(setsInView).toString(), if (setsInView == 1) "Set" else "Sets")
-                    StatBlock(scaled(best).toString(), "Best set")
+                    StatBlock(scaled(best).toString(), if (type.measure == Measure.MINUTES) "Longest" else "Best set")
                     StatBlock(streak.toString(), "Day streak")
                 }
             }
@@ -258,6 +277,7 @@ fun WorkoutScreen(
                 text = when {
                     type.camera -> "Start set"
                     type.seconds -> "Log seconds"
+                    type.measure == Measure.MINUTES -> "Log minutes"
                     else -> "Log reps"
                 },
                 onClick = { if (type.camera) onStartCounter(type) else showLog = true },
@@ -271,9 +291,21 @@ fun WorkoutScreen(
                 val s = editing ?: return@ChangeWorkoutSheet
                 scope.launch { container.settings.replaceFavourite(s, newType) }
                 slot = s
+                chosen = null
                 editing = null
             },
             onClose = { editing = null },
+        )
+        ChooseWorkoutSheet(
+            shown = choosing,
+            current = type,
+            onPick = { picked ->
+                val i = favourites.indexOf(picked)
+                if (i >= 0) { slot = i; chosen = null } else chosen = picked
+                Haptics.tick(view)
+                choosing = false
+            },
+            onClose = { choosing = false },
         )
     }
 
@@ -292,7 +324,7 @@ fun WorkoutScreen(
         ) {
             Stepper(
                 value = draft.toString(),
-                unit = if (type.seconds) "s" else "reps",
+                unit = type.measure.short,
                 onMinus = { draft = Goals.clamp(type, draft - Goals.step(type)) },
                 onPlus = { draft = Goals.clamp(type, draft + Goals.step(type)) },
             )
@@ -306,10 +338,10 @@ fun WorkoutScreen(
     }
 
     if (showLog) {
-        val unitStep = if (type.seconds) 5 else 1
-        var amount by remember(type) { mutableIntStateOf(if (type.seconds) 30 else 10) }
+        val m = type.measure
+        var amount by remember(type) { mutableIntStateOf(m.logStart) }
         TsuDialog(
-            title = if (type.seconds) "Log plank" else "Log ${type.label.lowercase()}",
+            title = "Log ${type.label.lowercase()}",
             onDismiss = { showLog = false },
             confirmText = "Save",
             dismissText = "Cancel",
@@ -321,13 +353,13 @@ fun WorkoutScreen(
         ) {
             Stepper(
                 value = amount.toString(),
-                unit = if (type.seconds) "s" else "reps",
-                onMinus = { amount = max(unitStep, amount - unitStep) },
-                onPlus = { amount = minOf(if (type.seconds) 3_600 else 999, amount + unitStep) },
+                unit = m.short,
+                onMinus = { amount = max(m.logStep, amount - m.logStep) },
+                onPlus = { amount = minOf(m.max, amount + m.logStep) },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (add in if (type.seconds) listOf(15, 30, 60) else listOf(5, 10, 20)) {
-                    SecondaryButton("+$add", onClick = { amount = minOf(if (type.seconds) 3_600 else 999, amount + add) }, modifier = Modifier.weight(1f), height = 44.dp)
+                for (add in m.quickAdds) {
+                    SecondaryButton("+$add", onClick = { amount = minOf(m.max, amount + add) }, modifier = Modifier.weight(1f), height = 44.dp)
                 }
             }
             Text("Saved as one set, like a counted one, and shown in History.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
@@ -359,8 +391,12 @@ private fun FavouriteChips(
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(4.dp)) {
         val chipWidth = maxWidth / 3
-        val x by animateDpAsState(chipWidth * slot, tsuSpring(), label = "chipHighlight")
-        Box(Modifier.offset(x = x).width(chipWidth).height(46.dp).background(TsuyokuColors.White, Corners.Chip))
+        // slot is -1 while a workout from the plus button is shown: the highlight fades out in place.
+        var lastSlot by remember { mutableIntStateOf(0) }
+        if (slot >= 0) lastSlot = slot
+        val x by animateDpAsState(chipWidth * lastSlot, tsuSpring(), label = "chipHighlight")
+        val alpha by animateFloatAsState(if (slot >= 0) 1f else 0f, tween(250), label = "chipHighlightAlpha")
+        Box(Modifier.offset(x = x).width(chipWidth).height(46.dp).graphicsLayer { this.alpha = alpha }.background(TsuyokuColors.White, Corners.Chip))
         Row {
             favourites.forEachIndexed { i, type ->
                 val on = i == slot
@@ -478,7 +514,7 @@ private fun BlockChart(
     }
 }
 
-/** The sheet that replaces a favourite: all eight workouts; picking one in another slot swaps them. */
+/** The sheet that replaces a favourite: every workout; picking one in another slot swaps them. */
 @Composable
 private fun ChangeWorkoutSheet(
     slot: Int?,
@@ -488,7 +524,41 @@ private fun ChangeWorkoutSheet(
 ) {
     var lastSlot by remember { mutableIntStateOf(0) }
     if (slot != null) lastSlot = slot
-    val shown = slot != null
+    WorkoutSheet(
+        shown = slot != null,
+        title = "Replace ${favourites.getOrNull(lastSlot)?.chip ?: ""}",
+        isCurrent = { favourites.getOrNull(lastSlot) == it },
+        isMarked = { it in favourites },
+        markedNote = ", swaps with its slot",
+        onPick = onPick,
+        onClose = onClose,
+    )
+}
+
+/** The plus button's sheet: pick any workout to see and log it, leaving the three chips as they are. */
+@Composable
+private fun ChooseWorkoutSheet(shown: Boolean, current: ExerciseType, onPick: (ExerciseType) -> Unit, onClose: () -> Unit) {
+    WorkoutSheet(
+        shown = shown,
+        title = "Choose a workout",
+        isCurrent = { it == current },
+        isMarked = { false },
+        markedNote = "",
+        onPick = onPick,
+        onClose = onClose,
+    )
+}
+
+@Composable
+private fun WorkoutSheet(
+    shown: Boolean,
+    title: String,
+    isCurrent: (ExerciseType) -> Boolean,
+    isMarked: (ExerciseType) -> Boolean,
+    markedNote: String,
+    onPick: (ExerciseType) -> Unit,
+    onClose: () -> Unit,
+) {
     AnimatedVisibility(shown, enter = fadeIn(tween(250)), exit = fadeOut(tween(200))) {
         Box(
             Modifier
@@ -516,7 +586,7 @@ private fun ChangeWorkoutSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Replace ${favourites.getOrNull(lastSlot)?.chip ?: ""}",
+                    title,
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                     color = TsuyokuColors.White,
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -524,8 +594,8 @@ private fun ChangeWorkoutSheet(
                 ExerciseType.entries.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { type ->
-                            val current = favourites.getOrNull(lastSlot) == type
-                            val inOther = !current && type in favourites
+                            val current = isCurrent(type)
+                            val inOther = !current && isMarked(type)
                             val interaction = remember { MutableInteractionSource() }
                             Box(
                                 Modifier
@@ -541,7 +611,7 @@ private fun ChangeWorkoutSheet(
                                         },
                                     )
                                     .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onPick(type) }
-                                    .semantics { contentDescription = type.pickerLabel + if (inOther) ", swaps with its slot" else "" },
+                                    .semantics { contentDescription = type.pickerLabel + if (inOther) markedNote else "" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(type.chip, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = if (current) TsuyokuColors.Ink else TsuyokuColors.White)
@@ -549,6 +619,28 @@ private fun ChangeWorkoutSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A small round plus, tucked at the end of the row under the chips; 44 dp to touch. */
+@Composable
+private fun PlusButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .size(44.dp)
+            .pressScale(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Choose another workout" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(30.dp).glass(androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+                val w = 1.8.dp.toPx()
+                drawLine(TsuyokuColors.Lime, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(TsuyokuColors.Lime, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), w, androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }
     }

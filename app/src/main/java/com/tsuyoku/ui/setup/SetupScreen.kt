@@ -50,6 +50,11 @@ import androidx.compose.ui.unit.sp
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.StepSource
+import com.tsuyoku.data.SlotActivity
+import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.SecondaryButton
+import com.tsuyoku.ui.components.glass
+import androidx.compose.ui.semantics.contentDescription
 import com.tsuyoku.steps.StepAccess
 import com.tsuyoku.steps.StepProblem
 import com.tsuyoku.ui.components.Corners
@@ -80,28 +85,33 @@ fun SetupScreen(onDone: () -> Unit) {
     var source by rememberSaveable { mutableStateOf(StepSource.HEALTH_CONNECT) }
     val hcProblem = remember { StepAccess.healthConnectProblem(context) }
 
-    fun finish() {
+    // Suggested times for the timetable page; nothing is saved unless you choose "Start training".
+    var times by rememberSaveable { mutableStateOf(listOf(8 * 60, 18 * 60, 7 * 60, 19 * 60)) }
+
+    fun finish(saveTimes: Boolean) {
         scope.launch {
             settings.completeSetup(picks, source)
+            if (saveTimes) SlotActivity.entries.forEachIndexed { i, a -> settings.setSlot(a, times[i]) }
             onDone()
         }
     }
-    val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { finish() }
-    val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
+    val healthLauncher = rememberLauncherForActivityResult(StepAccess.healthConnectContract()) { page = 2 }
+    val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { page = 2 }
 
     fun next() {
         if (picks.size < 3) return
-        if (page == 0) {
-            page = 1
-            return
-        }
-        when (source) {
-            StepSource.HEALTH_CONNECT ->
-                if (hcProblem == null) runCatching { healthLauncher.launch(StepAccess.healthPermissions) }.onFailure { finish() } else finish()
-            StepSource.PHONE -> {
-                val perm = StepAccess.activityPermission
-                if (perm != null && !StepAccess.hasActivityPermission(context)) activityLauncher.launch(perm) else finish()
+        when (page) {
+            0 -> page = 1
+            // Asking for the step permission now; whatever the answer, carry on to the timetable.
+            1 -> when (source) {
+                StepSource.HEALTH_CONNECT ->
+                    if (hcProblem == null) runCatching { healthLauncher.launch(StepAccess.healthPermissions) }.onFailure { page = 2 } else page = 2
+                StepSource.PHONE -> {
+                    val perm = StepAccess.activityPermission
+                    if (perm != null && !StepAccess.hasActivityPermission(context)) activityLauncher.launch(perm) else page = 2
+                }
             }
+            else -> finish(saveTimes = true)
         }
     }
 
@@ -114,15 +124,22 @@ fun SetupScreen(onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TsuHeader("Tsuyoku", trailing = {
-            Text("${page + 1} of 2", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
+            Text("${page + 1} of 3", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
         })
 
-        // The two pages sit side by side (40 dp apart) and slide on a spring.
+        // The pages sit side by side (40 dp apart) and slide on a spring.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             val width = maxWidth
             val shift by animateFloatAsState(page.toFloat(), tsuSpring(), label = "setupPage")
             val stride = with(LocalDensity.current) { (width + 40.dp).toPx() }
-            Box(Modifier.width(width).fillMaxSize().graphicsLayer { translationX = -shift * stride; alpha = if (shift < 0.98f) 1f else 0f }) {
+            @Composable
+            fun Page(index: Int, content: @Composable () -> Unit) {
+                Box(Modifier.width(width).fillMaxSize().graphicsLayer {
+                    translationX = (index - shift) * stride
+                    alpha = if (kotlin.math.abs(index - shift) < 0.98f) 1f else 0f
+                }) { content() }
+            }
+            Page(0) {
                 PickPage(picks) { type ->
                     picks = when {
                         type in picks -> picks - type
@@ -131,20 +148,28 @@ fun SetupScreen(onDone: () -> Unit) {
                     }
                 }
             }
-            Box(Modifier.width(width).fillMaxSize().graphicsLayer { translationX = (1f - shift) * stride; alpha = if (shift > 0.02f) 1f else 0f }) {
-                SourcePage(source, hcProblem) { source = it }
-            }
+            Page(1) { SourcePage(source, hcProblem) { source = it } }
+            Page(2) { TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } } }
         }
 
-        if (page == 1) {
-            Box(
-                Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { page = 0 },
-                contentAlignment = Alignment.Center,
-            ) { Text("Back", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
+        if (page > 0) {
+            Row(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { page -= 1 },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Back", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
+                if (page == 2) {
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { finish(saveTimes = false) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Later", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
+                }
+            }
         }
         PrimaryButton(
             text = when {
-                page == 1 -> "Start training"
+                page == 2 -> "Start training"
+                page == 1 -> "Next"
                 picks.size < 3 -> "Pick ${3 - picks.size} more"
                 else -> "Next"
             },
@@ -154,13 +179,43 @@ fun SetupScreen(onDone: () -> Unit) {
     }
 }
 
+/** Page 3: a daily time for each activity, or "Later" to set them on Home. */
+@Composable
+private fun TimetablePage(times: List<Int>, onChange: (Int, Int) -> Unit) {
+    val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column {
+            Text("Set your timetable.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+            Text("When you'd like to walk, run and train each day. You can change these on Home.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+        }
+        SlotActivity.entries.forEachIndexed { i, a ->
+            val t = java.time.LocalTime.of(times[i] / 60, times[i] % 60)
+            Row(
+                Modifier.fillMaxWidth().glass(Corners.Card).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.label, style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
+                    Text("${a.minutes} min", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                }
+                SecondaryButton("−", onClick = { onChange(i, Math.floorMod(times[i] - 15, 24 * 60)) }, height = 44.dp, modifier = Modifier.width(48.dp).semantics { contentDescription = "Earlier" })
+                Row(Modifier.width(110.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+                    RollingNumber(t.format(java.time.format.DateTimeFormatter.ofPattern(if (is24) "H:mm" else "h:mm")), MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
+                    if (!is24) Text(if (t.hour < 12) " AM" else " PM", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                SecondaryButton("+", onClick = { onChange(i, Math.floorMod(times[i] + 15, 24 * 60)) }, height = 44.dp, modifier = Modifier.width(48.dp).semantics { contentDescription = "Later" })
+            }
+        }
+    }
+}
+
 @Composable
 private fun PickPage(picks: List<ExerciseType>, onToggle: (ExerciseType) -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         RiseIn(0) {
             Column {
                 Text("Pick your top 3.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
-                Text("The workouts you do most. Hold one later to change it.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                Text("The workouts you do most. Hold one later to change it, or tap + for any other.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
             }
         }
         ExerciseType.entries.chunked(2).forEachIndexed { row, pair ->
@@ -174,7 +229,7 @@ private fun PickPage(picks: List<ExerciseType>, onToggle: (ExerciseType) -> Unit
                             badge = if (rank >= 0) "${rank + 1}" else null,
                             selected = rank >= 0,
                             selectedColor = TsuyokuColors.Lime,
-                            height = 80,
+                            height = 68,
                             onClick = { onToggle(type) },
                         )
                     }

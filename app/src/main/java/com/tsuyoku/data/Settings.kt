@@ -10,11 +10,11 @@ enum class StepSource { HEALTH_CONNECT, PHONE }
 
 /** The four activities that have a "next slot" on Home, and how long each slot is. */
 @Serializable
-enum class SlotActivity(val word: String, val minutes: Int) {
-    WALK("walking", 45),
-    RUN("running", 25),
-    PUSH_UPS("push-up", 10),
-    PULL_UPS("pull-up", 12),
+enum class SlotActivity(val word: String, val minutes: Int, val label: String) {
+    WALK("walking", 45, "Walk"),
+    RUN("running", 25, "Run"),
+    PUSH_UPS("push-up", 10, "Push-ups"),
+    PULL_UPS("pull-up", 12, "Pull-ups"),
 }
 
 /**
@@ -96,8 +96,8 @@ object Goals {
     fun plannedReps(plan: DayPlan?, type: ExerciseType): Int? =
         plan?.takeIf { !it.isRest }?.items?.filter { it.exercise == type }?.sumOf { it.sets * it.reps }?.takeIf { it > 0 }
 
-    fun clamp(type: ExerciseType, goal: Int): Int = goal.coerceIn(1, if (type.seconds) 3_600 else 1_000)
+    fun clamp(type: ExerciseType, goal: Int): Int = goal.coerceIn(1, type.measure.max)
 
     /** Step size for the goal stepper. */
-    fun step(type: ExerciseType): Int = if (type.seconds) 15 else 5
+    fun step(type: ExerciseType): Int = type.measure.goalStep
 }
