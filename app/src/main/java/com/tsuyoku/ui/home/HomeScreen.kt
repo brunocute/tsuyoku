@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -33,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.WorkoutStats
+import com.tsuyoku.ui.components.ProgressRing
+import com.tsuyoku.ui.theme.TsuyokuColors
 import java.time.LocalDate
 
 data class HomeFeature(
@@ -93,13 +97,26 @@ private fun FeatureCard(feature: HomeFeature, onClick: () -> Unit) {
 fun TodaySummary() {
     val container = LocalContext.current.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
+    val water by container.water.log.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     val activeDays = log.sessions.map { WorkoutStats.localDate(it.startedAtMs) }.toSet()
+    val waterToday = WaterStats.totalOn(water, today)
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            SummaryStat("Push-ups today", WorkoutStats.repsOn(log.sessions, ExerciseType.PUSH_UP, today).toString())
-            SummaryStat("Pull-ups today", WorkoutStats.repsOn(log.sessions, ExerciseType.PULL_UP, today).toString())
-            SummaryStat("Streak", "${WorkoutStats.streakDays(activeDays, today)} d")
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProgressRing(
+                progress = WaterStats.progress(waterToday, water.goalMl),
+                color = TsuyokuColors.Water,
+                diameter = 72.dp,
+                stroke = 8.dp,
+            ) {
+                Text("${(WaterStats.progress(waterToday, water.goalMl) * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.width(16.dp))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                SummaryStat("Push-ups", WorkoutStats.repsOn(log.sessions, ExerciseType.PUSH_UP, today).toString())
+                SummaryStat("Pull-ups", WorkoutStats.repsOn(log.sessions, ExerciseType.PULL_UP, today).toString())
+                SummaryStat("Streak", "${WorkoutStats.streakDays(activeDays, today)} d")
+            }
         }
     }
 }

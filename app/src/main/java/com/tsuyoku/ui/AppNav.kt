@@ -1,6 +1,13 @@
 package com.tsuyoku.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -53,7 +60,17 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             onRouteHandled()
         }
     }
-    NavHost(navController = nav, startDestination = Routes.HOME) {
+    val motion = tween<Float>(durationMillis = 280, easing = FastOutSlowInEasing)
+    val slide = tween<IntOffset>(durationMillis = 280, easing = FastOutSlowInEasing)
+    NavHost(
+        navController = nav,
+        startDestination = Routes.HOME,
+        // Forward: new screen slides in from the right; back: it slides out to the right.
+        enterTransition = { slideInHorizontally(slide) { it / 4 } + fadeIn(motion) },
+        exitTransition = { slideOutHorizontally(slide) { -it / 8 } + fadeOut(motion) },
+        popEnterTransition = { slideInHorizontally(slide) { -it / 8 } + fadeIn(motion) },
+        popExitTransition = { slideOutHorizontally(slide) { it / 4 } + fadeOut(motion) },
+    ) {
         composable(Routes.HOME) {
             HomeScreen(features = homeFeatures, onOpen = { nav.navigate(it) })
         }

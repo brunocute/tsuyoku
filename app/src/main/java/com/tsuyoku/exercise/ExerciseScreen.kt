@@ -7,6 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.camera.view.TransformExperimental
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +52,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -210,13 +217,23 @@ internal val PanelColor = Color.Black.copy(alpha = 0.55f)
 @Composable
 private fun RepCount(state: ExerciseUiState, modifier: Modifier = Modifier) {
     val update = state.update
+    // Pop: each new rep punches the number up and springs it back, with a brief green flash.
+    val scale = remember { Animatable(1f) }
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(state.count) {
+        if (state.count == 0) return@LaunchedEffect
+        launch { flash.snapTo(1f); flash.animateTo(0f, tween(500)) }
+        scale.snapTo(1.45f)
+        scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+    }
     Column(
         modifier.background(PanelColor, PanelShape).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = state.count.toString(),
-            color = Color.White,
+            color = lerp(Color.White, Tone.START.color, flash.value),
+            modifier = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
             fontSize = 72.sp,
             fontWeight = FontWeight.Bold,
             lineHeight = 72.sp,

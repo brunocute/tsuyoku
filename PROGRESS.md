@@ -117,3 +117,13 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
     practises your next unchecked muscle-up progression step.
 - Today card with **Count** buttons that open the camera counters, mark done/undo, week strip,
   weekly progress ring. Days before the plan started are shown as neutral, not missed.
+
+## Stage 9: animations and polish
+- Screen transitions: slide + fade forward and back (NavHost-wide).
+- Rep count "pop": each new rep scales the number up and springs it back with a green flash.
+- Progress rings (spring-animated): water today on the home summary, water screen, muscle-up
+  progression, trainer week.
+- One theme everywhere: `TsuyokuTheme` (vermilion accent on warm near-black), shared card and
+  scaffold styles, dark window background (no white flash at launch).
+- Launcher icon: adaptive icon (three rising bars on vermilion) with a monochrome layer for
+  themed icons.
