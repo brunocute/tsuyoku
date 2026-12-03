@@ -64,8 +64,10 @@
                 tools:node="remove" />
         </service>
 
+        <!-- Hidden while the push-up counter is the focus (see ui/Features.kt): set back to true to restore. -->
         <receiver
             android:name=".water.WaterWidgetProvider"
+            android:enabled="false"
             android:exported="false"
             android:label="Tsuyoku Water">
             <intent-filter>

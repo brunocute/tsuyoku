@@ -128,6 +128,15 @@ class PushUpCounterTest {
     }
 
     @Test
+    fun losingTrackingAtTheTopIsNotReportedAsADiscardedRep() {
+        val h = Harness()
+        h.feed(hold(170.0, 10) + rep())
+        h.feed(List(60) { null }) // walked out of frame after finishing a rep
+        assertEquals(1, h.counter.count)
+        assertTrue(h.events.none { it is RepEvent.TrackingLost })
+    }
+
+    @Test
     fun gapWithoutNullFramesAlsoResets() {
         val h = Harness()
         h.feed(hold(170.0, 10) + move(170.0, 75.0, 18) + hold(75.0, 4))

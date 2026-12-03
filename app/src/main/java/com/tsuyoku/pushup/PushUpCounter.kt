@@ -120,18 +120,11 @@ class PushUpCounter(val config: PushUpConfig = PushUpConfig()) {
         val gapExpired = last != null && timestampMs - last > config.maxTrackingGapMs
 
         if (angleDeg == null || !angleDeg.isFinite()) {
-            if (gapExpired) {
-                resetTracking()
-                return RepEvent.TrackingLost
-            }
+            if (gapExpired) return loseTracking()
             return null
         }
 
-        var event: RepEvent? = null
-        if (gapExpired) {
-            resetTracking()
-            event = RepEvent.TrackingLost
-        }
+        var event: RepEvent? = if (gapExpired) loseTracking() else null
         lastValidMs = timestampMs
 
         val angle = smoother.add(angleDeg, timestampMs)
@@ -167,6 +160,13 @@ class PushUpCounter(val config: PushUpConfig = PushUpConfig()) {
             }
         }
         return event
+    }
+
+    /** Resets after a long gap; only reports it when a rep was actually under way. */
+    private fun loseTracking(): RepEvent? {
+        val repInProgress = phase == RepPhase.DOWN || (phase == RepPhase.UP && minSinceTop < config.upThresholdDeg)
+        resetTracking()
+        return if (repInProgress) RepEvent.TrackingLost else null
     }
 
     /** Clears the count and all tracking state. */

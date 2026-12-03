@@ -90,7 +90,9 @@ class PushUpFeatureExtractor(
 
     fun extract(points: Map<Int, Keypoint>): FrameFeatures {
         val side = chooseSide(points)
-        currentSide = side
+        // Keep the last arm through frames where neither arm is reliable, so one blurred frame
+        // doesn't throw away the switch hysteresis and let the hidden arm take over.
+        if (side != null) currentSide = side
 
         val arm = side?.let {
             val shoulder = points.getValue(Landmarks.shoulder(it))

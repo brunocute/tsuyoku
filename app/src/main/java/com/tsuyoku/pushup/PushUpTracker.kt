@@ -32,9 +32,10 @@ class PushUpTracker(
         val angle = features.arm?.elbowAngleDeg?.takeIf { postureOk }
 
         val event = when (val e = counter.update(angle, frame.timestampMs)) {
-            is RepEvent.Counted -> TrackerEvent.Counted(e.count, "Rep ${e.count} · bottom ${e.bottomAngleDeg.roundToInt()}°")
+            is RepEvent.Counted -> TrackerEvent.Counted(e.count, "Rep ${e.count}, down to ${e.bottomAngleDeg.roundToInt()}°", e.durationMs)
             is RepEvent.TooShallow -> TrackerEvent.Feedback(
-                "Not counted: reached ${e.bottomAngleDeg.roundToInt()}°, go below ${config.downThresholdDeg.roundToInt()}°"
+                "Not counted: reached ${e.bottomAngleDeg.roundToInt()}°, go below ${config.downThresholdDeg.roundToInt()}°",
+                rejected = true,
             )
             RepEvent.TrackingLost -> TrackerEvent.Feedback("Tracking lost, rep in progress discarded")
             null -> null

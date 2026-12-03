@@ -13,7 +13,10 @@ import com.tsuyoku.data.WorkoutSession
 import com.tsuyoku.muscleup.MuscleUpTracker
 import com.tsuyoku.pullup.PullUpTracker
 import com.tsuyoku.pushup.PushUpTracker
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -34,6 +37,13 @@ data class ExerciseUiState(
     val model: PoseModel = PoseModel.ACCURATE,
 ) {
     val count: Int get() = update?.count ?: 0
+}
+
+/** One-off moments the screen animates. Unlike [ExerciseUiState], none of these are dropped. */
+sealed interface CounterSignal {
+    data class Rep(val count: Int) : CounterSignal
+    data object NotCounted : CounterSignal
+    data class Saved(val reps: Int) : CounterSignal
 }
 
 fun trackerFor(type: ExerciseType): ExerciseTracker = when (type) {
@@ -62,20 +72,38 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     private var fps = 0.0
     private var lastFeedback: String? = null
 
-    /** Wall-clock start of the set in progress: when its first rep began. */
-    private var setStartedAtMs: Long? = null
+    /** Start time of the set in progress. Tracker thread only. */
+    private val setClock = SetClock()
+
+    /**
+     * Set when a recording starts and cleared when it finishes. If the screen is closed mid-
+     * recording, the recording's own callback saves the set (with the video), not onCleared.
+     */
+    @Volatile
+    private var recordingInProgress = false
+
+    @Volatile
+    private var recordingStartedAtMs: Long? = null
+
+    /** Latest count, readable off the tracker thread once that thread has been shut down. */
+    @Volatile
+    private var lastCount = 0
 
     private val _state = MutableStateFlow(ExerciseUiState(type, tracker.setupHint, tracker.betaNote))
     val state: StateFlow<ExerciseUiState> = _state.asStateFlow()
 
+    private val _signals = MutableSharedFlow<CounterSignal>(extraBufferCapacity = 16)
+    val signals: SharedFlow<CounterSignal> = _signals.asSharedFlow()
+
     val analyzer = PoseAnalyzer(analysisExecutor, ::onFrame)
 
     /** Saves the current set (if it has any reps) to history and starts a fresh one. */
-    fun newSet() = analysisExecutor.execute {
+    fun newSet() = onTracker {
         val saved = saveCurrentSet()
-        tracker.reset()
+        resetCount()
+        _signals.tryEmit(CounterSignal.Saved(saved))
         lastFeedback = if (saved > 0) "Saved set of $saved" else null
-        _state.update { it.copy(update = it.update?.copy(count = 0), lastFeedback = lastFeedback) }
+        _state.update { it.copy(update = it.update?.copy(count = 0, event = null), lastFeedback = lastFeedback) }
     }
 
     fun toggleMute() {
@@ -90,7 +118,7 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     }
 
     /** Switching cameras breaks continuity of the pose stream, so drop any half-finished rep. */
-    fun onCameraChanged() = analysisExecutor.execute {
+    fun onCameraChanged() = onTracker {
         tracker.resetTracking()
         lastFrameMs = null
         _state.update { it.copy(frame = null) }
@@ -99,19 +127,25 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     // Runs on analysisExecutor. Returns the number of reps saved.
     private fun saveCurrentSet(recording: String? = null): Int {
         val reps = tracker.count
-        val start = setStartedAtMs
-        setStartedAtMs = null
-        if (reps <= 0 && recording == null) return 0
-        val now = System.currentTimeMillis()
-        val session = WorkoutSession(
-            type = type,
-            startedAtMs = start ?: now,
-            endedAtMs = now,
-            reps = reps,
-            recording = recording,
-        )
+        val session = setClock.finish(type, reps, recording, System.currentTimeMillis()) ?: return 0
         appScope.launch { workouts.add(session) }
         return reps
+    }
+
+    private fun resetCount() {
+        tracker.reset()
+        lastCount = 0
+    }
+
+    /**
+     * Runs [block] on the tracker thread. Camera and recording callbacks can arrive after the
+     * screen is gone and the thread is shut down; those are dropped instead of crashing.
+     */
+    private fun onTracker(block: () -> Unit): Boolean = try {
+        analysisExecutor.execute(block)
+        true
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+        false
     }
 
     private val framesReceived = AtomicLong()
@@ -119,21 +153,42 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
     /** Lets the screen detect a camera that stops delivering analysis frames while recording. */
     fun framesReceived(): Long = framesReceived.get()
 
-    fun onRecordingStarted() = analysisExecutor.execute {
-        if (setStartedAtMs == null) setStartedAtMs = System.currentTimeMillis()
+    fun onRecordingStarted() {
+        recordingInProgress = true
+        recordingStartedAtMs = System.currentTimeMillis()
+        onTracker { setClock.onRecordingStarted(System.currentTimeMillis()) }
     }
 
     /** Stopping a recording ends the set: it is saved with the video attached. */
-    fun onRecordingSaved(fileName: String) = analysisExecutor.execute {
-        val reps = saveCurrentSet(recording = fileName)
-        tracker.reset()
-        lastFeedback = "Saved set of $reps with recording, replay it from History"
-        _state.update { it.copy(update = it.update?.copy(count = 0), lastFeedback = lastFeedback) }
+    fun onRecordingSaved(fileName: String) {
+        val queued = onTracker {
+            recordingInProgress = false
+            val reps = saveCurrentSet(recording = fileName)
+            resetCount()
+            _signals.tryEmit(CounterSignal.Saved(reps))
+            lastFeedback = "Saved set of $reps with its video. Replay it from History."
+            _state.update { it.copy(update = it.update?.copy(count = 0, event = null), lastFeedback = lastFeedback) }
+        }
+        if (!queued) {
+            // The screen was closed while recording: the tracker thread is gone, so save here.
+            // recordingInProgress stays true so onCleared's queued save can't save it twice.
+            val now = System.currentTimeMillis()
+            appScope.launch {
+                workouts.add(WorkoutSession(type = type, startedAtMs = recordingStartedAtMs ?: now, endedAtMs = now, reps = lastCount, recording = fileName))
+            }
+        }
     }
 
-    fun onRecordingMessage(message: String) = analysisExecutor.execute {
-        lastFeedback = message
-        _state.update { it.copy(lastFeedback = message) }
+    fun onRecordingFailed(message: String) {
+        recordingInProgress = false
+        onRecordingMessage(message)
+    }
+
+    fun onRecordingMessage(message: String) {
+        onTracker {
+            lastFeedback = message
+            _state.update { it.copy(lastFeedback = message) }
+        }
     }
 
     // Runs on analysisExecutor.
@@ -141,13 +196,18 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
         framesReceived.incrementAndGet()
         updateFps(frame.timestampMs)
         val update = tracker.onFrame(frame)
+        lastCount = tracker.count
         when (val event = update.event) {
             is TrackerEvent.Counted -> {
                 if (!muted) speaker.speak(event.count.toString())
-                if (setStartedAtMs == null) setStartedAtMs = System.currentTimeMillis()
+                setClock.onRep(System.currentTimeMillis(), event.repDurationMs)
                 lastFeedback = event.message
+                _signals.tryEmit(CounterSignal.Rep(event.count))
             }
-            is TrackerEvent.Feedback -> lastFeedback = event.message
+            is TrackerEvent.Feedback -> {
+                lastFeedback = event.message
+                if (event.rejected) _signals.tryEmit(CounterSignal.NotCounted)
+            }
             null -> Unit
         }
         if (BuildConfig.DEBUG) {
@@ -167,7 +227,8 @@ class ExerciseViewModel(app: Application, val type: ExerciseType) : AndroidViewM
 
     override fun onCleared() {
         // Leaving the screen saves the set; queued before shutdown so it runs after pending frames.
-        analysisExecutor.execute { saveCurrentSet() }
+        // While recording, the recording's finish callback saves it instead, with the video.
+        onTracker { if (!recordingInProgress) saveCurrentSet() }
         analyzer.close()
         analysisExecutor.shutdown()
         speaker.shutdown()

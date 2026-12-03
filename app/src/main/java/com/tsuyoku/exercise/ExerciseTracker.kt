@@ -12,8 +12,10 @@ data class Gauge(
 )
 
 sealed interface TrackerEvent {
-    data class Counted(val count: Int, val message: String) : TrackerEvent
-    data class Feedback(val message: String) : TrackerEvent
+    /** [repDurationMs] is how long the rep took, top to top (0 when the tracker doesn't know). */
+    data class Counted(val count: Int, val message: String, val repDurationMs: Long = 0) : TrackerEvent
+    /** [rejected] marks an attempt that was seen but didn't count, e.g. a rep that wasn't deep enough. */
+    data class Feedback(val message: String, val rejected: Boolean = false) : TrackerEvent
 }
 
 /** What the camera screen shows after each frame. */

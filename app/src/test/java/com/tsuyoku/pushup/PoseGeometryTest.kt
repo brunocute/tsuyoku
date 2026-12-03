@@ -108,6 +108,16 @@ class PoseGeometryTest {
         // Right is clearly nearer: switch.
         assertEquals(BodySide.RIGHT, x.extract(plank(leftZ = 60f, rightZ = -20f)).arm!!.side)
     }
+
+    @Test
+    fun oneLostFrameDoesNotDropSideHysteresis() {
+        val x = PushUpFeatureExtractor()
+        assertEquals(BodySide.LEFT, x.extract(plank(leftZ = -50f, rightZ = 50f)).arm!!.side)
+        // A single frame where neither arm is reliable (motion blur, hand over the lens).
+        assertNull(x.extract(plank(leftArm = 0.2f, rightArm = 0.2f)).arm)
+        // Right only slightly nearer, inside the switch margin: must stay on the left arm.
+        assertEquals(BodySide.LEFT, x.extract(plank(leftZ = 10f, rightZ = 0f)).arm!!.side)
+    }
 }
 
 class PostureGateTest {

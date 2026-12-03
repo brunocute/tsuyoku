@@ -31,6 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
 
 /** Side margin shared by every screen, so titles, numbers and rows line up on one edge. */
 val Gutter = 20.dp
@@ -131,6 +138,41 @@ fun ProgressLine(
         if (animated > 0f) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(animated).background(color, CircleShape))
         }
+    }
+}
+
+/**
+ * Shrinks a control while it is held and springs it back on release, so a press feels
+ * physical. Pass the same [interactionSource] the control itself uses.
+ */
+fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.94f): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
+        label = "press",
+    )
+    graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+/**
+ * Short vibrations through the view, so they follow the phone's own touch-feedback setting
+ * and need no VIBRATE permission.
+ */
+object Haptics {
+    /** Something was saved or confirmed. */
+    fun confirm(view: View) {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    /** Something was removed or refused. */
+    fun reject(view: View) {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    /** A light tick for toggles. */
+    fun tick(view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 }
 
