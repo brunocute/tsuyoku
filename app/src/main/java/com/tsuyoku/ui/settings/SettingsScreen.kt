@@ -279,6 +279,23 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Text("Long-press your home screen, choose Widgets and find Tsuyoku.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
             }
 
+            Section("Daybreak")
+            Text(
+                "The celebration that plays the first time each day you meet all your goals, and briefly after each set or run. Previewing it changes nothing.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TsuyokuColors.Muted,
+            )
+            val previewSteps = com.tsuyoku.ui.steps.rememberStepState(settings.stepSource)
+            SecondaryButton("Preview Daybreak", onClick = {
+                com.tsuyoku.ui.daybreak.Daybreak.play(
+                    com.tsuyoku.ui.daybreak.Daybreak.Request(
+                        full = true,
+                        stats = com.tsuyoku.ui.daybreak.DaybreakStats.now(container, previewSteps?.history?.on(java.time.LocalDate.now())),
+                        preview = true,
+                    ),
+                )
+            }, height = 48.dp)
+
             Section("Favourite workouts")
             Text("The three chips on the Workout tab. Tap one to change it.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

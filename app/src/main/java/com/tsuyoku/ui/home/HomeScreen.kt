@@ -247,6 +247,19 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
     val scores = week.map { HomeMath.score(workoutPart(it), waterPart(it), stepPart(it)) ?: 0 }
     val shownDay = week[pickedDay.coerceIn(0, 6)]
 
+    // Daybreak: the first time each day the planned workout, water and steps are all met. Steps
+    // count only once they've loaded; without a working step source they're left out.
+    val stepsReady = stepState != null
+    val goalsMet = stepsReady && workoutPart(today) >= 1.0 && waterPart(today) >= 1.0 && (stepPart(today)?.let { it >= 1.0 } ?: true)
+    LaunchedEffect(goalsMet, today) {
+        if (goalsMet && container.settings.value.daybreakDay != today.toEpochDay()) {
+            container.settings.update { it.copy(daybreakDay = today.toEpochDay()) }
+            com.tsuyoku.ui.daybreak.Daybreak.play(
+                com.tsuyoku.ui.daybreak.Daybreak.Request(full = true, stats = com.tsuyoku.ui.daybreak.DaybreakStats.now(container, steps?.on(today), today)),
+            )
+        }
+    }
+
     Column(
         Modifier
             .fillMaxSize()

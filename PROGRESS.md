@@ -13,10 +13,42 @@ Resume from the first item that isn't done.
 - [x] Part B: widgets
 - [x] Part C: UI polish (+ wheel pickers for age, height, weight)
 - [x] Part D: tab switching
-- [ ] Part E1: Daybreak animation
+- [x] Part E1: Daybreak animation
 - [x] Part E2: intro zoom fix (done before E1 because it's a visible bug on every launch)
 - [ ] MORNING.md
 - Phase 7 (watches): skipped, as asked.
+
+## Part E1: Daybreak
+- New `ui/daybreak/Daybreak.kt`, drawn above every screen by `DaybreakHost` in AppNav.
+- Full version (about 8.6 s) plays the first time each day the planned workout, water and step
+  goals are all met (checked on Home, which is always composed in the tab pager, so it fires on
+  whichever tab you meet the last goal). Steps count only once loaded; with no working step
+  source they're left out. The day is remembered in settings (`daybreakDay`, absent in older
+  files so they still load).
+- Short version (1.8 s, beats 1-3) plays when a set with reps or a run has just been saved.
+- Beats as specified: night sky with stars and moon, rep blocks (from this week's real reps)
+  lift one by one, burst into 420 pooled lime particles with trails that swirl into a vortex
+  with rising haptic ticks, collapse into an orb with a shockwave ring that bends the sky, the
+  orb dashes along the horizon and climbs the sun arc leaving an orange trail and becomes the
+  sun, sky floods to dawn with slow rays while the moon fades, water rises with a sun glint and
+  six bubbles, a line of light draws the looped T, which tilts into the switch and flips on with
+  a ripple, then today's real reps, water, steps, calories and streak roll in on flip-clock
+  tiles, and the camera dives through the switch back to the app.
+- Android 13+: the sky, stars, sun glow, rays and both ring distortions are one AGSL shader.
+  Older versions draw gradients, stars, rays and rings with Canvas (no distortion).
+- No allocations per frame: particle positions are analytic in time (no per-frame state), the
+  wave path is reused, digits and labels are measured once. The timeline caps each frame's step
+  at 50 ms like the intro, so a slow frame slows it rather than skipping a beat.
+- Tap anywhere or press back to skip (220 ms fade). With "Remove animations" on, the short one
+  is skipped and the full one shows its final frame (switch on, stats) for 4 s, tap to close.
+  Haptics on, no sound.
+- Settings > Daybreak > "Preview Daybreak" plays the full version with today's numbers and
+  writes nothing (the heading says "Today so far" instead of "All goals met today").
+- Emulator: recorded with screencap bursts and refined twice (removed grey glow blobs behind
+  blocks, shortened and dimmed particle trails that washed out to white, toned down the sun
+  glow and rays, moved the sun lower on the arc and the switch higher so they don't overlap,
+  added a heading over the stats). Tap to skip checked. Smoothness at 120 Hz and haptic feel
+  are not measured: the emulator runs well below that. Test on the phone.
 
 ## Part E2: intro zoom fix
 - Cause: the app underneath was only composed when the zoom began, so its first (slow) frame

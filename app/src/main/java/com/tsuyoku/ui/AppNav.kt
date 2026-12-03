@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -114,6 +115,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
     val fadeIn = tween<Float>(durationMillis = 220, delayMillis = 40)
     val fadeOut = tween<Float>(durationMillis = 180)
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
@@ -189,5 +191,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.CALORIES) { entry ->
             com.tsuyoku.ui.calories.CaloriesScreen(onBack = { nav.backFrom(entry) })
         }
+    }
+    com.tsuyoku.ui.daybreak.DaybreakHost()
     }
 }

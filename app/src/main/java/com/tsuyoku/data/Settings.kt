@@ -44,6 +44,8 @@ data class AppSettings(
     val autoRecord: Boolean = false,
     /** Reminders and summaries. All off until turned on in Settings. */
     val reminders: ReminderSettings = ReminderSettings(),
+    /** Epoch day the full Daybreak last played (once a day when all goals are met). Absent in older files. */
+    val daybreakDay: Long? = null,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
