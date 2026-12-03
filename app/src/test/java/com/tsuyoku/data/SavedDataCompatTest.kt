@@ -1,0 +1,122 @@
+package com.tsuyoku.data
+
+import com.tsuyoku.trainer.DayPlan
+import com.tsuyoku.trainer.PlanItem
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.time.LocalDate
+
+/** Files written by earlier versions must keep loading after the v2 data changes. */
+class SavedDataCompatTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun <T> load(name: String, json: String, store: (File) -> JsonStore<T>): T {
+        val file = File(tmp.root, name).apply { writeText(json) }
+        val loaded = store(file).value
+        // A broken file would have been moved aside to .corrupt.
+        assertFalse("$name was treated as corrupt", File(tmp.root, "$name.corrupt").exists())
+        return loaded
+    }
+
+    @Test
+    fun oldWorkoutsLoadAndAreCameraCounted() {
+        val json = """{"sessions":[
+            {"id":"a","type":"PUSH_UP","startedAtMs":1000,"endedAtMs":61000,"reps":18,"recording":null},
+            {"id":"b","type":"PULL_UP","startedAtMs":2000,"endedAtMs":3000,"reps":5,"recording":"pull_up-1.mp4"},
+            {"id":"c","type":"MUSCLE_UP","startedAtMs":4000,"endedAtMs":5000,"reps":1}
+        ]}"""
+        val log = load("workouts.json", json) { JsonStore(it, WorkoutLog.serializer(), WorkoutLog()) }
+        assertEquals(3, log.sessions.size)
+        assertEquals(listOf(ExerciseType.PUSH_UP, ExerciseType.PULL_UP, ExerciseType.MUSCLE_UP), log.sessions.map { it.type })
+        assertTrue(log.sessions.none { it.byHand })
+        assertEquals("pull_up-1.mp4", log.sessions[1].recording)
+    }
+
+    @Test
+    fun oldWaterRunsAndProgressLoad() {
+        val water = load("water.json", """{"goalMl":3000,"entries":[{"id":"w","atMs":5,"ml":250}]}""") {
+            JsonStore(it, WaterLog.serializer(), WaterLog())
+        }
+        assertEquals(3000, water.goalMl)
+        assertEquals(250, water.entries.single().ml)
+
+        val runs = load(
+            "runs.json",
+            """{"runs":[{"id":"r","startedAtMs":1,"endedAtMs":2,"activeDurationMs":1,"distanceM":1234.5,"segments":[[{"lat":51.5,"lon":-0.1,"tMs":1}]]}]}""",
+        ) { JsonStore(it, RunLog.serializer(), RunLog()) }
+        assertEquals(1234.5, runs.runs.single().distanceM, 1e-9)
+
+        val progress = load(
+            "progress.json",
+            """{"completedSteps":["pullups10"],"trainer":{"startedOnEpochDay":20000,"pushUpMax":20,"pullUpMax":4,"daysPerWeek":3,"completedDays":[20001]}}""",
+        ) { JsonStore(it, ProgressState.serializer(), ProgressState()) }
+        assertEquals(setOf("pullups10"), progress.completedSteps)
+        assertEquals(20, progress.trainer.pushUpMax)
+    }
+
+    @Test
+    fun handLoggedSetsRoundTrip() = runBlocking {
+        val store = JsonStore(File(tmp.root, "w.json"), WorkoutLog.serializer(), WorkoutLog())
+        val repo = WorkoutRepository(store)
+        repo.logByHand(ExerciseType.PLANK, 75, atMs = 10)
+        repo.logByHand(ExerciseType.SQUAT, 0, atMs = 11) // nothing to save
+        val reread = JsonStore(File(tmp.root, "w.json"), WorkoutLog.serializer(), WorkoutLog()).value
+        val set = reread.sessions.single()
+        assertEquals(ExerciseType.PLANK, set.type)
+        assertEquals(75, set.reps)
+        assertTrue(set.byHand)
+    }
+
+    @Test
+    fun missingSettingsMeanSetupRunsOnce() {
+        val settings = JsonStore(File(tmp.root, "settings.json"), AppSettings.serializer(), AppSettings()).value
+        assertFalse(settings.setupDone)
+        assertEquals(listOf(ExerciseType.PUSH_UP, ExerciseType.PULL_UP, ExerciseType.MUSCLE_UP), settings.favourites)
+        assertNull(settings.stepSource)
+        assertEquals(10_000, settings.stepGoal)
+    }
+
+    @Test
+    fun settingsRoundTripWithEnumKeyedMaps() = runBlocking {
+        val file = File(tmp.root, "settings.json")
+        val repo = SettingsRepository(JsonStore(file, AppSettings.serializer(), AppSettings()))
+        repo.completeSetup(listOf(ExerciseType.SQUAT, ExerciseType.PUSH_UP, ExerciseType.PLANK), StepSource.PHONE)
+        repo.setGoal(ExerciseType.PLANK, 120)
+        repo.setSlot(SlotActivity.RUN, 7 * 60 + 30)
+        val reread = JsonStore(file, AppSettings.serializer(), AppSettings()).value
+        assertTrue(reread.setupDone)
+        assertEquals(StepSource.PHONE, reread.stepSource)
+        assertEquals(120, reread.goals[ExerciseType.PLANK])
+        assertEquals(450, reread.slotMinutes[SlotActivity.RUN])
+        assertEquals(ExerciseType.SQUAT, reread.favourites.first())
+    }
+
+    @Test
+    fun replacingAFavouriteSwapsWhenAlreadyPicked() {
+        val picks = listOf(ExerciseType.PUSH_UP, ExerciseType.PULL_UP, ExerciseType.MUSCLE_UP)
+        assertEquals(listOf(ExerciseType.SQUAT, ExerciseType.PULL_UP, ExerciseType.MUSCLE_UP), Favourites.replace(picks, 0, ExerciseType.SQUAT))
+        // Pull-ups is already in slot 1: putting it in slot 0 swaps the two.
+        assertEquals(listOf(ExerciseType.PULL_UP, ExerciseType.PUSH_UP, ExerciseType.MUSCLE_UP), Favourites.replace(picks, 0, ExerciseType.PULL_UP))
+        assertEquals(picks, Favourites.replace(picks, 5, ExerciseType.DIP))
+    }
+
+    @Test
+    fun goalsComeFromPlanThenUserThenDefault() {
+        val plan = DayPlan(LocalDate.of(2026, 12, 3), isRest = false, title = "Push focus",
+            items = listOf(PlanItem("Push-ups", 5, 6, exercise = ExerciseType.PUSH_UP)), isDone = false)
+        val settings = AppSettings(goals = mapOf(ExerciseType.SQUAT to 80))
+        assertEquals(30, Goals.daily(ExerciseType.PUSH_UP, settings, plan))
+        assertEquals(80, Goals.daily(ExerciseType.SQUAT, settings, plan))
+        assertEquals(15, Goals.daily(ExerciseType.PULL_UP, settings, plan))
+        assertEquals(90, Goals.daily(ExerciseType.PLANK, settings, null))
+        assertEquals(50, Goals.daily(ExerciseType.PUSH_UP, settings, plan.copy(isRest = true)))
+    }
+}

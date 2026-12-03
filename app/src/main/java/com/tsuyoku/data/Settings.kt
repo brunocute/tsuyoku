@@ -1,0 +1,103 @@
+package com.tsuyoku.data
+
+import com.tsuyoku.trainer.DayPlan
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+
+/** Where step counts come from. */
+@Serializable
+enum class StepSource { HEALTH_CONNECT, PHONE }
+
+/** The four activities that have a "next slot" on Home, and how long each slot is. */
+@Serializable
+enum class SlotActivity(val word: String, val minutes: Int) {
+    WALK("walking", 45),
+    RUN("running", 25),
+    PUSH_UPS("push-up", 10),
+    PULL_UPS("pull-up", 12),
+}
+
+/**
+ * Choices made in the app: first-launch setup, favourite workouts, goals, step source and slot
+ * times. Stored in settings.json. Missing (older installs) means setup runs once.
+ */
+@Serializable
+data class AppSettings(
+    val setupDone: Boolean = false,
+    /** The three workouts on the Workout tab's chips, in order. */
+    val favourites: List<ExerciseType> = listOf(ExerciseType.PUSH_UP, ExerciseType.PULL_UP, ExerciseType.MUSCLE_UP),
+    val stepSource: StepSource? = null,
+    /** Daily goals the user changed; others use [ExerciseType.defaultGoal]. */
+    val goals: Map<ExerciseType, Int> = emptyMap(),
+    val stepGoal: Int = DEFAULT_STEP_GOAL,
+    /** Start of each activity's daily slot, in minutes after midnight. */
+    val slotMinutes: Map<SlotActivity, Int> = emptyMap(),
+    /** The user tapped "Show local weather" and allowed location. */
+    val weatherEnabled: Boolean = false,
+) {
+    companion object {
+        const val DEFAULT_STEP_GOAL = 10_000
+    }
+}
+
+class SettingsRepository(private val store: JsonStore<AppSettings>) {
+    val state: StateFlow<AppSettings> = store.data
+    val value: AppSettings get() = store.value
+
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        store.update(transform)
+    }
+
+    suspend fun completeSetup(favourites: List<ExerciseType>, source: StepSource) = update {
+        it.copy(setupDone = true, favourites = favourites, stepSource = source)
+    }
+
+    suspend fun replaceFavourite(slot: Int, type: ExerciseType) = update {
+        it.copy(favourites = Favourites.replace(it.favourites, slot, type))
+    }
+
+    suspend fun setGoal(type: ExerciseType, goal: Int) = update {
+        it.copy(goals = it.goals + (type to Goals.clamp(type, goal)))
+    }
+
+    suspend fun setStepGoal(goal: Int) = update { it.copy(stepGoal = goal.coerceIn(1_000, 50_000)) }
+
+    suspend fun setStepSource(source: StepSource) = update { it.copy(stepSource = source) }
+
+    suspend fun setSlot(activity: SlotActivity, minuteOfDay: Int) = update {
+        it.copy(slotMinutes = it.slotMinutes + (activity to Math.floorMod(minuteOfDay, 24 * 60)))
+    }
+}
+
+object Favourites {
+    /**
+     * Puts [type] in [slot]. If it was already in another slot, the two swap, so the three
+     * favourites stay different.
+     */
+    fun replace(picks: List<ExerciseType>, slot: Int, type: ExerciseType): List<ExerciseType> {
+        if (slot !in picks.indices) return picks
+        val out = picks.toMutableList()
+        val other = out.indexOf(type)
+        if (other >= 0) out[other] = out[slot]
+        out[slot] = type
+        return out
+    }
+}
+
+object Goals {
+    /**
+     * Today's goal for [type]: the trainer's plan when it covers this workout, otherwise the
+     * user's own goal, otherwise the default.
+     */
+    fun daily(type: ExerciseType, settings: AppSettings, plan: DayPlan?): Int =
+        plannedReps(plan, type) ?: settings.goals[type] ?: type.defaultGoal
+
+    /** Reps of [type] in today's trainer plan, or null when it isn't planned today. */
+    fun plannedReps(plan: DayPlan?, type: ExerciseType): Int? =
+        plan?.takeIf { !it.isRest }?.items?.filter { it.exercise == type }?.sumOf { it.sets * it.reps }?.takeIf { it > 0 }
+
+    fun clamp(type: ExerciseType, goal: Int): Int = goal.coerceIn(1, if (type.seconds) 3_600 else 1_000)
+
+    /** Step size for the goal stepper. */
+    fun step(type: ExerciseType): Int = if (type.seconds) 15 else 5
+}

@@ -54,11 +54,12 @@ object Routes {
     const val MUSCLE_UP_COUNTER = "muscleups/counter"
 }
 
-/** The camera counter for each camera-counted exercise. */
-fun counterRoute(type: ExerciseType) = when (type) {
+/** The camera counter for a camera-counted exercise; null for hand-logged ones. */
+fun counterRoute(type: ExerciseType): String? = when (type) {
     ExerciseType.PUSH_UP -> Routes.PUSH_UPS
     ExerciseType.PULL_UP -> Routes.PULL_UPS
     ExerciseType.MUSCLE_UP -> Routes.MUSCLE_UP_COUNTER
+    else -> null
 }
 
 /**
@@ -115,7 +116,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     AppTab.HOME -> PendingTab("Tsuyoku")
                     AppTab.WORKOUT -> HomeScreen(
                         exercise = homeExercise,
-                        onStartSet = { nav.openFrom(entry, counterRoute(it)) },
+                        onStartSet = { type -> counterRoute(type)?.let { nav.openFrom(entry, it) } },
                         onPickExercise = { nav.openFrom(entry, Routes.EXERCISES) },
                     )
                     AppTab.STEPS -> PendingTab("Steps")
@@ -156,7 +157,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.TRAINER) { entry ->
             TrainerScreen(onBack = { nav.backFrom(entry) }, onOpenExercise = { type ->
-                nav.openFrom(entry, if (type == ExerciseType.MUSCLE_UP) Routes.MUSCLE_UPS else counterRoute(type))
+                (if (type == ExerciseType.MUSCLE_UP) Routes.MUSCLE_UPS else counterRoute(type))?.let { nav.openFrom(entry, it) }
             })
         }
         composable(Routes.RUN) { entry ->

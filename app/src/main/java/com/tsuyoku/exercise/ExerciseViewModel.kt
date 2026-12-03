@@ -50,6 +50,7 @@ fun trackerFor(type: ExerciseType): ExerciseTracker = when (type) {
     ExerciseType.PUSH_UP -> PushUpTracker()
     ExerciseType.PULL_UP -> PullUpTracker()
     ExerciseType.MUSCLE_UP -> MuscleUpTracker()
+    else -> error("${type.label} is logged by hand; there is no camera counter for it")
 }
 
 /**

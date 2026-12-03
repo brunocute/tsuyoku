@@ -84,6 +84,5 @@ object RepChart {
     }
 
     /** Today's planned reps of [type] from the trainer, or null when nothing is planned. */
-    fun plannedReps(plan: DayPlan?, type: ExerciseType): Int? =
-        plan?.takeIf { !it.isRest }?.items?.filter { it.exercise == type }?.sumOf { it.sets * it.reps }?.takeIf { it > 0 }
+    fun plannedReps(plan: DayPlan?, type: ExerciseType): Int? = com.tsuyoku.data.Goals.plannedReps(plan, type)
 }
