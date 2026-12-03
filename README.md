@@ -29,17 +29,36 @@ has only been checked with unit tests and on the Android emulator. See
 | Trainer | Unit-tested, emulator only |
 
 ## Privacy
-Camera frames, workouts, recordings, runs and water data stay on the phone, in app-private
-storage, with no account, backend, ads or analytics. The app has the INTERNET permission
-**only so map tiles can be downloaded** from OpenFreeMap for the run map. ML Kit's usage-log
-upload backend is removed from the manifest, so pose detection doesn't send anything either.
+Camera frames, workouts, recordings, runs, water and step data stay on the phone, in app-private
+storage, with no account, backend, ads or analytics. ML Kit's usage-log upload backend is removed
+from the manifest, so pose detection doesn't send anything either. The INTERNET permission is used
+for exactly two things:
+- **Map tiles** from OpenFreeMap for the run map.
+- **Weather** from WeatherAPI.com on the Home tab, only after you tap "Show local weather". Your
+  location is rounded to 2 decimal places (about 1 km) before it is sent, and the forecast is
+  cached on the phone for 30 minutes.
+
+Steps are read from Health Connect (step totals only, nothing is written) or this phone's step
+sensor, and never leave the phone.
+
+### Weather API key
+Weather needs a free WeatherAPI.com key. Put it in `local.properties` (already gitignored):
+
+```
+WEATHER_API_KEY=your_key_here
+```
+
+and rebuild. Without a key the app builds normally and Home shows "Weather not set up". Note that
+a key built into an APK can be extracted by anyone who has the APK, so use a free key you're
+happy to rotate.
 
 ## Tech
 Kotlin, Jetpack Compose, CameraX, ML Kit Pose Detection, MapLibre Native (OpenFreeMap tiles),
 kotlinx.serialization (local JSON storage), Navigation Compose.
 
 ## Build and run
-Requires JDK 17 and the Android SDK (platform 35).
+Requires JDK 17 and the Android SDK (compiles against platform 36, targets 35; Gradle fetches
+platform 36 on first build if it is missing).
 
 ```sh
 ./gradlew testDebugUnitTest   # unit tests: counters, run maths, trainer, storage

@@ -58,6 +58,61 @@ and notifications when asked.
 `adb logcat -s ExerciseTrace` prints one line per camera frame (angles, phase, count, fps):
 send me that output if counting is off.
 
+## Redesign v2 (design/DESIGN.md v2)
+Replaces the first redesign. Built in eight stages, each built, unit-tested and committed
+locally (not pushed). Checked on the Pixel 8 emulator (API 35); **not yet checked on the Nord 5**.
+
+1. **Theme and nav:** 170° indigo gradient, lime accent, ink nav and sheets, glass cards; header
+   is the animated mark plus the title; floating four-tab nav (Home, Workout, Steps, Water) whose
+   lime pill grows on a spring; tab switches slide 70 dp, scale from 0.96 and keep each tab's state.
+2. **Intro:** real 9 s timeline; after the O-switch the drawing zooms 34× into the O and the next
+   screen grows out of it. The old side-by-side ending is gone.
+3. **Data:** five hand-logged workouts (squats, sit-ups, dips, lunges, plank in seconds),
+   `byHand` sets, settings.json for setup, favourites, goals, step source, slot times and the
+   weather opt-in. Older files load unchanged (tests).
+4. **Setup:** pick your top 3, then the step source; shown once (also after updating).
+5. **Workout tab:** favourite chips (hold 600 ms to swap), block chart with clear-and-fill,
+   percent of goal (tap to edit), hand logging, History and muscle-up steps links.
+6. **Steps tab:** Health Connect or the phone's step sensor, step goal, estimates.
+7. **Home tab:** streak, next activity slot, plan target, WeatherAPI.com weather with a sun and
+   moon dial, today's score dial, seven-day strip.
+8. **Water tab** (six bubbles, 150-750 ml) and glass restyle of the remaining screens and widget.
+
+**Decisions:**
+- **Toolchain:** Health Connect 1.1.0 (current stable) requires compileSdk 36, so the Android
+  Gradle plugin moved 8.7.3 → 8.10.1 and compileSdk 35 → 36. targetSdk stays 35, so runtime
+  behaviour is unchanged. Guava 31.1-android is declared explicitly because Health Connect pulls
+  it in at runtime and otherwise hides CameraX's ListenableFuture at compile time.
+- **Rolling digits** keep the high-to-low trailing you asked for, at about 130 ms per digit and
+  35 ms between places (the brief says about 120 ms).
+- **Home score** averages the first favourite workout, water and steps (each capped at 100%,
+  skipping steps when no source works). The workout card shows the first favourite.
+- **Plan target names** ("Daily walk", "3 km run", "Push-ups goal") are labels; every number in
+  them is real.
+- **Water** follows the brief's "exactly six bubbles", which replaces the first redesign's 36
+  bubbles and log burst. Goal, today's drinks and history open from the percent chip.
+- **Trainer and Run** now open from Home's plan target (View plan / Start run); History opens
+  from the Workout tab; muscle-up steps from the Workout tab when Muscle β is selected.
+- **Counter screen** keeps an ink card over the camera for legibility; everything else is glass.
+
+**Step tracking accuracy ("This phone"):** the step sensor is a running total since boot. The
+app samples it every 15 minutes with WorkManager (Android may stretch this in Doze, often to an
+hour or more overnight), every 30 s while the Steps or Home tab is on screen, and when it opens.
+Each difference is spread evenly across the time since the previous sample and split at local
+hour boundaries, so steps taken just before midnight land on the right day only as precisely as
+the gap between samples allows: usually within 15 minutes, worse after long idle periods. A gap
+over 12 hours puts its steps in the last 12 hours. Reboots are detected (lower reading or a new
+boot time) and counted from zero. Steps from before the app's first sample can't be recovered.
+Health Connect has none of these limits: its totals come from Health Connect's own aggregation.
+
+**Only tested on the emulator / not at all:**
+- Health Connect with real step data (the emulator has none); the permission flow and denial path
+  were checked.
+- The phone step sensor and background sampling (the emulator has no step sensor).
+- Weather was checked on the emulator with your key and a simulated London location; the real
+  location path on the phone is untested.
+- Camera counting is unchanged and still only tested on the phone in earlier rounds.
+
 ## UI redesign (design/DESIGN.md)
 Every screen now follows `design/DESIGN.md` and its three mockups, rebuilt natively in Compose
 (no web views). UI only: counting, tracking and storage logic are unchanged, and every number
