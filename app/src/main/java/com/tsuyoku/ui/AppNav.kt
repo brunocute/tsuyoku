@@ -10,6 +10,7 @@ import com.tsuyoku.exercise.ExerciseRoute
 import com.tsuyoku.exercise.ReplayScreen
 import com.tsuyoku.muscleup.MuscleUpScreen
 import com.tsuyoku.run.RunScreen
+import com.tsuyoku.trainer.TrainerScreen
 import com.tsuyoku.ui.history.HistoryScreen
 import com.tsuyoku.ui.home.HomeFeature
 import com.tsuyoku.ui.home.HomeScreen
@@ -23,6 +24,7 @@ object Routes {
     const val PULL_UPS = "pullups"
     const val WATER = "water"
     const val RUN = "run"
+    const val TRAINER = "trainer"
     const val MUSCLE_UPS = "muscleups"
     const val REPLAY = "replay/{id}"
     fun replay(id: String) = "replay/$id"
@@ -30,6 +32,7 @@ object Routes {
 }
 
 private val homeFeatures = listOf(
+    HomeFeature("Trainer", "Today's plan and rest days", TsuyokuColors.Vermilion, Routes.TRAINER),
     HomeFeature("Push-ups", "Camera counter, side view", TsuyokuColors.Vermilion, Routes.PUSH_UPS),
     HomeFeature("Pull-ups", "Camera counter, front view", TsuyokuColors.Gold, Routes.PULL_UPS),
     HomeFeature("Muscle-ups", "Progression + beta counter", TsuyokuColors.Gold, Routes.MUSCLE_UPS),
@@ -74,6 +77,17 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.REPLAY) { entry ->
             ReplayScreen(sessionId = entry.arguments?.getString("id").orEmpty(), onBack = back)
+        }
+        composable(Routes.TRAINER) {
+            TrainerScreen(onBack = back, onOpenExercise = { type ->
+                nav.navigate(
+                    when (type) {
+                        ExerciseType.PUSH_UP -> Routes.PUSH_UPS
+                        ExerciseType.PULL_UP -> Routes.PULL_UPS
+                        ExerciseType.MUSCLE_UP -> Routes.MUSCLE_UPS
+                    }
+                )
+            })
         }
         composable(Routes.RUN) {
             RunScreen(onBack = back)

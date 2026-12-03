@@ -103,3 +103,17 @@ Work log for PLAN.md. Decisions made without asking are marked **Decision**.
   and empty files are deleted.
 - Emulator: recording and counting ran together (29 fps analysis), file saved and replayed.
   **Not tested on your phone**; the 3-stream combination depends on the camera hardware.
+
+## Stage 8: trainer
+- Setup: push-up max, pull-up max, 2–5 training days per week. Plan rules (all in
+  `TrainerPlan`, unit-tested):
+  - training days spread through the week (3/week = Mon/Wed/Fri), others are rest days with
+    mobility; weekend rest days suggest an optional easy run;
+  - alternating push focus (5 push sets / 3 pull sets) and pull focus (the reverse);
+  - reps = 50% → 55% → 60% of max over three weeks, then a 40% deload week, repeating;
+  - **progression is automatic**: max = larger of what you entered and your best camera-counted
+    set in the last 28 days;
+  - pull-up max 0 → negatives only; 1–3 → low-rep sets plus negatives; 8+ → one pull day a week
+    practises your next unchecked muscle-up progression step.
+- Today card with **Count** buttons that open the camera counters, mark done/undo, week strip,
+  weekly progress ring. Days before the plan started are shown as neutral, not missed.
