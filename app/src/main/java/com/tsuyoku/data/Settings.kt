@@ -112,6 +112,8 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     /** Item 21: forget the range and result so the next open runs the check again. History is untouched. */
     suspend fun retestAbility(type: ExerciseType) = update { it.copy(ranges = it.ranges - type, abilities = it.abilities - type, abilityAsked = it.abilityAsked - type) }
 
+    /** "Delete my goal data" (item 31): what you can and can't do, and every range check. */
+    suspend fun clearAbilities() = update { it.copy(ranges = emptyMap(), abilities = emptyMap(), abilityAsked = emptySet()) }
     suspend fun skipAbilityCheck(type: ExerciseType) = update { it.copy(abilityAsked = it.abilityAsked + type) }
 
     suspend fun acceptSafety() = update { it.copy(safetyAccepted = AgeGate.SAFETY_VERSION) }

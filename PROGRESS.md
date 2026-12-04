@@ -32,7 +32,33 @@
   set and on the summary, Resting in breaks and before starting late at night (22:00-05:00).
   Settings > Feel > Tsuyo switch. Checked on the emulator (shape, colours, position on the sheet
   edge). TsuyoTest. Weakness fixed: first placement floated a nav-bar height above the sheet.
-- [ ] 4. Item 31: Goals tab (no quiz, no Learn tab)
+- [x] 4. Item 31: Goals tab, the fifth tab (target icon), from Goals.dc.html. Per exercise
+  "N now · goal M" with a progress bar; tap to edit "I can do now" and "My goal" on wheels with
+  the good-form note; Add a goal (camera exercises; "not yet" ones marked); NEXT STEP card
+  ("3 sets of 6 push-ups", the reason, Start workout opens the camera with those sets); "Need
+  help?" with the three answers (something hurts: stop, tell an adult or see a doctor).
+  One plan: trainer/GoalCoach.kt is used by both the Goals tab and Coach.day (goal exercises
+  come first in the trainer). It learns from each finished camera workout (GoalResult): every
+  set hit, or +2 used, raises the next target by at most about 10% (at least 1 rep / 5 s);
+  stopping early lowers it to what you managed; 0-rep sets are ignored; "I can do now" rises
+  only from full sets. Teen caps apply; it never plans past the goal. Why is always shown.
+  Privacy: data/GoalData.kt keeps goals and results in goals.json, not in backupStores.
+  account/BackupPrivacy.kt strips abilities, ranges, abilityAsked (settings.json) and the old
+  trainer numbers (progress.json) from every cloud upload, and keeps the phone's own copy when
+  restoring. The first backup after updating rewrites each cloud file without them. The lock
+  chip shows only if GoalPrivacy.staysOnPhone() passes (auto backup off, goals.json not
+  backed up, abilities stripped). Settings: "Delete my goal data", with a confirmation (goals,
+  results, abilities, ranges, trainer numbers; workout history stays).
+  Also fixed: wheel labels shrink to fit instead of clipping ("10,000" steps in Settings).
+  Tests: GoalCoachTest (9), BackupPrivacyTest (2), WheelLabelTest. Emulator: added a goal,
+  edited it on the wheels, Next step 3x6, Start workout opened the camera at 0/6, +2 and
+  "I'm done" fed a result back, delete cleared it, Workout label fits with 5 tabs.
+  Self-review: (1) "3 sets of 1 push-ups" grammar, fixed; (2) a 0-rep set read "stopped at 0"
+  and dropped the plan to 1, fixed (ignored); (3) returning from a goal workout lands on Home,
+  not Goals (MainScreen keeps its own tab; left as is, Back from a tab goes Home everywhere);
+  (4) "I can do now" can't learn from timed holds that end by time (they finish at target, so
+  they do count as full sets: fine); (5) the backup strip can't be verified end to end until
+  Firebase is set up tomorrow: built, unit tested, not verified against Firestore.
 - [ ] 5. Local AI only (Gemini Nano removed), THIRD_PARTY_LICENSES.md, Licences screen
 - [ ] 6. Item 8: oriented transitions, predictive back
 - [ ] 7. Item 9: tilt water

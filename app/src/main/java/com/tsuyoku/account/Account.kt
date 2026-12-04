@@ -155,7 +155,7 @@ class Account(
                     val text = if (choice == FirstSync.USE_ACCOUNT) cloud
                     else AppJson.encodeToString(kotlinx.serialization.json.JsonElement.serializer(),
                         JsonMerge.merge(AppJson.parseToJsonElement(s.exportJson()), AppJson.parseToJsonElement(cloud)))
-                    s.importJson(text)
+                    s.importJson(BackupPrivacy.keepLocal(s.name, s.exportJson(), text))
                 }
             }
             prefs.edit().putBoolean("chosen_${u.uid}", true).apply()
@@ -187,7 +187,7 @@ class Account(
         val batch = d.batch()
         var any = false
         for (s in syncedStores()) {
-            val text = s.exportJson()
+            val text = BackupPrivacy.strip(s.name, s.exportJson())
             if (uploaded[s.name] == text.hashCode()) continue
             val chunks = text.chunked(CHUNK)
             chunks.forEachIndexed { i, c -> batch.set(f.document("${s.name}.$i"), mapOf("data" to c)) }

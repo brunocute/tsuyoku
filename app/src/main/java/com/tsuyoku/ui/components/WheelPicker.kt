@@ -59,6 +59,9 @@ import kotlin.math.roundToInt
  *
  * [values] are the choices in order; [label] formats one for display and for TalkBack.
  */
+/** Rough width of a wheel label in ems: digits and letters about 0.62, marks like , . ′ ″ about 0.3. */
+internal fun wheelLabelEms(text: String): Float = text.sumOf { c -> if (c.isLetterOrDigit()) 0.62 else 0.3 }.toFloat().coerceAtLeast(0.62f)
+
 @Composable
 fun <T> WheelPicker(
     values: List<T>,
@@ -81,6 +84,9 @@ fun <T> WheelPicker(
     val latestSelect by rememberUpdatedState(onSelect)
     val density = LocalDensity.current
     val itemPx = with(density) { itemWidth.toPx() }
+    // The longest label must fit its slot ("10,000" in a 92 dp slot): shrink the type, never clip it.
+    val widest = remember(values) { values.maxOfOrNull { wheelLabelEms(label(it)) } ?: 1f }
+    val fontSize = minOf(34f, itemWidth.value / widest).sp
 
     // The index nearest the centre (contentPadding centres item 0 at rest).
     val centre by remember {
@@ -174,7 +180,7 @@ fun <T> WheelPicker(
                     )
                     Text(
                         label(v),
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp, fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.displaySmall.copy(fontSize = fontSize, fontFeatureSettings = "tnum"),
                         color = if (d < 0.5f) TsuyokuColors.White else TsuyokuColors.Muted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,

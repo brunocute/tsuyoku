@@ -28,6 +28,9 @@ class ProgressRepository(private val store: JsonStore<ProgressState>) {
         store.update { it.copy(completedSteps = if (done) it.completedSteps + id else it.completedSteps - id) }
     }
 
+    /** "Delete my goal data" (item 31): the old trainer's numbers and ticked days. */
+    suspend fun clearTrainer() = store.update { it.copy(trainer = TrainerSettings()) }
+
     suspend fun updateTrainer(transform: (TrainerSettings) -> TrainerSettings) {
         store.update { it.copy(trainer = transform(it.trainer)) }
     }

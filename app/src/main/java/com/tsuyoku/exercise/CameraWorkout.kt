@@ -188,14 +188,28 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     val log by container.workouts.log.collectAsStateWithLifecycle()
     val retest = settings.ranges[type]?.let { r -> PersonalRanges.retestDue(r, log.sessions.count { it.type == type && it.startedAtMs / 86_400_000L >= r.epochDay }, today.toEpochDay()) } == true
     var phase by rememberSaveable { mutableStateOf(if (needsCheck) Phase.CALIBRATE else Phase.SETUP) }
-    LaunchedEffect(phase) {
-        if (phase == Phase.COUNT && workoutStartMs == 0L) workoutStartMs = System.currentTimeMillis()
-        if (phase == Phase.DONE && workoutEndMs == 0L) workoutEndMs = System.currentTimeMillis()
-    }
     var setIndex by rememberSaveable { mutableIntStateOf(1) }
     var done by rememberSaveable { mutableStateOf(listOf<Int>()) }
     /** Each finished set's own target, so its card reads "12/12" even after +2 or "I'm done". */
     var doneTargets by rememberSaveable { mutableStateOf(listOf<Int>()) }
+    /** "+2 reps" / "+10 sec" was used: the coach raises the next target (item 31). */
+    var plusUsed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(phase) {
+        if (phase == Phase.COUNT && workoutStartMs == 0L) workoutStartMs = System.currentTimeMillis()
+        if (phase == Phase.DONE && workoutEndMs == 0L) {
+            workoutEndMs = System.currentTimeMillis()
+            // Item 31: the coach learns from this workout, on the phone only (goals.json).
+            // A set ended at 0 never got going (or was a stray tap), so it isn't learned from.
+            val kept = done.indices.filter { done[it] > 0 }
+            if (kept.isNotEmpty()) {
+                val r = com.tsuyoku.data.GoalResult(type, today.toEpochDay(), workoutEndMs, kept.map { doneTargets.getOrElse(it) { done[it] } }, kept.map { done[it] }, plusUsed)
+                val dateText = today.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+                container.appScope.launch {
+                    container.goals.record(r, com.tsuyoku.trainer.GoalCoach.learnCanDo(container.goals.value.goalFor(type), r, dateText))
+                }
+            }
+        }
+    }
     var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
     var debug by rememberSaveable { mutableStateOf(false) }
     var recalibrating by rememberSaveable { mutableStateOf(false) }
@@ -448,6 +462,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                                     BigButton(if (canPlus) plusLabel else "Max", lime = false, enabled = canPlus,
                                         modifier = Modifier.weight(1f).semantics { contentDescription = if (canPlus) "$plusLabel: raise this set's target" else "Target is at the most for now" }) {
                                         perSet = SetAdjust.plus(perSet, seconds, teen)
+                                        plusUsed = true
                                         viewModel.say(if (seconds) "Ten more seconds" else "Two more")
                                         targetNote = "TARGET $perSet"
                                     }

@@ -60,6 +60,8 @@ class AppContainer(private val context: Context) {
     val settings = SettingsRepository(settingsStore)
     val weather = WeatherRepository(context.applicationContext, File(dir, "weather.json"))
     val profile = ProfileRepository(JsonStore(File(dir, "profile.json"), Profile.serializer(), Profile()))
+    /** Goals and what the coach learned (item 31). Private: never in [backupStores]. */
+    val goals = com.tsuyoku.data.GoalRepository(JsonStore(File(dir, "goals.json"), com.tsuyoku.data.GoalLog.serializer(), com.tsuyoku.data.GoalLog()))
     /** What the optional cloud backup copies (item 27). Runs only with "Back up routes" on. */
     val backupStores: List<JsonStore<*>> get() = listOf(workoutsStore, waterStore, progressStore, settingsStore)
     val runsBackupStore: JsonStore<*> get() = runsStore

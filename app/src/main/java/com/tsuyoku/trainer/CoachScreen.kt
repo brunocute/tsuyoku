@@ -68,13 +68,14 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val profile by container.profile.state.collectAsStateWithLifecycle()
     val log by container.workouts.log.collectAsStateWithLifecycle()
+    val goalLog by container.goals.log.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val view = androidx.compose.ui.platform.LocalView.current
     val today = LocalDate.now()
     var feel by rememberSaveable { mutableStateOf(Feel.NORMAL) }
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     val writer: CoachWriter = RuleWriter
-    val day = Coach.day(settings, profile, log.sessions, today, feel)
+    val day = Coach.day(settings, profile, log.sessions, today, feel, goalLog)
     val restSec = AgeRules.restSeconds(profile)
     // AI words (item 22 + AI): the rule message shows at once; an on-phone model may reword it.
     val facts = CoachPrompt.facts(day, feel, day.items.associate { it.type to Coach.lastDaySets(log.sessions, it.type, today) })

@@ -3,6 +3,7 @@ package com.tsuyoku.trainer
 import com.tsuyoku.data.Ability
 import com.tsuyoku.data.AppSettings
 import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.GoalLog
 import com.tsuyoku.data.Measure
 import com.tsuyoku.data.Profile
 import com.tsuyoku.data.WorkoutSession
@@ -40,8 +41,9 @@ object Coach {
     const val TEEN_MAX_REPS = 15
     const val TEEN_MAX_SECONDS = 45
 
-    fun candidates(s: AppSettings): List<ExerciseType> =
-        s.favourites.filter { it.camera && s.abilities[it] != Ability.CANT_YET }.take(3)
+    /** Exercises with a goal come first (item 31), then favourites the camera can count. */
+    fun candidates(s: AppSettings, goals: GoalLog = GoalLog()): List<ExerciseType> =
+        (goals.goals.map { it.type } + s.favourites).distinct().filter { it.camera && s.abilities[it] != Ability.CANT_YET }.take(3)
 
     /** The sets of the most recent day before [today] with any, oldest first. */
     fun lastDaySets(sessions: List<WorkoutSession>, type: ExerciseType, today: LocalDate): List<Int> {
@@ -79,7 +81,11 @@ object Coach {
         return CoachItem(type, SETS, v, change, base)
     }
 
-    fun day(s: AppSettings, profile: Profile, sessions: List<WorkoutSession>, today: LocalDate, feel: Feel): CoachDay {
+    /**
+     * Today's plan. An exercise with a goal or a learned result follows [GoalCoach] (one plan for
+     * the Goals tab and the trainer); the rest follow [item].
+     */
+    fun day(s: AppSettings, profile: Profile, sessions: List<WorkoutSession>, today: LocalDate, feel: Feel, goals: GoalLog = GoalLog()): CoachDay {
         val teen = profile.isMinor(today)
         if (s.plan.isRest(today)) return CoachDay(emptyList(), true, "Rest day in your timetable.")
         if (teen) {
@@ -87,7 +93,11 @@ object Coach {
             val trained = (1..2).all { d -> sessions.any { it.reps > 0 && WorkoutStats.localDate(it.startedAtMs) == today.minusDays(d.toLong()) } }
             if (trained) return CoachDay(emptyList(), true, "Two training days in a row: today is for rest.")
         }
-        return CoachDay(candidates(s).map { item(it, lastDaySets(sessions, it, today), feel, teen) }, false)
+        return CoachDay(candidates(s, goals).map { t ->
+            val last = lastDaySets(sessions, t, today)
+            if (goals.goalFor(t) == null && goals.latest(t) == null) item(t, last, feel, teen)
+            else GoalCoach.plan(t, goals.goalFor(t), goals.latest(t), last, feel, teen).let { CoachItem(t, it.sets, it.perSet, it.change, it.last) }
+        }, false)
     }
 }
 

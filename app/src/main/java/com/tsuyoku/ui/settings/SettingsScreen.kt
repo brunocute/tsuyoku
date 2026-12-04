@@ -91,6 +91,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
     val is24 = android.text.format.DateFormat.is24HourFormat(context)
     var replacing by remember { mutableStateOf<Int?>(null) }
     var askAgain by remember { mutableStateOf(false) }
+    var deletingGoals by remember { mutableStateOf(false) }
 
     // Walk/run detection: activity permission to notice, background location to record by itself.
     val activityPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -206,6 +207,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                     }, height = 44.dp)
                 }
             }
+            Text(
+                "Goals, what you can do now, range checks and what the coach learned stay on this phone. They're never in the cloud backup.",
+                style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
+            )
+            SecondaryButton("Delete my goal data", onClick = { deletingGoals = true }, height = 44.dp)
 
             Section("AI coach")
             SwitchRow("AI-written messages", "When this phone can run a model. Off: the built-in messages.", settings.aiCoach) { on -> scope.launch { container.settings.setAiCoach(on) } }
@@ -410,6 +416,19 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
         }
+    }
+
+    if (deletingGoals) TsuDialog(
+        title = "Delete goal data?", onDismiss = { deletingGoals = false }, dismissText = "Cancel", confirmText = "Delete",
+        onConfirm = {
+            deletingGoals = false
+            scope.launch { container.goals.clear(); container.settings.clearAbilities(); container.progress.clearTrainer() }
+        },
+    ) {
+        Text(
+            "This deletes your goals, what you can do now, your range checks, and the set results the coach learned from. It can't be undone. Your workout history stays.",
+            style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White,
+        )
     }
 
     replacing?.let { slot ->

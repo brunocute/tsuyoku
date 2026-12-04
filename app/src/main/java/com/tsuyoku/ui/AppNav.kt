@@ -162,6 +162,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     )
                     AppTab.STEPS -> StepsScreen()
                     AppTab.WATER -> WaterScreen()
+                    AppTab.GOALS -> com.tsuyoku.ui.goals.GoalsScreen(onStart = { st -> nav.openFrom(entry, "coach/${st.type.name}/${st.sets}/${st.perSet}") })
                 }
             }
         }
