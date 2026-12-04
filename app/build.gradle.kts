@@ -7,6 +7,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Kept in local.properties so it never goes to git.
+val reportEmail: String = Properties().also { p: Properties ->
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) }
+}.getProperty("reportEmail", "")
+
 android {
     namespace = "com.tsuyoku"
     // Gemma for the AI coach, downloaded by Play on demand (not in APKs).
@@ -15,8 +20,8 @@ android {
 
     defaultConfig {
         // Where "Report" on an AI message sends it (Play's AI-generated content policy). Set
-        // reportEmail in gradle.properties; blank opens the share sheet instead.
-        buildConfigField("String", "REPORT_EMAIL", "\"${project.findProperty("reportEmail") ?: ""}\"")
+        // reportEmail in local.properties (not in git); blank opens the share sheet instead.
+        buildConfigField("String", "REPORT_EMAIL", "\"$reportEmail\"")
         applicationId = "com.tsuyoku"
         minSdk = 26
         targetSdk = 35
