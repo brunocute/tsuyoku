@@ -124,6 +124,62 @@ class MoreTrackersTest {
         assertEquals(0, Run(WallSitTracker()).also { it.feed(sit(92.0, leaning = true), 300) }.tracker.count)
     }
 
+    /** Mirrors a pose left-right (facing the other way) and rotates it by [tiltDeg] (phone tilted). */
+    private fun turn(p: Map<Int, Keypoint>, mirror: Boolean, tiltDeg: Double = 0.0): Map<Int, Keypoint> = p.mapValues { (_, k) ->
+        val x0 = if (mirror) 800.0 - k.x else k.x.toDouble()
+        val a = tiltDeg * PI / 180
+        val dx = x0 - 400; val dy = k.y - 400.0
+        kp(400 + dx * cos(a) - dy * sin(a), 400 + dx * sin(a) + dy * cos(a))
+    }
+
+    /** A free squat hold: shins lean forward so the hips sit over the feet, torso upright or leaning. */
+    private fun freeSquat(torsoForward: Boolean): Map<Int, Keypoint> {
+        val ankle = 300.0 to 700.0
+        val knee = 345.0 to 610.0 // shin leaning forward
+        val hip = 250.0 to 600.0  // thigh level, hip only ~0.5 thigh behind the heel
+        val shoulder = if (torsoForward) 320.0 to 500.0 else 255.0 to 480.0
+        return mapOf(
+            Landmarks.LEFT_HIP to kp(hip.first, hip.second), Landmarks.LEFT_KNEE to kp(knee.first, knee.second),
+            Landmarks.LEFT_ANKLE to kp(ankle.first, ankle.second), Landmarks.LEFT_SHOULDER to kp(shoulder.first, shoulder.second),
+        )
+    }
+
+    @Test
+    fun wallSitNeedsTheWallBehind() {
+        // Real wall sit, facing either way and with the phone tilted 6°: times.
+        for (mirror in listOf(false, true)) for (tilt in listOf(0.0, 6.0, -6.0)) {
+            val r = Run(WallSitTracker()).also { it.feed(turn(sit(92.0), mirror, tilt), 30 * 12) }
+            assertTrue("mirror=$mirror tilt=$tilt count=${r.tracker.count}", r.tracker.count in 10..13)
+        }
+        // A free squat hold (upright or leaning forward to balance) never times.
+        for (fwd in listOf(false, true)) for (mirror in listOf(false, true)) {
+            assertEquals(0, Run(WallSitTracker()).also { it.feed(turn(freeSquat(fwd), mirror), 30 * 10) }.tracker.count)
+        }
+        // Leaning forward off the wall, sliding too high, then back: pauses and resumes.
+        val r = Run(WallSitTracker())
+        r.feed(sit(92.0), 30 * 10)
+        r.feed(sit(92.0, leaning = true), 30 * 4)
+        r.feed(sit(150.0), 30 * 4)
+        r.feed(sit(92.0), 30 * 6)
+        assertTrue("${r.tracker.count}", r.tracker.count in 13..16)
+    }
+
+    @Test
+    fun wallSitPausesWhenSteppingAwayAndRelearns() {
+        val r = Run(WallSitTracker())
+        r.feed(sit(92.0), 30 * 8)
+        val before = r.tracker.count
+        // Stepping away: the whole body shifts 0.6 thigh lengths forward.
+        val away = sit(92.0).mapValues { (_, k) -> kp(k.x + 60.0, k.y.toDouble()) }
+        r.feed(away, 15)
+        assertTrue(r.events.any { it is TrackerEvent.Feedback && it.message.contains("Back on the wall") })
+        val paused = r.tracker.count
+        assertTrue(paused <= before + 1)
+        // Settled in the new place: a fresh 1 s hold, then it times again from there.
+        r.feed(away, 30 * 6)
+        assertTrue("${r.tracker.count}", r.tracker.count >= paused + 5)
+    }
+
     @Test
     fun wallSitDepthPerLevel() {
         fun held(level: Strictness) = Run(WallSitTracker(WallSitConfig.forLevel(level))).also { it.feed(sit(110.0), 30 * 10) }.tracker.count

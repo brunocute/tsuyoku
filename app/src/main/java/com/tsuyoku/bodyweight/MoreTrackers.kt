@@ -154,7 +154,20 @@ class GluteBridgeTracker(internal val config: GluteBridgeConfig = GluteBridgeCon
 // ---------------- Wall sit (side view timer) ----------------
 
 /** Timer runs while the knee is between [minKneeDeg] and [maxKneeDeg] and the back is upright. Count = seconds. */
-data class WallSitConfig(val maxKneeDeg: Double = 105.0, val minKneeDeg: Double = 70.0, val minTorsoDeg: Double = 70.0) {
+/**
+ * [minHipBehind] / [minShoulderBehind]: how far behind the heel (in thigh lengths) the hip and
+ * shoulder must be. With an upright back that can't be balanced without a wall behind you, so
+ * a free squat (hips over the feet, or torso leaning forward) doesn't count. [driftThighs]: how
+ * far the back or feet may move from where they were at the start before it pauses.
+ */
+data class WallSitConfig(
+    val maxKneeDeg: Double = 105.0,
+    val minKneeDeg: Double = 70.0,
+    val minTorsoDeg: Double = 70.0,
+    val minHipBehind: Double = 0.55,
+    val minShoulderBehind: Double = 0.4,
+    val driftThighs: Double = 0.3,
+) {
     companion object {
         fun forLevel(l: Strictness) = when (l) {
             Strictness.RELAXED -> WallSitConfig(maxKneeDeg = 115.0)
@@ -166,7 +179,7 @@ data class WallSitConfig(val maxKneeDeg: Double = 105.0, val minKneeDeg: Double 
 
 class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : ExerciseTracker {
     override val type = ExerciseType.WALL_SIT
-    override val setupHint = "Put the phone at knee height 2 m to your side so your hips, knees and ankles are in frame."
+    override val setupHint = "Put your back on the wall. Phone at knee height 2 m to your side, hips, knees and ankles in frame."
     override val betaNote: String = "BETA timer: confirm it times right on your phone"
     private val smoother = AngleSmoother(80.0)
     private val sides = SideLock()
@@ -177,6 +190,8 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
     private var lastMs: Long? = null
     private var holding = false
     private var announced = 0
+    /** Where hip, shoulder and ankle were when the hold was accepted (the wall line), in pixels. */
+    private var wall: DoubleArray? = null
     override val count: Int get() = (heldMs / 1000).toInt()
 
     override fun onFrame(frame: PoseFrame): TrackerUpdate {
@@ -186,10 +201,37 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
         val raw = side?.let { BodySignals.knee(p, it, LK) }
         val knee = raw?.let { smoother.add(it, t) }
         val torso = side?.let { BodySignals.torsoRaise(p, it, LK) }
-        val form = knee != null && torso != null && knee in config.minKneeDeg..config.maxKneeDeg && torso >= config.minTorsoDeg
+        // Support behind: hips and shoulders clearly behind the heel (inferred from the pose; the
+        // camera can't see the wall itself).
+        val xs = side?.let {
+            listOf(Landmarks.hip(it), Landmarks.shoulder(it), Landmarks.ankle(it), Landmarks.knee(it)).map { id -> BodySignals.x(p, id, LK) }
+        }
+        val thighLen = side?.let { BodySignals.thigh(p, it, LK) }
+        var behind = false
+        var drifted = false
+        if (xs != null && xs.all { it != null } && thighLen != null && thighLen > 1.0) {
+            val (hipX, shX, ankX, kneeX) = xs.map { it!! }
+            val fwd = if (kneeX >= hipX) 1.0 else -1.0
+            behind = (ankX - hipX) * fwd >= config.minHipBehind * thighLen && (ankX - shX) * fwd >= config.minShoulderBehind * thighLen
+            wall?.let { w ->
+                val lim = config.driftThighs * thighLen
+                drifted = abs(hipX - w[0]) > lim || abs(shX - w[1]) > lim || abs(ankX - w[2]) > lim
+            }
+        }
+        val inPose = knee != null && torso != null && knee in config.minKneeDeg..config.maxKneeDeg && torso >= config.minTorsoDeg
+        val form = inPose && behind && !drifted
         var event: TrackerEvent? = null
+        if (drifted && hold.accepted) {
+            // Back, feet or phone moved off the line: pause and learn it again once settled.
+            hold.reset(); wall = null
+            event = TrackerEvent.Feedback("Timer paused: Back on the wall")
+        }
         if (knee != null) {
-            if (hold.update(form, knee, t)) { heldMs += hold.holdMs; event = TrackerEvent.ready("Ready, timing your wall sit") }
+            if (hold.update(form, knee, t)) {
+                heldMs += hold.holdMs
+                event = TrackerEvent.ready("Ready, timing your wall sit")
+                if (xs != null && xs.all { it != null }) wall = doubleArrayOf(xs[0]!!, xs[1]!!, xs[2]!!)
+            }
         } else hold.unseen(t)
         val ok = form && hold.accepted
         val prev = lastMs
@@ -201,7 +243,8 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
                 ?: "Turn side-on so your hip, knee and ankle are in frame"
             knee > config.maxKneeDeg -> "Slide lower, thighs level with the floor"
             knee < config.minKneeDeg -> "Too low, come up to thighs level"
-            torso < config.minTorsoDeg -> "Keep your back flat against the wall"
+            torso < config.minTorsoDeg -> "Back on the wall, sit up straight"
+            drifted || !behind -> "Back on the wall"
             else -> null
         }
         if (brokenFor.update(hold.accepted && !form, t) && why != null && count > 0) event = TrackerEvent.Feedback("Timer paused: $why")
@@ -211,7 +254,7 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
             count = count,
             phaseLabel = if (!hold.accepted) "HOLD STILL" else if (ok) "HOLD" else "PAUSED",
             phaseTone = if (ok) Tone.TARGET else Tone.NEUTRAL,
-            status = why ?: if (hold.accepted) "Holding, keep your back on the wall" else "Good, hold it for a second to start",
+            status = why ?: if (hold.accepted) "Holding, keep your back on the wall" else if (knee == null) "Put your back on the wall" else "Good, hold it for a second to start",
             startProgress = if (hold.accepted) null else hold.progress,
             event = event,
             highlight = side?.let { Highlight(listOf(BodySignals.leg(it)), tone, knee?.let { k -> "${k.roundToInt()}°" }, Landmarks.knee(it)) },
@@ -223,7 +266,7 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
 
     override fun skipStartHold() = hold.skip()
     override fun reset() { heldMs = 0; announced = 0; resetTracking() }
-    override fun resetTracking() { smoother.reset(); lastMs = null; holding = false; hold.reset(); sides.reset(); brokenFor.reset() }
+    override fun resetTracking() { smoother.reset(); lastMs = null; holding = false; hold.reset(); sides.reset(); brokenFor.reset(); wall = null }
 }
 
 // ---------------- High knees ----------------

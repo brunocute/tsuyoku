@@ -13,6 +13,16 @@ Resume from the first item that isn't done.
 - [x] MORNING.md
 - [~] 8. Feel: haptics + optimistic saves + Undo done; oriented transitions NOT done yet
 
+### Round 3 (FIXES.md 15-26), order 16-19, 20, 15, 26, 21, 24, 25, 23, 22
+- [x] 16. Wall sit needs the wall: hips at least 0.55 and shoulders 0.4 thigh lengths behind the
+  heel with an upright back (can't be held without support), so free squats and forward-leaning
+  holds don't time. The wall line (hip, shoulder, ankle) is learned on the 1 s start hold; moving
+  0.3 thigh lengths off it (back, feet or phone) pauses with "Back on the wall" and needs a new
+  hold. Cues: "Put your back on the wall" / "Back on the wall"; the wall is never claimed as seen.
+  No edge detection (plain walls have none, so it wasn't worth the risk). Tests: real, free squat
+  upright/forward, leaning, too high, stepping away, tilt +-6 deg, both directions. Other trackers
+  untouched. Not tested on the phone.
+
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
   limit so nothing doubles or buzzes constantly. Settings > Feel > Haptics switch; the phone's own
