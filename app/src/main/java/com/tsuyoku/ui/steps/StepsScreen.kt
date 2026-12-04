@@ -149,13 +149,28 @@ fun StepsScreen() {
     val value = selected?.let { periods[it].steps } ?: periods.sumOf { it.steps }
     val isDefault = selected == null || selected == StepChart.defaultSelection(range)
     val caption = "steps " + if (isDefault) (if (range == ChartRange.MONTH) "this week" else "today") else "on ${periods[selected!!].label}"
-    // D and W measure today against the daily goal; M measures this week against 7 days of it.
-    val goal = if (range == ChartRange.MONTH) settings.stepGoal * 7 else settings.stepGoal
+    // Item 18: D is today; W is the picked day against that day's goal; M is the picked week
+    // against the goals of its 7 days. Each day uses the goal that applied then.
+    val pickedDay: java.time.LocalDate = when (range) {
+        ChartRange.WEEK -> today.minusDays((6 - (selected ?: 6)).toLong())
+        else -> today
+    }
+    val weekEnd = today.minusDays(7L * (3 - (selected ?: 3)))
+    val goal = when (range) {
+        ChartRange.MONTH -> (0..6).sumOf { com.tsuyoku.data.StepGoals.on(settings, weekEnd.minusDays(it.toLong())) }
+        else -> com.tsuyoku.data.StepGoals.on(settings, pickedDay)
+    }
     val goalTotal = when (range) {
-        ChartRange.MONTH -> periods.lastOrNull()?.steps ?: 0
-        else -> history?.on(today) ?: 0
+        ChartRange.MONTH -> periods.getOrNull(selected ?: 3)?.steps ?: 0
+        ChartRange.WEEK -> history?.on(pickedDay) ?: 0
+        ChartRange.DAY -> history?.on(today) ?: 0
     }
     val pct = (goalTotal * 100 / maxOf(1, goal)).coerceAtMost(100)
+    val pctFor = when (range) {
+        ChartRange.DAY -> "of today's goal"
+        ChartRange.WEEK -> if (pickedDay == today) "of today's goal" else "of the goal on ${periods.getOrNull(selected ?: 6)?.description ?: ""}"
+        ChartRange.MONTH -> if ((selected ?: 3) == 3) "of this week's goal" else "of the goal ${periods.getOrNull(selected ?: 3)?.description?.lowercase() ?: ""}"
+    }
 
     // Switching D / W / M slides the content in (mockup: swap .45s).
     val swap = remember { Animatable(1f) }
@@ -215,6 +230,7 @@ fun StepsScreen() {
         }
 
         StripedProgress(if (history == null) 0f else pct / 100f, "$pct%", height = 40.dp)
+        Text(pctFor, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
 
         Box(Modifier.weight(1f).fillMaxWidth().then(swapModifier)) {
             if (history != null) {

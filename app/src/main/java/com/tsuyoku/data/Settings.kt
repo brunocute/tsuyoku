@@ -57,6 +57,11 @@ data class AppSettings(
     val timetable: Timetable? = null,
     /** Weather for this place, picked by hand; null means the phone's current location. */
     val weatherPlace: WeatherPlace? = null,
+    /**
+     * Step goal changes by the epoch day they took effect (item 18), so old days keep the goal
+     * they had. Empty in older files: the current [stepGoal] then applies to every day.
+     */
+    val stepGoalSince: Map<Long, Int> = emptyMap(),
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
     val haptics: Boolean = true,
 ) {
@@ -94,7 +99,10 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
         it.copy(goals = it.goals + (type to Goals.clamp(type, goal)))
     }
 
-    suspend fun setStepGoal(goal: Int) = update { it.copy(stepGoal = goal.coerceIn(1_000, 50_000)) }
+    suspend fun setStepGoal(goal: Int, today: java.time.LocalDate = java.time.LocalDate.now()) = update {
+        val g = goal.coerceIn(1_000, 50_000)
+        it.copy(stepGoal = g, stepGoalSince = StepGoals.record(it.stepGoalSince, it.stepGoal, g, today.toEpochDay()))
+    }
 
     suspend fun setStepSource(source: StepSource) = update { it.copy(stepSource = source) }
 
@@ -117,6 +125,24 @@ object Favourites {
         if (other >= 0) out[other] = out[slot]
         out[slot] = type
         return out
+    }
+}
+
+/** The step goal that applied on a given day (FIXES.md item 18). */
+object StepGoals {
+    /**
+     * Adds a change to [since]. The first change also pins the old goal to every earlier day,
+     * so editing the goal never rewrites the past.
+     */
+    fun record(since: Map<Long, Int>, oldGoal: Int, newGoal: Int, today: Long): Map<Long, Int> =
+        (if (since.isEmpty()) mapOf(Long.MIN_VALUE to oldGoal) else since) + (today to newGoal)
+
+    /** A timetable steps target that day, else the goal in force that day, else the current goal. */
+    fun on(settings: AppSettings, day: java.time.LocalDate): Int {
+        settings.plan.blocksOn(day).flatMap { it.items }.filter { it.kind == ItemKind.STEPS }.mapNotNull { it.target }
+            .takeIf { it.isNotEmpty() }?.let { return it.sum() }
+        val d = day.toEpochDay()
+        return settings.stepGoalSince.filterKeys { it <= d }.maxByOrNull { it.key }?.value ?: settings.stepGoal
     }
 }
 

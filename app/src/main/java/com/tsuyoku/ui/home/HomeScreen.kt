@@ -273,7 +273,7 @@ fun HomeScreen(
         if (!timetable.plans(favourite, day)) null
         else WorkoutStats.repsOn(log.sessions, favourite, day).toDouble() / max(1, Goals.daily(favourite, settings, planFor(day), day))
     fun waterPart(day: LocalDate) = WaterStats.totalOn(water, day).toDouble() / max(1, water.goalMl)
-    fun stepPart(day: LocalDate) = steps?.let { it.on(day).toDouble() / max(1, settings.stepGoal) }
+    fun stepPart(day: LocalDate) = steps?.let { it.on(day).toDouble() / max(1, com.tsuyoku.data.StepGoals.on(settings, day)) }
     val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
     val scores = week.map { HomeMath.score(workoutPart(it), waterPart(it), stepPart(it)) ?: 0 }
     val shownDay = week[pickedDay.coerceIn(0, 6)]
@@ -452,7 +452,7 @@ fun HomeScreen(
                     val ml = WaterStats.totalOn(water, shownDay)
                     MiniCard("Water", "$ml ml", ml.toFloat() / max(1, water.goalMl)) { onTab(AppTab.WATER) }
                     val st = steps?.on(shownDay)
-                    MiniCard("Steps", st?.let { String.format(Locale.getDefault(), "%,d", it) } ?: "–", (st ?: 0).toFloat() / max(1, settings.stepGoal)) { onTab(AppTab.STEPS) }
+                    MiniCard("Steps", st?.let { String.format(Locale.getDefault(), "%,d", it) } ?: "–", (st ?: 0).toFloat() / max(1, com.tsuyoku.data.StepGoals.on(settings, shownDay))) { onTab(AppTab.STEPS) }
                 }
             }
 

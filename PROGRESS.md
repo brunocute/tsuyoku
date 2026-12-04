@@ -28,6 +28,11 @@ Resume from the first item that isn't done.
   and leaves the workout out of the day's score; widgets show "12" instead of "12/40". Reminders
   were already block-only. Water and Steps goals unchanged. Tests: every day, alternate, every 2
   days, weekly, none.
+- [x] 18. Steps bar follows the pick: W = picked day vs that day's goal, M = picked week vs its 7
+  days of goals, D = today. A line under the bar says which ("of the goal on Tuesday"). Goal edits
+  are stored by date (`stepGoalSince`; the first edit pins the old goal to earlier days), and a
+  timetable steps target wins on its day. Home's steps card and score use the same per-day goal.
+  The bar springs between values (number animation comes with item 24). Tests: StepGoalsTest.
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
