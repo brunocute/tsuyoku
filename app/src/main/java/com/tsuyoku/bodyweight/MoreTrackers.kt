@@ -95,23 +95,26 @@ data class GluteBridgeConfig(
     val downDeg: Double = 135.0,
     val upDeg: Double = 165.0,
     val kneeMaxDeg: Double = 120.0,
-    /** Highest hip angle accepted as hips down at the start (your own calibration can raise [downDeg] to this). */
-    val downCeilingDeg: Double = 142.0,
+    /** Highest hip angle accepted as hips down at the start (your own calibration can raise [downDeg] to this). Feet further away make a flatter start. */
+    val downCeilingDeg: Double = 155.0,
+    /** A rep also counts once the hips rise this far above your own start, if that is lower than [upDeg] (never below [minUpDeg]). */
+    val liftDeg: Double = 25.0,
+    val minUpDeg: Double = 150.0,
     val startToleranceDeg: Double = 10.0,
     val cycle: CycleConfig = CycleConfig(),
 ) {
     companion object {
         fun forLevel(l: Strictness) = when (l) {
-            Strictness.RELAXED -> GluteBridgeConfig(upDeg = 158.0, startToleranceDeg = StartHold.toleranceDeg(l))
+            Strictness.RELAXED -> GluteBridgeConfig(upDeg = 158.0, liftDeg = 20.0, startToleranceDeg = StartHold.toleranceDeg(l))
             Strictness.STANDARD -> GluteBridgeConfig()
-            Strictness.STRICT -> GluteBridgeConfig(upDeg = 172.0, startToleranceDeg = StartHold.toleranceDeg(l))
+            Strictness.STRICT -> GluteBridgeConfig(upDeg = 172.0, liftDeg = 32.0, minUpDeg = 160.0, startToleranceDeg = StartHold.toleranceDeg(l))
         }
     }
 }
 
 class GluteBridgeTracker(internal val config: GluteBridgeConfig = GluteBridgeConfig()) : TwoPositionTracker(config.cycle) {
     override val type = ExerciseType.GLUTE_BRIDGE
-    override val setupHint = "Lie on your back with the phone on the floor 2 m to your side; shoulders, hips and knees in frame."
+    override val setupHint = "Lie on your back, knees bent. Phone on the floor about 3 m to your side so your shoulders, hips and knees fit."
     private val smoother = AngleSmoother(80.0)
     private var highest = 0.0
     private val sides = SideLock()
@@ -124,20 +127,22 @@ class GluteBridgeTracker(internal val config: GluteBridgeConfig = GluteBridgeCon
         val h = p[Landmarks.hip(side)]?.takeIf { it.likelihood >= LK } ?: return null
         val k = p[Landmarks.knee(side)]?.takeIf { it.likelihood >= LK } ?: return null
         val raw = com.tsuyoku.pushup.angleDegrees(s, h, k) ?: return null
-        val knee = BodySignals.knee(p, side, LK) ?: return null
+        // Ankles on the floor are often hard to see: without them, don't insist on the knee check.
+        val knee = BodySignals.knee(p, side, LK)
         val hip = smoother.add(raw, frame.timestampMs)
         highest = maxOf(highest, hip)
         // Lying: shoulders at about knee height or below, not standing or sitting up.
         val lying = s.y >= k.y - 0.6 * abs(h.x - k.x).coerceAtLeast(1f)
-        val bent = knee <= config.kneeMaxDeg
+        val bent = knee == null || knee <= config.kneeMaxDeg
         val down = StartHold.calibrateLow(config.downDeg, calibration, config.startToleranceDeg, config.downCeilingDeg)
+        val up = calibration?.let { minOf(config.upDeg, maxOf(config.minUpDeg, it + config.liftDeg)) } ?: config.upDeg
         return Reading(
             atStart = lying && bent && hip <= down,
             startPose = lying && bent && hip <= config.downCeilingDeg,
-            atTarget = lying && bent && hip >= config.upDeg,
+            atTarget = lying && bent && hip >= up,
             value = hip, raw = raw, marks = listOf(config.downDeg, config.upDeg),
             chains = listOf(listOf(Landmarks.shoulder(side), Landmarks.hip(side), Landmarks.knee(side))), anchor = Landmarks.hip(side),
-            debug = listOf("hip ${hip.roundToInt()}° (down ≤ ${config.downDeg.roundToInt()}, up ≥ ${config.upDeg.roundToInt()})", "knee ${knee.roundToInt()}°", "lying $lying"),
+            debug = listOf("hip ${hip.roundToInt()}° (down ≤ ${config.downDeg.roundToInt()}, up ≥ ${config.upDeg.roundToInt()})", "knee ${knee?.roundToInt() ?: "?"}°", "up ≥ ${up.roundToInt()}", "lying $lying"),
             blocker = when { !lying -> "Lie on your back to start"; !bent -> "Bend your knees, feet flat"; else -> null },
         )
     }
@@ -146,7 +151,7 @@ class GluteBridgeTracker(internal val config: GluteBridgeConfig = GluteBridgeCon
     override val startStatus = "Lie back, knees bent, hips down"
     override val goStatus = "Drive your hips up"
     override val returnStatus = "Good, lower your hips"
-    override fun incompleteMessage() = "Not counted: hips reached ${highest.roundToInt()}°, lift to ${config.upDeg.roundToInt()}°".also { highest = 0.0 }
+    override fun incompleteMessage() = "Not counted: lift your hips a little higher".also { highest = 0.0 }
     override fun countedMessage(n: Int) = "Bridge $n".also { highest = 0.0 }
     override fun resetSignals() { smoother.reset(); highest = 0.0; sides.reset() }
 }

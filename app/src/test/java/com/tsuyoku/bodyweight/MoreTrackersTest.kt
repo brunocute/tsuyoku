@@ -87,8 +87,10 @@ class MoreTrackersTest {
             val up = hipYFor(top)
             return Run(GluteBridgeTracker(GluteBridgeConfig.forLevel(level))).also { it.reps(3) { f -> bridgePose(down + (up - down) * f) } }.tracker.count
         }
-        assertEquals(listOf(3, 0, 0), Strictness.entries.map { bridges(it, 161.0) })
-        assertEquals(listOf(3, 3, 0), Strictness.entries.map { bridges(it, 168.0) })
+        // From a 130° start, a big enough lift counts even below the fixed top (155° standard, 162° strict).
+        assertEquals(listOf(3, 3, 0), Strictness.entries.map { bridges(it, 161.0) })
+        assertEquals(listOf(3, 3, 3), Strictness.entries.map { bridges(it, 168.0) })
+        assertEquals(listOf(0, 0, 0), Strictness.entries.map { bridges(it, 145.0) })
         assertEquals(listOf(3, 3, 3), Strictness.entries.map { bridges(it, 176.0) })
     }
 

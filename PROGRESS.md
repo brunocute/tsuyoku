@@ -1119,3 +1119,12 @@ Decisions made without asking are marked **Decision**.
   Settings, and opens location settings instead of starting a run while location is off.
   Once access is granted, the map jumps to your last known position.
 - **Still not tested on the phone.**
+
+## 1.5.4 – 1.6.1 (Dec 4)
+- Finish animation: the route draws over a real dark map (OpenFreeMap dark), centred and zoomed to fit the route. Offline it's the plain black drawing.
+- No beta label on squats, sit-ups, plank, jumping jacks, wall sit, high knees (ExerciseType.CONFIRMED).
+- Workout tab: switching workouts goes straight from the old number to the new one (no 1→6→9→0→14).
+- Item 27, optional Google sign-in (1.6): Credential Manager + Firebase Auth, Firestore backup under users/{uid}/files (chunked), first-sign-in choice (combine / keep phone / use account; JsonMerge joins records by id), Back up routes switch (off by default, turning it off removes routes from the cloud), Sign out, Delete account (keep or clear the phone's copy), one-time offer after setup with Skip, teen parent note. firestore.rules added. Without Firebase keys in local.properties the app builds and says sign-in isn't set up.
+- Camera ring: one evenly sized segment per rep (up to 40), centre shows 5/10. Set cards on the break and summary show only 5/10, the same size.
+- Glute bridges: start accepted up to 155° (feet further away), a rep counts after a 25° lift from your own start (20 relaxed, 32 strict) even below the fixed top; the knee check is skipped when ankles aren't visible.
+- Home: the first day shows "1 day streak".

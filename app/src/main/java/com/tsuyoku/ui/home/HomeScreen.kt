@@ -309,7 +309,8 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TsuHeader("Tsuyoku", trailing = {
-            HeaderChip(if (streak > 0) "$streak day streak" else "No streak yet")
+            // The first day (and the first day back) counts as day 1 of a streak.
+            HeaderChip("${maxOf(streak, 1)} day streak")
             Spacer(Modifier.width(8.dp))
             RoundIconButton(IconPaths.COG, "Settings", onClick = onOpenSettings)
         })
