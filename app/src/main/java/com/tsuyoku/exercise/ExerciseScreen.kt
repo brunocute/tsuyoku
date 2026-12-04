@@ -116,7 +116,7 @@ import kotlinx.coroutines.launch
 
 /** Camera rep counter for any [ExerciseType]: asks for camera permission, then counts. */
 @Composable
-fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit, onVideoTest: (() -> Unit)? = null, auto: Boolean = false) {
+fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit, onVideoTest: (() -> Unit)? = null, auto: Boolean = false, preset: SetPlan? = null) {
     val viewModel: ExerciseViewModel = viewModel(key = "exercise-$type-$auto", factory = ExerciseViewModel.factory(type, auto))
     val context = LocalContext.current
     fun hasCamera() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -143,7 +143,7 @@ fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit, onVideoTest: (() -> Un
     var classic by rememberSaveable { mutableStateOf(false) }
     if (granted) {
         if (auto || classic) ExerciseScreen(viewModel, onBack, onVideoTest)
-        else CameraWorkoutScreen(viewModel, onBack, onVideoTest, onClassic = { classic = true })
+        else CameraWorkoutScreen(viewModel, onBack, onVideoTest, onClassic = { classic = true }, preset = preset)
     } else {
         PermissionRequest(
             title = type.label,

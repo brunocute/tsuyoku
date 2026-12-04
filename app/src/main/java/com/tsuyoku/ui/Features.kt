@@ -15,7 +15,7 @@ object Features {
     val visibleExercises: Set<ExerciseType> = ExerciseType.entries.toSet()
 
     fun isVisible(route: String): Boolean =
-        route in visibleRoutes || (Routes.REPLAY in visibleRoutes && route.startsWith("replay/")) || route.startsWith("videotest/") || route.startsWith("counter/") || route in activityRoutes
+        route in visibleRoutes || (Routes.REPLAY in visibleRoutes && route.startsWith("replay/")) || route.startsWith("videotest/") || route.startsWith("counter/") || route.startsWith("coach/") || route == "trainer/old" || route in activityRoutes
 
     /** The map screen opened ready for a walk or brisk walk, or started straight away. */
     private val activityRoutes = setOf("timetable", "runstart", "running", "walk", "walkstart", "briskwalk", "briskwalkstart")

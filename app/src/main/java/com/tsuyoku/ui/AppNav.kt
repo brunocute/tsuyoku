@@ -200,6 +200,19 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             ExerciseRoute(ExerciseType.MUSCLE_UP, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(ExerciseType.MUSCLE_UP)) })
         }
         composable(Routes.TRAINER) { entry ->
+            com.tsuyoku.trainer.CoachScreen(
+                onBack = { nav.backFrom(entry) },
+                onStart = { i -> nav.openFrom(entry, "coach/${i.type.name}/${i.sets}/${i.perSet}") },
+                onOldPlan = { nav.openFrom(entry, "trainer/old") },
+            )
+        }
+        composable("coach/{type}/{sets}/{per}") { entry ->
+            val a = entry.arguments
+            val type = runCatching { ExerciseType.valueOf(a?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.PUSH_UP)
+            val preset = com.tsuyoku.exercise.SetPlan(a?.getString("sets")?.toIntOrNull() ?: 3, a?.getString("per")?.toIntOrNull() ?: 10, 0)
+            ExerciseRoute(type, onBack = { nav.backFrom(entry) }, onVideoTest = null, preset = preset)
+        }
+        composable("trainer/old") { entry ->
             TrainerScreen(onBack = { nav.backFrom(entry) }, onOpenExercise = { type ->
                 (if (type == ExerciseType.MUSCLE_UP) Routes.MUSCLE_UPS else counterRoute(type))?.let { nav.openFrom(entry, it) }
             })

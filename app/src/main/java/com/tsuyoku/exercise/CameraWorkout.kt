@@ -117,7 +117,7 @@ private val SoftText = Color(0xFFD5D6FF)
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class)
 @Composable
-internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onVideoTest: (() -> Unit)?, onClassic: () -> Unit) {
+internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onVideoTest: (() -> Unit)?, onClassic: () -> Unit, preset: SetPlan? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val container = context.appContainer
@@ -136,8 +136,10 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
 
     // The plan: today's timetable target, else the daily goal; editable before the first set.
     val planTotal = TimetableProgress.targetFor(type, settings.plan, today) ?: settings.goals[type] ?: type.defaultGoal
-    var sets by rememberSaveable { mutableIntStateOf(3) }
-    var perSet by rememberSaveable { mutableIntStateOf(SetPlan.forToday(planTotal).perSet) }
+    // From the trainer (item 22) when it opened this, else the timetable or goal.
+    val coached = preset != null
+    var sets by rememberSaveable { mutableIntStateOf(preset?.sets ?: 3) }
+    var perSet by rememberSaveable { mutableIntStateOf(preset?.perSet ?: SetPlan.forToday(planTotal).perSet) }
     var restSec by rememberSaveable { mutableIntStateOf(com.tsuyoku.data.AgeRules.restSeconds(profile)) }
     var editingPlan by remember { mutableStateOf(false) }
 
@@ -171,18 +173,19 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
     }
     // Reaching the target ends the set by itself and opens the break (or the summary).
-    LaunchedEffect(phase, state.count, perSet) {
-        if (phase == Phase.COUNT && !state.paused && state.count >= perSet) {
-            val reps = state.count
-            viewModel.newSet()
-            done = done + reps
-            Haptics.success(view)
-            if (setIndex >= sets) phase = Phase.DONE else {
-                viewModel.setPaused(true)
-                restEndsAt = System.currentTimeMillis() + restSec * 1000L
-                phase = Phase.REST
-            }
+    fun finishSet() {
+        val reps = state.count
+        viewModel.newSet()
+        done = done + reps
+        Haptics.success(view)
+        if (setIndex >= sets) phase = Phase.DONE else {
+            viewModel.setPaused(true)
+            restEndsAt = System.currentTimeMillis() + restSec * 1000L
+            phase = Phase.REST
         }
+    }
+    LaunchedEffect(phase, state.count, perSet) {
+        if (phase == Phase.COUNT && !state.paused && state.count >= perSet) finishSet()
     }
     // Break: wall-clock countdown (keeps time with the screen off), 3-2-1 voice and ticks.
     var restLeft by remember { mutableIntStateOf(0) }
@@ -204,10 +207,35 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
     }
 
+    // Struggle cues (item 22, beta), only in a trainer session: compared with this set's first reps.
+    val rule = PersonalRanges.rules[type]
+    var detector by remember { mutableStateOf(com.tsuyoku.trainer.StruggleDetector(rule?.deeperIsLower)) }
+    var cue by rememberSaveable { mutableStateOf<com.tsuyoku.trainer.StruggleCue?>(null) }
+    var repExtreme by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(phase, setIndex) {
+        if (phase == Phase.COUNT) { detector = com.tsuyoku.trainer.StruggleDetector(rule?.deeperIsLower).also { it.start(System.currentTimeMillis()) }; cue = null; repExtreme = null }
+    }
+    LaunchedEffect(update?.gauge?.raw) {
+        val raw = update?.gauge?.raw ?: return@LaunchedEffect
+        val r = rule ?: return@LaunchedEffect
+        val e = repExtreme
+        repExtreme = if (e == null) raw else if (r.deeperIsLower) minOf(e, raw) else maxOf(e, raw)
+    }
+    fun onCue(c: com.tsuyoku.trainer.StruggleCue?) {
+        if (c == null || !coached) return
+        cue = c
+        viewModel.say(com.tsuyoku.trainer.RuleWriter.struggle(c).substringBefore(" Rest,"))
+    }
+    LaunchedEffect(phase, state.paused, coached) {
+        while (coached && phase == Phase.COUNT && !state.paused) { delay(1_000); onCue(detector.onTick(System.currentTimeMillis())) }
+    }
+
     // Count pops and ring swell.
     val pop = remember { Animatable(1f) }
     LaunchedEffect(viewModel) {
         viewModel.signals.collect { s ->
+            if (s is CounterSignal.Rep && coached && phase == Phase.COUNT) { onCue(detector.onRep(System.currentTimeMillis(), repExtreme)); repExtreme = null }
+            if (s is CounterSignal.NotCounted && coached && phase == Phase.COUNT) onCue(detector.onFailed(System.currentTimeMillis()))
             if (s is CounterSignal.Rep && !reduce) launch { pop.snapTo(1.12f); pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
             if (s is CounterSignal.Ready && !state.muted) ReadyChime.play()
         }
@@ -358,6 +386,27 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                         }
                         else -> Spacer(Modifier.height(1.dp))
                     }
+                }
+            }
+        }
+
+        // One short struggle cue, then the choice: rest now, easier, or end.
+        val c = cue
+        if (c != null && phase == Phase.COUNT) Column(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 80.dp, start = 18.dp, end = 18.dp)
+                .clip(RoundedCornerShape(26.dp)).background(Glass).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("BETA · " + com.tsuyoku.trainer.RuleWriter.struggle(c), color = Color.White, fontSize = 15.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton("Rest now", lime = false, modifier = Modifier.weight(1f)) {
+                    cue = null; if (state.count > 0) finishSet() else viewModel.setPaused(true)
+                }
+                BigButton("Easier", lime = false, modifier = Modifier.weight(1f)) {
+                    cue = null; perSet = (perSet * 0.7).toInt().coerceAtLeast(state.count + 1) // this set and the rest
+                }
+                BigButton("End", modifier = Modifier.weight(1f)) {
+                    cue = null; val reps = state.count; viewModel.newSet(); if (reps > 0) done = done + reps; phase = Phase.DONE
                 }
             }
         }

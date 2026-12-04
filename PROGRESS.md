@@ -101,6 +101,21 @@ Resume from the first item that isn't done.
   before release. Tests: 12, 13, 17, 18, order of first screens, changing age, reinstall, old
   files. Checked on the emulator: age and safety screens show and continue. Gentler plan
   limits and fixed rest days for teens come with the trainer (item 22).
+- [x] 22. Trainer as an on-phone coach (`trainer/Coach.kt`, `CoachScreen.kt`, Trainer.dc.html):
+  a short message that explains itself (with a breathing lime orb), TODAY · N MIN with your
+  favourites as sets × reps (can't-yet exercises left out), Tired / Normal / Strong, Why this
+  plan?, Skip today (with Undo), Start session (then "Next: Squats" until all are ticked off).
+  Rules: one rep or 5 s up only when every set was hit last time, at most 10%; never up after a
+  hard set (last set under 70% of the first); Tired is 70%; timetable rest days stay rest days;
+  under-18s capped at 15 reps / 45 s and never three training days in a row. Start opens the new
+  camera screen with that plan's sets. Struggle cues (beta, coached sessions only): reps slower
+  or shallower than your own first three (two in a row), a long pause, or 3 failed reps give one
+  short spoken cue and Rest now / Easier / End; it says it can't detect pain. Messages come from
+  a `CoachWriter` interface (rules now; a model could go behind it later). No cloud, no keys, no
+  video upload; it never claims to be a person. The old weekly plan is still linked at the
+  bottom. Tests: step-up rules, hard set, tired, teen caps and rest, can't-yet left out, real
+  history; normal, slow-on-purpose, slowing, shrinking range, pause, failed reps.
+  **Not tested on the phone yet.** Version 1.4.
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
