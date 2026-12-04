@@ -78,6 +78,10 @@ Resume from the first item that isn't done.
   is the same. A change during a change starts from the newer number, quicker, never queued.
   Counts no longer tick up in steps first. Off with "remove animations". Tests: 0, 10, 430,
   6,910, changing lengths, stagger. **Not checked on screen yet.**
+  - UPDATE done: between a lone 0 and a number with a zero (1,110 to 0, or 0 to 6,910), the
+    number's rightmost zero and the lone 0 are one solid digit that slides between its place and
+    the centre in 500 ms (ease in and out, no fade, no second zero); the other digits fall and
+    fade as normal. This replaces the slide from the leftmost place in that case. Test added.
 - [x] 25. Water wave slider and units. Water tab: bottle, fill and bubbles kept; the cup buttons
   are now the wave slider (33 rounded bars that swell around your finger, lime up to the value
   with a glow, 50 to 1,000 ml in 50 ml steps; tap or drag; a tick and a ~1.5 dp shake per step,

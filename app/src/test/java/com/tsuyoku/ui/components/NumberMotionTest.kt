@@ -40,4 +40,27 @@ class NumberMotionTest {
         assertEquals(0, NumberMotion.totalMs("12", "12"))
         assertEquals(4 * 80 + NumberMotion.ZERO_MS, NumberMotion.totalMs("999", "1,000"))
     }
+
+    @Test
+    fun zeroCarriesBetweenALoneZeroAndANumber() {
+        // 1,110 to 0: the rightmost zero slides to the centre, solid; no second zero.
+        assertEquals(4 to 0, NumberMotion.carry("1,110", "0"))
+        val leaving = NumberMotion.plan("1,110", "0", leaving = true)
+        assertTrue(leaving.last().hidden)
+        assertFalse(leaving.first().hidden)
+        val arriving = NumberMotion.plan("0", "1,110").single()
+        assertTrue(arriving.carried)
+        assertFalse(arriving.zeroSlide)
+        assertEquals(NumberMotion.CARRY_MS, arriving.durationMs)
+        // 0 to 6,910: the zero slides from the centre instead of from the leftmost place.
+        assertEquals(0 to 4, NumberMotion.carry("0", "6,910"))
+        val p = NumberMotion.plan("6,910", "0")
+        assertTrue(p.last().carried)
+        assertFalse(p.last().zeroSlide)
+        assertTrue(NumberMotion.plan("0", "6,910", leaving = true).single().hidden)
+        // No zero, or not a lone 0: no carry, normal rules.
+        assertEquals(null, NumberMotion.carry("123", "0"))
+        assertEquals(null, NumberMotion.carry("10", "20"))
+        assertTrue(NumberMotion.plan("10", "9").last().zeroSlide)
+    }
 }

@@ -2,6 +2,8 @@ package com.tsuyoku.ui.components
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Brush
@@ -96,7 +98,13 @@ fun Modifier.glass(shape: Shape = Corners.Card, fill: Color = TsuyokuColors.Glas
     clip(shape).background(fill, shape).border(1.dp, TsuyokuColors.GlassBorder, shape)
 
 /** One character's part in a number change (FIXES.md item 24). */
-internal data class CharMotion(val delayMs: Int, val durationMs: Int, val moves: Boolean, val zeroSlide: Boolean)
+internal data class CharMotion(
+    val delayMs: Int, val durationMs: Int, val moves: Boolean, val zeroSlide: Boolean,
+    /** The zero that travels between a lone 0 and a number with a zero (item 24 update): solid, no fade. */
+    val carried: Boolean = false,
+    /** The leaving copy of a carried zero: never drawn (there's no second zero). */
+    val hidden: Boolean = false,
+)
 
 /**
  * How each character of a number change moves. Leftmost place first, [STAGGER_MS] apart, each
@@ -111,11 +119,28 @@ internal object NumberMotion {
 
     private fun slidingZero(s: String, i: Int) = i == s.lastIndex && s[i] == '0' && s.count { it.isDigit() } > 1
 
-    /** For each character of [mine], compared with [other] (the number it replaces or is replaced by). */
-    fun plan(mine: String, other: String): List<CharMotion> {
+    const val CARRY_MS = 500
+
+    /**
+     * Between a lone 0 and a number with a zero (1,110 to 0, or 0 to 1,110), the number's
+     * rightmost zero and the lone 0 are one digit that slides: (index in [old], index in [new]).
+     */
+    fun carry(old: String, new: String): Pair<Int, Int>? = when {
+        new == "0" && old.length > 1 && '0' in old -> old.lastIndexOf('0') to 0
+        old == "0" && new.length > 1 && '0' in new -> 0 to new.lastIndexOf('0')
+        else -> null
+    }
+
+    /**
+     * For each character of [mine], compared with [other]. [leaving]: [mine] is the old number
+     * (only matters for the carried zero).
+     */
+    fun plan(mine: String, other: String, leaving: Boolean = false): List<CharMotion> {
         val same = mine.length == other.length
-        return mine.mapIndexed { i, c ->
-            val moves = !same || other[i] != c
+        val c = if (leaving) carry(mine, other)?.first else carry(other, mine)?.second
+        return mine.mapIndexed { i, ch ->
+            if (i == c) return@mapIndexed CharMotion(0, CARRY_MS, true, false, carried = !leaving, hidden = leaving)
+            val moves = !same || other[i] != ch
             val zero = moves && slidingZero(mine, i)
             CharMotion(i * STAGGER_MS, if (zero) ZERO_MS else DIGIT_MS, moves, zero)
         }
@@ -123,7 +148,7 @@ internal object NumberMotion {
 
     /** Total time for a change, so a newer change can tell whether this one is still running. */
     fun totalMs(old: String, new: String): Int =
-        (plan(old, new) + plan(new, old)).filter { it.moves }.maxOfOrNull { it.delayMs + it.durationMs } ?: 0
+        (plan(old, new, leaving = true) + plan(new, old)).filter { it.moves }.maxOfOrNull { it.delayMs + it.durationMs } ?: 0
 }
 
 private val NumberEase = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
@@ -163,13 +188,20 @@ fun RollingNumber(
         old = null
     }
     Box(modifier.semantics(mergeDescendants = true) { contentDescription = text }, contentAlignment = Alignment.Center) {
-        old?.let { o -> NumberRow(o, NumberMotion.plan(o, shown), leaving = true, clock, speed, digitStyle, color) }
-        NumberRow(shown, old?.let { NumberMotion.plan(shown, it) }, leaving = false, clock, speed, digitStyle, color)
+        // Where each digit sits on screen, so a carried zero can slide from its old place.
+        val xs = remember { mutableMapOf<Pair<Boolean, Int>, Float>() }
+        val carry = old?.let { NumberMotion.carry(it, shown) }
+        val carryFromX: () -> Float? = { carry?.let { (o, n) -> xs[true to o]?.let { a -> xs[false to n]?.let { b -> a - b } } } }
+        old?.let { o -> NumberRow(o, NumberMotion.plan(o, shown, leaving = true), leaving = true, clock, speed, digitStyle, color, xs, carryFromX) }
+        NumberRow(shown, old?.let { NumberMotion.plan(shown, it) }, leaving = false, clock, speed, digitStyle, color, xs, carryFromX)
     }
 }
 
 @Composable
-private fun NumberRow(text: String, plan: List<CharMotion>?, leaving: Boolean, clock: Animatable<Float, *>, speed: Float, style: TextStyle, color: Color) {
+private fun NumberRow(
+    text: String, plan: List<CharMotion>?, leaving: Boolean, clock: Animatable<Float, *>, speed: Float, style: TextStyle, color: Color,
+    xs: MutableMap<Pair<Boolean, Int>, Float>, carryFromX: () -> Float?,
+) {
     var rowWidth by remember { mutableIntStateOf(0) }
     Row(Modifier.onSizeChanged { rowWidth = it.width }) {
         text.forEachIndexed { i, c ->
@@ -177,11 +209,15 @@ private fun NumberRow(text: String, plan: List<CharMotion>?, leaving: Boolean, c
             var w by remember { mutableIntStateOf(0) }
             Text(
                 c.toString(), style = style, color = color, maxLines = 1, softWrap = false,
-                modifier = Modifier.onSizeChanged { w = it.width }.graphicsLayer {
+                modifier = Modifier.onSizeChanged { w = it.width }
+                    .onPlaced { xs[leaving to i] = it.positionInRoot().x }
+                    .graphicsLayer {
                     if (m == null) return@graphicsLayer
+                    if (m.hidden) { alpha = 0f; return@graphicsLayer }
                     if (!m.moves) { alpha = if (leaving) 0f else 1f; return@graphicsLayer }
                     val raw = ((clock.value - m.delayMs * speed) / (m.durationMs * speed)).coerceIn(0f, 1f)
                     val p = NumberEase.transform(raw)
+                    if (m.carried) { alpha = 1f; translationX = (carryFromX() ?: 0f) * (1f - p); return@graphicsLayer }
                     val away = if (leaving) p else 1f - p // 0 = in place, 1 = fully gone
                     alpha = 1f - away
                     if (m.zeroSlide) translationX = -(rowWidth - w) * away
