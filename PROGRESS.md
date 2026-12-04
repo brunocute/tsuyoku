@@ -153,7 +153,32 @@
   detail, Replay leaves badges.json unchanged. Built, not verified: the walk/run path (needs a GPS
   recording); the burst comes from the centre, not the route's end. The share button comes with
   item 10. ghost_beaten waits for item 11, the gold-lap secret for 16b.
-- [ ] 9. Item 10: share cards
+- [x] 9. Item 10: share cards (share/). Ten styles, every one from real data only
+  (ShareCards.kt builds the card; a style leaves out what's missing, never invents it): Neon route
+  (black, glowing blue-to-green route; the looped T or the medal when there's no route), Sky (the
+  sun or moon where it really was: Solar.kt works out the sun's height, sunrise and sunset and the
+  moon's phase on the phone, at the route's start or the weather place), Water (the bottle fills
+  to goal progress: a workout's reps against the day's goal, a run against the timetable distance
+  or your longest, a week's active days), Block tower (lime blocks, the scale written under it),
+  Switch (the lime switch flipped ON, the looped T on the knob), Big type poster, Receipt (sets or
+  days as lines, a barcode from the time), Athlete trading card (lifetime reps, distance and best
+  streak as its ratings), My photo (Android's photo picker, no permission; the photo is only drawn
+  into the image) and a transparent sticker PNG. Sizes 9:16, 4:5 and 1:1; swipe to pick, preview,
+  Share (system sheet) or Save (Pictures/Tsuyoku; on Android 8-9 the app's own Pictures folder).
+  Preview and export use the same drawing (CardPainter), so what you see is what's shared. Entry
+  points: a walk or run's detail (Share beside Replay finish), History (a share icon on each set
+  for that exercise's day, "Share this week" for Monday to Sunday of the picked bar), a badge's
+  detail and the badge celebration (Share beside Done; personal bests share their run). Tests:
+  ShareCardsTest (9), SolarTest (5, against published sunrise and sunset for London and Delhi, a
+  polar night, full and new moons). Checked on the emulator: workout, week and badge cards in all
+  ten styles at all three sizes (saved and pulled off the emulator; a contact sheet per size),
+  the photo picker, the share sheet, transparency (corner pixel 0,0,0,0). Fixed after review: a
+  workout route with an underscore in the type, a preview cache that could leave the page on
+  screen blank, the big number shrinking to "1...", outlines drawn as fill, the barcode leaving
+  the paper, overlaps at 4:5 and 1:1 (layouts now stack from the bottom), repeated titles.
+  Built, not verified: the walk/run card (no walk or run on the emulator, and fake data is only
+  allowed in the debug menu, item 20). On the emulator the sky shows the weather place's sun
+  (California) against the emulator's own clock; on a phone the two agree.
 - [ ] 10. Item 11: ghost race
 - [ ] 11. Item 13: live weather sky
 - [ ] 12. Item 14: mini games

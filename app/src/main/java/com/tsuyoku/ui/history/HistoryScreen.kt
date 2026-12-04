@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,6 +94,7 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
     val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     val dayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
+    val openShare = com.tsuyoku.share.LocalOpenShare.current
     ScreenScaffold(title = "History", onBack = onBack) { scaffoldPadding ->
         Column(Modifier.padding(scaffoldPadding).widthIn(max = 600.dp).fillMaxSize()) {
             LazyColumn(
@@ -119,6 +121,10 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                             Stat((shown.maxOfOrNull { it.reps } ?: 0).toString(), "Best set")
                             Stat(all.sumOf { it.reps }.toString(), "All time")
                         }
+                        // Item 10: the week (Monday to Sunday) the picked bar is in, or this week.
+                        val weekDay = window?.let { Instant.ofEpochMilli(it.startMs).atZone(ZoneId.systemDefault()).toLocalDate() } ?: today
+                        com.tsuyoku.ui.components.SecondaryButton("Share this week", onClick = { openShare(com.tsuyoku.share.ShareRoutes.week(weekDay)) },
+                            height = 44.dp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     }
                 }
                 if (shown.isEmpty()) {
@@ -154,6 +160,9 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TsuyokuColors.Muted,
                             )
+                        }
+                        if (session.reps > 0) IconButton(onClick = { openShare(com.tsuyoku.share.ShareRoutes.workout(session.type, start.toLocalDate())) }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Share ${session.type.label.lowercase()} on this day", tint = TsuyokuColors.White)
                         }
                         if (session.recording != null) {
                             IconButton(onClick = { onReplay(session) }) {

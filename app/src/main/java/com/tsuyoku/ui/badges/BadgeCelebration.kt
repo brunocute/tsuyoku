@@ -62,7 +62,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** One thing to celebrate: a badge, or a personal best from a walk or run. */
-data class Celebration(val title: String, val reason: String, val kind: BadgeKind, val tier: BadgeTier, val id: String? = null)
+data class Celebration(val title: String, val reason: String, val kind: BadgeKind, val tier: BadgeTier, val id: String? = null, /** Where Share goes (item 10), if anywhere. */ val share: String? = null)
 
 /**
  * The unlock show (item 12). Plays above everything, one medal at a time, then lines them up.
@@ -106,6 +106,8 @@ private fun BadgeOverlay(r: BadgeShow.Request, onDone: () -> Unit) {
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (reduce) 120 else 260)) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun finish() = scope.launch { enter.animateTo(0f, tween(if (reduce) 100 else 220)); onDone() }
+    val openShare = com.tsuyoku.share.LocalOpenShare.current
+    fun share(route: String) = scope.launch { enter.animateTo(0f, tween(if (reduce) 100 else 220)); onDone(); openShare(route) }
     fun next() { if (lineup) finish() else if (index < r.items.lastIndex) index++ else if (r.items.size > 1) lineup = true else finish() }
     BackHandler { finish() }
 
@@ -133,8 +135,14 @@ private fun BadgeOverlay(r: BadgeShow.Request, onDone: () -> Unit) {
             )
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (lineup || r.items.size == 1) PrimaryButton("Done", onClick = { finish() })
-            else Text("Tap to continue", color = TsuyokuColors.Muted, fontSize = 13.sp)
+            val shareRoute = if (lineup) null else r.items[index].share
+            if (lineup || r.items.size == 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (shareRoute != null) com.tsuyoku.ui.components.SecondaryButton("Share", onClick = { share(shareRoute) }, modifier = Modifier.weight(1f), height = 54.dp)
+                PrimaryButton("Done", onClick = { finish() }, modifier = Modifier.weight(2f))
+            } else {
+                if (shareRoute != null) com.tsuyoku.ui.components.SecondaryButton("Share", onClick = { share(shareRoute) }, height = 44.dp, modifier = Modifier.padding(bottom = 10.dp))
+                Text("Tap to continue", color = TsuyokuColors.Muted, fontSize = 13.sp)
+            }
         }
     }
 }

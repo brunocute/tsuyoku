@@ -153,6 +153,8 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val quick = tween<Float>(150)
     val growIn = tween<Float>(durationMillis = 250)
     val growOut = tween<Float>(durationMillis = 300, delayMillis = 120)
+    val openShare: (String) -> Unit = { r -> if (Features.isVisible(r)) { navOrigin.key = null; nav.navigate(r) { launchSingleTop = true } } }
+    androidx.compose.runtime.CompositionLocalProvider(com.tsuyoku.share.LocalOpenShare provides openShare) {
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
     androidx.compose.animation.SharedTransitionLayout {
     androidx.compose.runtime.CompositionLocalProvider(
@@ -282,6 +284,9 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.LICENCES) { entry ->
             com.tsuyoku.ui.settings.LicencesScreen(onBack = { nav.backFrom(entry) })
         }
+        composable(com.tsuyoku.share.ShareRoutes.ROUTE) { entry ->
+            com.tsuyoku.share.ShareScreen(entry.arguments?.getString("kind").orEmpty(), entry.arguments?.getString("arg").orEmpty(), onBack = { nav.backFrom(entry) })
+        }
         composable(Routes.BADGES) { entry ->
             com.tsuyoku.ui.badges.BadgesScreen(onBack = { nav.backFrom(entry) })
         }
@@ -304,5 +309,6 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         if (Features.isVisible(Routes.BADGES)) nav.navigate(Routes.BADGES) { launchSingleTop = true }
     })
     com.tsuyoku.ui.badges.BadgeShowHost()
+    }
     }
 }

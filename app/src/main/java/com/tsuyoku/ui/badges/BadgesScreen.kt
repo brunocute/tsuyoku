@@ -72,7 +72,7 @@ object BadgeCenter {
 
     fun statuses(c: AppContainer): List<BadgeStatus> = Badges.evaluate(input(c))
 
-    fun item(s: BadgeStatus) = Celebration(s.def.name, s.reason, s.def.kind, s.def.tier, s.def.id)
+    fun item(s: BadgeStatus) = Celebration(s.def.name, s.reason, s.def.kind, s.def.tier, s.def.id, com.tsuyoku.share.ShareRoutes.badge(s.def.id))
 
     /** Earned and not yet celebrated. */
     fun fresh(c: AppContainer, statuses: List<BadgeStatus> = statuses(c)): List<BadgeStatus> {
@@ -87,7 +87,7 @@ object BadgeCenter {
         val before = (sessions.filter { it.reps > 0 && it.startedAtMs < run.startedAtMs }.map { WorkoutStats.localDate(it.startedAtMs) } +
             runs.filter { it.startedAtMs < run.startedAtMs }.map { WorkoutStats.localDate(it.startedAtMs) }).toSet()
         val bests = RunBests.bests(run, runs, before, c.settings.state.value.plan::isRest).map {
-            Celebration(it.title, it.reason, if (it.title.contains("streak")) BadgeKind.STREAK else BadgeKind.DISTANCE, com.tsuyoku.data.BadgeTier.GOLD)
+            Celebration(it.title, it.reason, if (it.title.contains("streak")) BadgeKind.STREAK else BadgeKind.DISTANCE, com.tsuyoku.data.BadgeTier.GOLD, share = com.tsuyoku.share.ShareRoutes.run(run.id))
         }
         return bests + fresh(c).map(::item)
     }
@@ -108,6 +108,7 @@ fun BadgesScreen(onBack: () -> Unit) {
     var statuses by remember { mutableStateOf<List<BadgeStatus>?>(null) }
     LaunchedEffect(sessions, runs, water, badgeState.secrets) { statuses = withContext(Dispatchers.Default) { BadgeCenter.statuses(c) } }
     var open by remember { mutableStateOf<BadgeStatus?>(null) }
+    val openShare = com.tsuyoku.share.LocalOpenShare.current
     val fmt = remember { DateTimeFormatter.ofPattern("d MMM yyyy") }
 
     ScreenScaffold(title = "Badges", onBack = onBack) { pad ->
@@ -162,10 +163,13 @@ fun BadgesScreen(onBack: () -> Unit) {
                 color = TsuyokuColors.White, style = MaterialTheme.typography.bodyMedium,
             )
             if (s.def.beta) Text("Beta: sets counted by this camera counter, which is still being tested.", color = TsuyokuColors.Muted, fontSize = 12.sp)
-            if (s.earned) SecondaryButton("Replay", onClick = {
-                open = null
-                BadgeShow.play(BadgeShow.Request(listOf(BadgeCenter.item(s)), preview = true))
-            }, height = 44.dp)
+            if (s.earned) androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Replay", onClick = {
+                    open = null
+                    BadgeShow.play(BadgeShow.Request(listOf(BadgeCenter.item(s)), preview = true))
+                }, height = 44.dp, modifier = Modifier.weight(1f))
+                SecondaryButton("Share", onClick = { open = null; openShare(com.tsuyoku.share.ShareRoutes.badge(s.def.id)) }, height = 44.dp, modifier = Modifier.weight(1f))
+            }
         }
     }
 }

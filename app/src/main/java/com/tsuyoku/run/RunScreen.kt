@@ -564,6 +564,7 @@ private fun SavedRunRow(run: SavedRun, profile: com.tsuyoku.data.Profile, onOpen
 @Composable
 private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onClose: () -> Unit, onExport: () -> Unit, onReplay: () -> Unit, onDelete: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
+    val openShare = com.tsuyoku.share.LocalOpenShare.current
     val kcal = run.kcal ?: Calories.forDay(com.tsuyoku.data.WorkoutStats.localDate(run.startedAtMs), profile, listOf(run), emptyList(), 0)?.runs
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -585,7 +586,10 @@ private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onC
         kcal?.let { Calories.format(it) + " active, from GPS speed" } ?: "Add your details in Settings to see calories.",
         style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle,
     )
-    PrimaryButton("Replay finish", onClick = onReplay, modifier = Modifier.fillMaxWidth(), height = 48.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryButton("Share", onClick = { openShare(com.tsuyoku.share.ShareRoutes.run(run.id)) }, modifier = Modifier.weight(1f), height = 48.dp)
+        SecondaryButton("Replay finish", onClick = onReplay, modifier = Modifier.weight(1f), height = 48.dp)
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SecondaryButton("Export raw GPS log", onClick = onExport, enabled = run.rawLogFile != null, modifier = Modifier.weight(1f), height = 48.dp)
         SecondaryButton("Delete", onClick = { confirm = true }, modifier = Modifier.width(110.dp), height = 48.dp)

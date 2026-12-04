@@ -48,8 +48,8 @@ fun BadgeMedal(kind: BadgeKind, tier: BadgeTier, earned: Boolean, modifier: Modi
     Canvas(modifier.size(size, size * 1.2f)) { drawMedal(kind, tier, earned, secret, sweep, logo) }
 }
 
-internal fun DrawScope.drawMedal(kind: BadgeKind, tier: BadgeTier, earned: Boolean, secret: Boolean, sweep: Float, logo: Path) {
-    val s = size.width / 100f
+internal fun DrawScope.drawMedal(kind: BadgeKind, tier: BadgeTier, earned: Boolean, secret: Boolean, sweep: Float, logo: Path, unit: Float = size.width / 100f) {
+    val s = unit
     withTransform({ scale(s, s, pivot = Offset.Zero) }) {
         val glass = Color.White.copy(alpha = 0.16f)
         // Ribbon: two straps meeting behind the disc.
