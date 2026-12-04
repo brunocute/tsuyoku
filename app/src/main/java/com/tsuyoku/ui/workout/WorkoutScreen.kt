@@ -151,14 +151,28 @@ fun WorkoutScreen(
     val type = extra ?: favourites.getOrElse(slot) { favourites.first() }
     var picked by rememberSaveable(range, type) { mutableStateOf(RepChart.defaultSelection(range)) }
 
-    val periods = RepChart.periods(log.sessions, type, range, today)
+    // Running and brisk walking minutes come from GPS walks/runs (moving time) plus any older
+    // hand-logged minutes. Derived for this screen only, never saved.
+    val runs by container.runs.log.collectAsStateWithLifecycle()
+    val gpsKind = when (type) {
+        ExerciseType.RUNNING -> com.tsuyoku.data.ActivityKind.RUN
+        ExerciseType.BRISK_WALK -> com.tsuyoku.data.ActivityKind.BRISK_WALK
+        else -> null
+    }
+    val sessions = if (gpsKind == null) log.sessions else log.sessions + runs.runs.filter { it.kind == gpsKind }.map {
+        com.tsuyoku.data.WorkoutSession(
+            id = "gps-${it.id}", type = type, startedAtMs = it.startedAtMs, endedAtMs = it.endedAtMs,
+            reps = (((it.movingMs.takeIf { m -> m > 0 } ?: it.activeDurationMs) + 30_000) / 60_000).toInt(),
+        )
+    }
+    val periods = RepChart.periods(sessions, type, range, today)
     val selected = picked?.takeIf { it in periods.indices }
     val value = selected?.let { periods[it].reps } ?: periods.sumOf { it.reps }
     val setsInView = selected?.let { periods[it].sets } ?: periods.sumOf { it.sets }
-    val sets = log.sessions.filter { it.type == type }
-    val best = WorkoutStats.bestSet(log.sessions, type)
+    val sets = sessions.filter { it.type == type }
+    val best = WorkoutStats.bestSet(sessions, type)
     val streak = WorkoutStats.streakDays(sets.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet(), today, settings.plan::isRest)
-    val todayAmount = WorkoutStats.repsOn(log.sessions, type, today)
+    val todayAmount = WorkoutStats.repsOn(sessions, type, today)
     val plan = progress.trainer.startedOnEpochDay?.let {
         val next = MuscleUpSteps.firstOrNull { s -> s.id !in progress.completedSteps }?.title
         TrainerPlan.weekPlan(progress.trainer, today, log.sessions, next).firstOrNull { p -> p.date == today }
@@ -247,7 +261,7 @@ fun WorkoutScreen(
                 Column(Modifier.weight(1f)) {
                     RollingNumber(scaled(value).toString(), MaterialTheme.typography.displayLarge, color = TsuyokuColors.White)
                     Text("${type.unitPlural} $whenText", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White)
-                    Text(if (type.camera) "Counted by camera" else "Logged by hand", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    Text(if (type.camera) "Counted by camera" else if (gpsKind != null) "From your GPS ${gpsKind.noun}s" else "Logged by hand", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 val boxInteraction = remember { MutableInteractionSource() }
                 Column(

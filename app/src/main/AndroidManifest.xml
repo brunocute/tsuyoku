@@ -4,6 +4,7 @@
 
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Run tracker: GPS while the app is in use, kept alive by a foreground service. -->
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />

@@ -248,6 +248,7 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
     // before the final screen jumps to it. With animations off: the final screen, then a tap closes.
     val taps = remember { mutableIntStateOf(0) }
     val hint = remember { Animatable(0f) }
+    val idle = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         if (!request.full) {
             var t = 0f
@@ -286,6 +287,14 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
             }
         }
         clock.floatValue = HOLD_AT
+        // On the final screen the water keeps moving and the sun breathes, so it never looks frozen.
+        val idleJob = if (reduce) null else launch {
+            var last = -1L
+            while (true) withFrameNanos { now ->
+                if (last > 0) idle.floatValue += min((now - last) / 1_000_000f, MAX_STEP_MS)
+                last = now
+            }
+        }
         val hintJob = launch {
             delay(2_000)
             hint.animateTo(1f, tween(if (reduce) 0 else 700))
@@ -293,6 +302,7 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
         snapshotFlow { taps.intValue }.first { it > seen }
         hintJob.cancel()
         if (reduce) { finish(); return@LaunchedEffect }
+        idleJob?.cancel()
         launch { hint.animateTo(0f, tween(150)) }
         var t = ZOOM_FROM
         var last = -1L
@@ -333,6 +343,7 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
                 alpha = a
             },
     ) {
+        scene.idle = idle.floatValue
         scene.draw(this, clock.floatValue)
     }
     if (request.full) {
@@ -429,6 +440,8 @@ private class DaybreakScene(
     private var sunY = 0f
     private var sunAngle = 0f
     private var waterTop = 0f
+    /** Milliseconds spent on the final screen: drives the water and the sun's breathing there. */
+    var idle = 0f
     private var switchY = 0f
     private var tSize = 0f
     var originX = 0.5f; private set
@@ -683,7 +696,8 @@ private class DaybreakScene(
         if (v < DASH_TO) { x = lerp(cx, cx - arcR, dashT); y = vy } else { x = cx + arcR * cos(angle); y = vy - arcR * sin(angle) }
         val become = seg(v, DASH_TO, ARC_TO)
         val color = lerp(OrbCore, SunColor, become)
-        val pulse = 1f + 0.08f * sin(v / 70f) * (1f - become)
+        // A quick flicker while it travels; once it's the sun, a slow gentle breath (about 3 s).
+        val pulse = 1f + 0.08f * sin(v / 70f) * (1f - become) + 0.045f * become * sin((v + idle) / 480f)
         val r = lerp(12f, 24f, become) * dp * appear * pulse
         // Orange trail: along the horizon while dashing, then the lit part of the arc.
         if (v > DASH_FROM) {
@@ -702,8 +716,10 @@ private class DaybreakScene(
         drawCircle(Color.White, r * 0.55f, Offset(x, y), alpha = 0.6f * (1f - become * 0.6f))
     }
 
-    private fun drawWater(d: DrawScope, v: Float, rise: Float) = with(d) {
+    private fun drawWater(d: DrawScope, vClock: Float, rise: Float) = with(d) {
         val top = lerp(h + 20f * dp, waterTop, rise)
+        // Motion keeps going past the hold; the rise and glint timing still use the clock.
+        val v = vClock + idle
         val amp = 9f * dp
         val phase = v / 520f
         // Back wave, lighter.
@@ -713,7 +729,7 @@ private class DaybreakScene(
         drawPath(wave, waterBrush, alpha = 0.97f)
         drawPath(wave, TsuyokuColors.WaterSurface, alpha = 0.7f, style = Stroke(2f * dp))
         // The sun's reflection: shimmering dashes under it.
-        val glint = seg(v, ARC_TO, DAWN_TO) * rise
+        val glint = seg(vClock, ARC_TO, DAWN_TO) * rise
         if (glint > 0f) for (i in 0 until 6) {
             val y = top + (14f + i * 14f) * dp
             val half = (30f - i * 4f) * dp * (0.75f + 0.25f * sin(v / 210f + i))

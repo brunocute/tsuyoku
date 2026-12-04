@@ -48,9 +48,8 @@ class HapticGate(private val now: () -> Long = { SystemClock.uptimeMillis() }) {
 }
 
 /**
- * Short vibrations through the view, so they follow the phone's own touch-feedback setting
- * (no FLAG_IGNORE_GLOBAL_SETTING) and need no VIBRATE permission. [enabled] follows the
- * Settings switch.
+ * Short predefined vibrations. [enabled] follows the Settings > Feel > Haptics switch; the
+ * phone's overall vibration intensity still applies.
  */
 object Haptics {
     @Volatile var enabled: Boolean = true
@@ -58,7 +57,23 @@ object Haptics {
 
     fun play(view: View, kind: HapticKind) {
         if (!enabled || !gate.allow(kind)) return
-        view.performHapticFeedback(constant(kind))
+        // The vibrator directly, so the app's own switch decides. View haptics are silenced when
+        // the phone's "touch vibration" is off (it was on the Nord 5), which made them seem broken.
+        val vib = view.context.getSystemService(android.os.Vibrator::class.java)
+        if (Build.VERSION.SDK_INT >= 29 && vib?.hasVibrator() == true) {
+            runCatching { vib.vibrate(android.os.VibrationEffect.createPredefined(effect(kind))) }
+                .onFailure { view.performHapticFeedback(constant(kind)) }
+        } else {
+            view.performHapticFeedback(constant(kind))
+        }
+    }
+
+    private fun effect(kind: HapticKind): Int = when (kind) {
+        HapticKind.TICK -> android.os.VibrationEffect.EFFECT_TICK
+        HapticKind.TAP -> android.os.VibrationEffect.EFFECT_CLICK
+        HapticKind.SUCCESS -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
+        HapticKind.WARNING -> android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
+        HapticKind.HEAVY -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
     }
 
     fun constant(kind: HapticKind): Int = when (kind) {

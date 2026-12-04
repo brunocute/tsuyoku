@@ -287,7 +287,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}) {
             Section("Feel")
             SwitchRow(
                 "Haptics",
-                "Light ticks, taps and a firmer buzz for saves and warnings. Your phone's own touch-vibration setting still applies.",
+                "Light ticks, taps and a firmer buzz for saves and warnings. Works even with the phone's touch vibration off; turn it off here.",
                 settings.haptics,
             ) { on ->
                 if (on) { com.tsuyoku.ui.components.Haptics.enabled = true; Haptics.tick(view) }
