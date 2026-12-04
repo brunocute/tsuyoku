@@ -193,4 +193,26 @@ class TimetableTest {
         assertNull(TimetableProgress.allBlocksDone(t, data(0, 0).copy(day = day.plusDays(1))))
         assertNull(TimetableProgress.allBlocksDone(Timetable(), data(0, 0)))
     }
+
+    @Test
+    fun percentOnlyForPlannedActivities() {
+        val day = LocalDate.of(2026, 12, 4)
+        // a = push-ups (set A), b = run 3 km (set B).
+        val every = daily(DailyRepeat.EVERY_DAY, day)
+        assertTrue(every.plans(ExerciseType.PUSH_UP, day))
+        assertTrue(every.plans(ExerciseType.RUNNING, day))
+        assertFalse(every.plans(ExerciseType.SQUAT, day)) // unplanned
+        val alt = daily(DailyRepeat.ALTERNATE, day)
+        assertTrue(alt.plans(ExerciseType.PUSH_UP, day) && !alt.plans(ExerciseType.RUNNING, day))
+        assertTrue(!alt.plans(ExerciseType.PUSH_UP, day.plusDays(1)) && alt.plans(ExerciseType.RUNNING, day.plusDays(1)))
+        val two = daily(DailyRepeat.EVERY_2_DAYS, day)
+        assertTrue(two.plans(ExerciseType.PUSH_UP, day))
+        assertFalse(two.plans(ExerciseType.PUSH_UP, day.plusDays(1))) // rest day
+        val weekly = Timetable(TimetableMode.WEEKLY, listOf(a.copy(weekdays = setOf(5)))) // Fridays
+        assertTrue(weekly.plans(ExerciseType.PUSH_UP, day)) // Dec 4 2026 is a Friday
+        assertFalse(weekly.plans(ExerciseType.PUSH_UP, day.plusDays(1)))
+        assertFalse(Timetable().plans(ExerciseType.PUSH_UP, day)) // no timetable
+        assertFalse(BlockItem(ItemKind.WALK).matches(ExerciseType.BRISK_WALK))
+        assertTrue(BlockItem(ItemKind.BRISK_WALK).matches(ExerciseType.BRISK_WALK))
+    }
 }

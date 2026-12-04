@@ -158,6 +158,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onHistory = { nav.openFrom(entry, Routes.HISTORY) },
                         onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
                         onOpenMap = { route -> nav.openFrom(entry, route) },
+                        onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) },
                     )
                     AppTab.STEPS -> StepsScreen()
                     AppTab.WATER -> WaterScreen()

@@ -150,6 +150,20 @@ data class Timetable(
     }
 }
 
+/** Whether this item is [type] (an exercise, or running / brisk walking as walk-run items). */
+fun BlockItem.matches(type: ExerciseType): Boolean = when (kind) {
+    ItemKind.EXERCISE -> exercise == type
+    ItemKind.RUN -> type == ExerciseType.RUNNING
+    ItemKind.BRISK_WALK -> type == ExerciseType.BRISK_WALK
+    else -> false
+}
+
+/**
+ * FIXES.md item 17: a percent of daily goal is only shown for something planned on [date]
+ * (not on rest days, unplanned days or with no timetable).
+ */
+fun Timetable.plans(type: ExerciseType, date: LocalDate): Boolean = blocksOn(date).any { b -> b.items.any { it.matches(type) } }
+
 /** The item an old slot activity becomes. */
 val SlotActivity.item: BlockItem get() = when (this) {
     SlotActivity.WALK -> BlockItem(ItemKind.WALK)

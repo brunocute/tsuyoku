@@ -74,6 +74,7 @@ import com.tsuyoku.data.Goals
 import com.tsuyoku.data.Measure
 import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.data.plan
+import com.tsuyoku.data.plans
 import com.tsuyoku.muscleup.MuscleUpSteps
 import com.tsuyoku.trainer.TrainerPlan
 import com.tsuyoku.ui.components.ChartRange
@@ -117,6 +118,7 @@ fun WorkoutScreen(
     onMuscleUpSteps: () -> Unit,
     /** Opens the full-screen map for a walk or run route (running, briskwalk). */
     onOpenMap: (String) -> Unit = {},
+    onOpenTimetable: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val container = context.appContainer
@@ -263,8 +265,13 @@ fun WorkoutScreen(
                     Text("${type.unitPlural} $whenText", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White)
                     Text(if (type.camera) "Counted by camera" else if (gpsKind != null) "From your GPS ${gpsKind.noun}s" else "Logged by hand", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
+                // Item 17: the goal box only for something planned today; nothing (no 0%) otherwise.
+                val planned = settings.plan.plans(type, today)
+                if (!planned && settings.plan.blocks.isEmpty()) {
+                    SecondaryButton("Plan it", onClick = onOpenTimetable, height = 44.dp)
+                }
                 val boxInteraction = remember { MutableInteractionSource() }
-                Column(
+                if (planned) Column(
                     Modifier
                         .pressScale(boxInteraction)
                         .clip(RoundedCorner16)

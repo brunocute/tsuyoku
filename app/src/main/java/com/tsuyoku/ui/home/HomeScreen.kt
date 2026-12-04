@@ -93,6 +93,7 @@ import com.tsuyoku.data.ItemKind
 import com.tsuyoku.data.TimetableBlock
 import com.tsuyoku.data.TimetableProgress
 import com.tsuyoku.data.plan
+import com.tsuyoku.data.plans
 import com.tsuyoku.ui.counterRoute
 import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.Calories
@@ -267,8 +268,9 @@ fun HomeScreen(
     }
     val favourite = settings.favourites.first()
     // A rest day leaves the workout out of the day's score (it isn't a missed workout).
+    // Item 17: the workout only counts toward the day's score when it's planned that day.
     fun workoutPart(day: LocalDate): Double? =
-        if (timetable.isRest(day) && WorkoutStats.repsOn(log.sessions, favourite, day) == 0) null
+        if (!timetable.plans(favourite, day)) null
         else WorkoutStats.repsOn(log.sessions, favourite, day).toDouble() / max(1, Goals.daily(favourite, settings, planFor(day), day))
     fun waterPart(day: LocalDate) = WaterStats.totalOn(water, day).toDouble() / max(1, water.goalMl)
     fun stepPart(day: LocalDate) = steps?.let { it.on(day).toDouble() / max(1, settings.stepGoal) }
@@ -441,7 +443,12 @@ fun HomeScreen(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     val reps = WorkoutStats.repsOn(log.sessions, favourite, shownDay)
                     val goal = Goals.daily(favourite, settings, planFor(shownDay), shownDay)
-                    MiniCard(favourite.chip, if (reps == 0 && timetable.isRest(shownDay)) "Rest day" else "$reps/$goal", reps.toFloat() / max(1, goal)) { onTab(AppTab.WORKOUT) }
+                    if (timetable.plans(favourite, shownDay)) {
+                        MiniCard(favourite.chip, "$reps/$goal", reps.toFloat() / max(1, goal)) { onTab(AppTab.WORKOUT) }
+                    } else {
+                        // Not planned (or a rest day): just the count, no goal bar.
+                        MiniCard(favourite.chip, if (reps == 0 && timetable.isRest(shownDay)) "Rest day" else "$reps ${favourite.measure.short}", 0f, showBar = false) { onTab(AppTab.WORKOUT) }
+                    }
                     val ml = WaterStats.totalOn(water, shownDay)
                     MiniCard("Water", "$ml ml", ml.toFloat() / max(1, water.goalMl)) { onTab(AppTab.WATER) }
                     val st = steps?.on(shownDay)

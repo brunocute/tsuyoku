@@ -22,6 +22,12 @@ Resume from the first item that isn't done.
   No edge detection (plain walls have none, so it wasn't worth the risk). Tests: real, free squat
   upright/forward, leaning, too high, stepping away, tilt +-6 deg, both directions. Other trackers
   untouched. Not tested on the phone.
+- [x] 17. Percent of daily goal only when planned: `Timetable.plans(type, day)` (exercise items,
+  run / brisk-walk items for Running / Brisk walk). Workout tab hides the lime box otherwise
+  ("Plan it" button when there's no timetable); Home's mini card shows just the count with no bar
+  and leaves the workout out of the day's score; widgets show "12" instead of "12/40". Reminders
+  were already block-only. Water and Steps goals unchanged. Tests: every day, alternate, every 2
+  days, weekly, none.
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

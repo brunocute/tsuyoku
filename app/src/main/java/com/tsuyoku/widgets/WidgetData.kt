@@ -8,6 +8,7 @@ import com.tsuyoku.data.TimetableProgress
 import com.tsuyoku.data.plan
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Goals
+import com.tsuyoku.data.plans
 import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.WeatherParse
 import com.tsuyoku.data.WorkoutStats
@@ -45,7 +46,9 @@ data class WidgetData(
 ) {
     val waterFraction: Float get() = (waterMl.toFloat() / waterGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
     val stepFraction: Float get() = ((steps ?: 0).toFloat() / stepGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val favFraction: Float get() = (favReps.toFloat() / favGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val favFraction: Float get() = if (favGoal <= 0) 0f else (favReps.toFloat() / favGoal).coerceIn(0f, 1f)
+    /** "12/40" when planned today, else just "12". */
+    val favText: String get() = if (favGoal > 0) "$favReps/$favGoal" else "$favReps"
 
     companion object {
         suspend fun load(context: Context): WidgetData {
@@ -76,7 +79,8 @@ data class WidgetData(
                 waterGoal = water.goalMl,
                 favourite = fav,
                 favReps = WorkoutStats.repsOn(sessions, fav, today),
-                favGoal = Goals.daily(fav, s, null, today),
+                // Item 17: 0 (no goal shown) unless the favourite is planned today.
+                favGoal = if (s.plan.plans(fav, today)) Goals.daily(fav, s, null, today) else 0,
                 steps = history?.on(today),
                 stepGoal = s.stepGoal,
                 stepsSetUp = s.stepSource != null && history != null,

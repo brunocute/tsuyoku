@@ -231,7 +231,7 @@ class TodayWidget : TsuWidget() {
                     Text("Today", style = style(15.sp), modifier = GlanceModifier.defaultWeight())
                     Text("${d.streak} day streak", style = style(12.sp, LimeC))
                 }
-                Bar(d.favourite.label, "${d.favReps}/${d.favGoal}", d.favFraction)
+                Bar(d.favourite.label, d.favText, d.favFraction)
                 Bar("Water", "${fmt(d.waterMl)} ml", d.waterFraction)
                 Bar("Steps", if (d.stepsSetUp) fmt(d.steps ?: 0) else "Not set up", d.stepFraction)
                 Text(d.kcal?.let { "Calories: ${Calories.format(it.total)} active" } ?: "Calories: add your details in Settings", style = style(12.sp, Muted, bold = false))
@@ -335,7 +335,7 @@ class DashboardWidget : TsuWidget() {
                     }
                     Image(ImageProvider(WidgetArt.bottle(d.waterFraction)), contentDescription = "Water", modifier = GlanceModifier.width(56.dp).fillMaxHeight())
                     Column(GlanceModifier.defaultWeight().padding(start = 8.dp)) {
-                        Text("${d.favReps}/${d.favGoal}", style = style(18.sp))
+                        Text(d.favText, style = style(18.sp))
                         Text(d.favourite.label.lowercase(), style = style(10.sp, Muted, bold = false))
                         Spacer(GlanceModifier.height(4.dp))
                         Text(fmt(d.waterMl), style = style(18.sp))
