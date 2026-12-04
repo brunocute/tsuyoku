@@ -355,6 +355,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+            // Version, so anyone reporting a problem can say which build they have.
+            Text(
+                "Tsuyoku ${com.tsuyoku.BuildConfig.VERSION_NAME} (build ${com.tsuyoku.BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.labelSmall,
+                color = TsuyokuColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
         }
     }
 
