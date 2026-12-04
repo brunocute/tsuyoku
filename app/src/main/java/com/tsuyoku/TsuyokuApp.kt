@@ -55,6 +55,8 @@ class AppContainer(private val context: Context) {
     val settings = SettingsRepository(JsonStore(File(dir, "settings.json"), AppSettings.serializer(), AppSettings()))
     val weather = WeatherRepository(context.applicationContext, File(dir, "weather.json"))
     val profile = ProfileRepository(JsonStore(File(dir, "profile.json"), Profile.serializer(), Profile()))
+    /** On-phone AI for the coach's words (Gemini Nano, else an imported Gemma file). */
+    val ai by lazy { com.tsuyoku.trainer.AiCoach(context.applicationContext) }
     val steps = StepsRepository(context.applicationContext, JsonStore(File(dir, "steps_phone.json"), PhoneStepLog.serializer(), PhoneStepLog()))
 
     /** Keeps the widgets, shortcuts and background work in step with the data, whoever changed it. */

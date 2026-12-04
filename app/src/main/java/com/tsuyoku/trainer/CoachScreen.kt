@@ -76,6 +76,20 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
     val writer: CoachWriter = RuleWriter
     val day = Coach.day(settings, profile, log.sessions, today, feel)
     val restSec = AgeRules.restSeconds(profile)
+    // AI words (item 22 + AI): the rule message shows at once; an on-phone model may reword it.
+    val facts = CoachPrompt.facts(day, feel, day.items.associate { it.type to Coach.lastDaySets(log.sessions, it.type, today) })
+    var aiText by remember(facts) { mutableStateOf<String?>(null) }
+    var aiEngine by remember { mutableStateOf<AiEngine?>(null) }
+    var askingWhy by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(facts, settings.aiCoach) {
+        if (!settings.aiCoach) return@LaunchedEffect
+        container.ai.write(CoachPrompt.intro(facts))?.let { (t, e) -> CoachPrompt.clean(t, facts)?.let { aiText = it; aiEngine = e } }
+    }
+    androidx.compose.runtime.LaunchedEffect(askingWhy) {
+        if (!askingWhy) return@LaunchedEffect
+        if (settings.aiCoach) container.ai.write(CoachPrompt.why(facts))?.let { (t, e) -> CoachPrompt.clean(t, facts)?.let { note = it; aiEngine = e } }
+        askingWhy = false
+    }
     // Today's sets per item, so finished ones tick off and Start goes to the next.
     val doneToday = day.items.associateWith { i -> log.sessions.count { it.type == i.type && it.reps > 0 && WorkoutStats.localDate(it.startedAtMs) == today } }
     val next = day.items.firstOrNull { (doneToday[it] ?: 0) < it.sets }
@@ -91,10 +105,11 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
             ) {
                 Orb()
                 Text(
-                    note ?: writer.intro(day, feel), style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White,
+                    note ?: aiText ?: writer.intro(day, feel), style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White,
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+            aiEngine?.let { Text("Written on your phone by ${it.label}. The plan itself comes from simple rules.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted) }
             if (!day.restDay && day.items.isNotEmpty()) {
                 Text("TODAY · ${day.minutes(restSec)} MIN", style = MaterialTheme.typography.labelLarge, color = TsuyokuColors.Muted, letterSpacing = 2.sp)
                 day.items.forEach { i ->
@@ -123,7 +138,7 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Why this plan?", color = TsuyokuColors.Lime, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { note = writer.why(day) }.padding(8.dp))
+                    Text("Why this plan?", color = TsuyokuColors.Lime, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { note = writer.why(day); askingWhy = true }.padding(8.dp))
                     Text("Skip today", color = TsuyokuColors.White, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                         scope.launch { container.settings.setTimetable { it.skip(today) } }
                         note = "Skipped. Your streak stays as it is. See you next session."

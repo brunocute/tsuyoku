@@ -116,6 +116,19 @@ Resume from the first item that isn't done.
   bottom. Tests: step-up rules, hard set, tired, teen caps and rest, can't-yet left out, real
   history; normal, slow-on-purpose, slowing, shrinking range, pause, failed reps.
   **Not tested on the phone yet.** Version 1.4.
+- [x] 22b. AI-written coach messages, on the phone (version 1.5). Gemini Nano through ML Kit's
+  Prompt API where the phone supports it (Settings > AI coach can start its free download);
+  otherwise a Gemma .task file you import there (e.g. Gemma 3 1B from Hugging Face, ~0.5 GB),
+  run with MediaPipe LLM Inference; otherwise the built-in messages. No API key, no cost,
+  nothing leaves the phone. The rules still choose every number: the model only gets the plan
+  and the reasons and rewords them (today's message and "Why this plan?"). Replies with a number
+  not in the plan, over 320 characters, or claiming to be a person are dropped for the rule
+  message. A note says which model wrote it. Switch: Settings > AI coach > AI-written messages.
+  Struggle cues stay rule-based (they must be instant). Kotlin is compiled with
+  `-Xskip-metadata-version-check` because ML Kit GenAI is built with Kotlin 2.2. MediaPipe's LLM
+  API is in maintenance mode (Google suggests LiteRT-LM next). Tests: prompt facts, keeping a
+  good reply, dropping invented numbers, person claims and long replies.
+  **Not tested on the phone yet** (no model on the emulator).
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
