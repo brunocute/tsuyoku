@@ -70,6 +70,10 @@ data class RunSnapshot(
     /** The latest fix carried Doppler speed with an accuracy (needed to ignore standing jitter best). */
     val doppler: Boolean = false,
     val savedRunId: String? = null,
+    /** Walk, brisk walk or run. */
+    val kind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
+    /** A kind your recent speed clearly matches better, offered on screen (never switched without asking). */
+    val suggestion: com.tsuyoku.data.ActivityKind? = null,
 )
 
 /** Process-wide holder so the screen can observe a run that the service owns. */
@@ -119,6 +123,7 @@ object RunFiles {
         speedBuckets = cp.speedBuckets,
         kcal = kcal,
         rawLogFile = cp.rawLogFile,
+        kind = cp.kind,
     )
 }
 
@@ -155,6 +160,9 @@ class RunService : Service(), LocationListener {
     private var error: String? = null
     private var restored = false
     private var lastCheckpointMs = 0L
+    private var kind = com.tsuyoku.data.ActivityKind.RUN
+    /** Suggestions you turned down, not offered again during this recording. */
+    private val declined = mutableSetOf<com.tsuyoku.data.ActivityKind>()
 
     private val session get() = appContainer.runSession
     private val locationManager get() = getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -163,7 +171,19 @@ class RunService : Service(), LocationListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> start(resumeFrom = null)
+            ACTION_START -> {
+                if (tracker == null) {
+                    kind = intent.getStringExtra(EXTRA_KIND)?.let { k -> com.tsuyoku.data.ActivityKind.entries.firstOrNull { it.name == k } }
+                        ?: com.tsuyoku.data.ActivityKind.RUN
+                    declined.clear()
+                }
+                start(resumeFrom = null)
+            }
+            ACTION_SET_KIND -> tracker?.let {
+                val k = intent.getStringExtra(EXTRA_KIND)?.let { k -> com.tsuyoku.data.ActivityKind.entries.firstOrNull { e -> e.name == k } }
+                if (k != null) { kind = k; declined += k; checkpoint(force = true); publish(); updateNotification() }
+            }
+            ACTION_KEEP_KIND -> { suggestionNow()?.let { declined += it }; publish() }
             ACTION_RESUME_SAVED -> RunFiles.readCheckpoint(this)?.let { start(resumeFrom = it) } ?: stopSelf()
             ACTION_PAUSE -> tracker?.let { it.pause(now()); checkpoint(force = true); publish(); updateNotification() }
             ACTION_RESUME -> tracker?.let { it.resume(now()); checkpoint(force = true); publish(); updateNotification() }
@@ -195,6 +215,7 @@ class RunService : Service(), LocationListener {
         if (resumeFrom != null) {
             tracker = RunTracker.restore(resumeFrom).also { if (resumeFrom.state == RunState.RUNNING) it.resume(now()) }
             runId = resumeFrom.runId
+            kind = resumeFrom.kind
             startedAtWallMs = resumeFrom.startedAtWallMs
             restored = true
             log = GpsLog.Writer(RunFiles.log(this, resumeFrom.rawLogFile ?: "$runId.csv"))
@@ -250,6 +271,7 @@ class RunService : Service(), LocationListener {
             speedBuckets = t.speedBuckets.toMap(),
             kcal = kcalFor(t),
             rawLogFile = log?.file?.name,
+            kind = kind,
         )
         val container = appContainer
         container.appScope.launch { container.runs.add(run) }
@@ -306,7 +328,13 @@ class RunService : Service(), LocationListener {
         publish()
     }
 
-    private fun kcalFor(t: RunTracker): Double? = RunCalories.forRun(t.speedBuckets, appContainer.profile.value)
+    private fun kcalFor(t: RunTracker): Double? = RunCalories.forRun(t.speedBuckets, appContainer.profile.value, kind)
+
+    private fun suggestionNow(): com.tsuyoku.data.ActivityKind? {
+        val t = tracker ?: return null
+        if (t.state != RunState.RUNNING) return null
+        return com.tsuyoku.data.ActivitySuggest.suggest(kind, t.recentSpeedMps(), t.movingMs)?.takeIf { it !in declined }
+    }
 
     private fun publish(savedRunId: String? = null) {
         val t = tracker ?: return
@@ -335,6 +363,8 @@ class RunService : Service(), LocationListener {
             kcal = kcalFor(t),
             doppler = doppler,
             savedRunId = savedRunId,
+            kind = kind,
+            suggestion = if (savedRunId == null) suggestionNow() else null,
         )
     }
 
@@ -343,7 +373,7 @@ class RunService : Service(), LocationListener {
         val n = now()
         if (!force && n - lastCheckpointMs < 5_000) return
         lastCheckpointMs = n
-        val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), n, log?.file?.name)
+        val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), n, log?.file?.name).copy(kind = kind)
         io.execute { RunFiles.writeCheckpoint(this@RunService, cp) }
     }
 
@@ -352,8 +382,8 @@ class RunService : Service(), LocationListener {
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Run tracking", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Live time, distance and pace while a run is recorded, also on the lock screen"
+            NotificationChannel(CHANNEL_ID, "Walk and run tracking", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Live time, distance and pace while a walk or run is recorded, also on the lock screen"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
@@ -379,7 +409,7 @@ class RunService : Service(), LocationListener {
         // Public: these stats (no location) show in full on the lock screen.
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_run)
-            .setContentTitle(if (paused) "Run paused" else "Running")
+            .setContentTitle(if (paused) "${kind.label} paused" else kind.doing)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(big))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -401,7 +431,7 @@ class RunService : Service(), LocationListener {
     override fun onDestroy() {
         // Killed or stopped: a run still in progress keeps its checkpoint for resume/save.
         tracker?.let { t ->
-            val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), now(), log?.file?.name)
+            val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), now(), log?.file?.name).copy(kind = kind)
             io.execute { RunFiles.writeCheckpoint(this, cp) }
         }
         io.shutdown()
@@ -416,12 +446,18 @@ class RunService : Service(), LocationListener {
         const val ACTION_PAUSE = "com.tsuyoku.run.PAUSE"
         const val ACTION_RESUME = "com.tsuyoku.run.RESUME"
         const val ACTION_STOP = "com.tsuyoku.run.STOP"
+        /** Switch the kind of the recording in progress (from the on-screen suggestion). */
+        const val ACTION_SET_KIND = "com.tsuyoku.run.SET_KIND"
+        /** Keep the current kind: don't offer this suggestion again. */
+        const val ACTION_KEEP_KIND = "com.tsuyoku.run.KEEP_KIND"
+        const val EXTRA_KIND = "kind"
         private const val CHANNEL_ID = "run"
         private const val NOTIFICATION_ID = 42
         private const val GPS_OFF = "GPS was turned off. Turn location back on to keep tracking."
 
-        fun send(context: Context, action: String) {
+        fun send(context: Context, action: String, kind: com.tsuyoku.data.ActivityKind? = null) {
             val intent = Intent(context, RunService::class.java).setAction(action)
+            kind?.let { intent.putExtra(EXTRA_KIND, it.name) }
             if (action == ACTION_START || action == ACTION_RESUME_SAVED) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
         }
     }

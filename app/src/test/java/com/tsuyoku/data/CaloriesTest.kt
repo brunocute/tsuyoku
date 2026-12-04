@@ -107,6 +107,26 @@ class CaloriesTest {
     }
 
     @Test
+    fun walksUseTheWalkingRowsAtEverySpeed() {
+        val perMin = 1648.75 / 1440
+        // Bucket 17 (1.75 m/s = 3.91 mph): 17200 brisk 3.5-3.9 mph, 4.8, for every kind.
+        val brisk = mapOf(17 to 30 * 60_000L)
+        assertEquals(3.8 * perMin * 30, Calories.forSpeedBuckets(brisk, man, day, kind = ActivityKind.BRISK_WALK)!!, 0.01)
+        assertEquals(3.8 * perMin * 30, Calories.forSpeedBuckets(brisk, man, day, kind = ActivityKind.WALK)!!, 0.01)
+        // Bucket 18 (1.85 m/s = 4.14 mph): a walk is 17220 very brisk, 5.5; a run at that speed uses the running rows.
+        val fast = mapOf(18 to 30 * 60_000L)
+        assertEquals(4.5 * perMin * 30, Calories.forSpeedBuckets(fast, man, day, kind = ActivityKind.BRISK_WALK)!!, 0.01)
+        assertEquals(Calories.activeKcal(Calories.metForSpeed(1.85, 30), 1648.75, 30.0), Calories.forSpeedBuckets(fast, man, day, kind = ActivityKind.RUN)!!, 0.01)
+        // Bucket 20 (2.05 m/s = 4.59 mph): 17230 very, very brisk, 7.0.
+        assertEquals(6.0 * perMin * 30, Calories.forSpeedBuckets(mapOf(20 to 30 * 60_000L), man, day, kind = ActivityKind.WALK)!!, 0.01)
+        // Bucket 8 (0.85 m/s, 1.9 mph): 17152 slow 2.0 (well under 2 mph rows) — slow walking still counts.
+        assertTrue(Calories.forSpeedBuckets(mapOf(8 to 30 * 60_000L), man, day, kind = ActivityKind.WALK)!! > 0)
+        // Steps a walk replaces use the walking cadence even when fast.
+        assertEquals(110.0 * 30, Calories.stepsDuring(mapOf(25 to 30 * 60_000L), ActivityKind.WALK), 1e-9)
+        assertEquals(165.0 * 30, Calories.stepsDuring(mapOf(25 to 30 * 60_000L), ActivityKind.RUN), 1e-9)
+    }
+
+    @Test
     fun standingAndPausesAddNoRunningCalories() {
         val text = javaClass.classLoader!!.getResource("gps/standing_5min.csv")!!.readText()
         val t = GpsLog.replay(GpsLog.parse(text))

@@ -103,7 +103,7 @@ object ActivityDetection {
         prefs.edit().putLong("prompted", System.currentTimeMillis()).apply()
         val settings = context.appContainer.settings.value
         if (activity == WalkRunDetector.Activity.RUNNING && settings.autoRecord && canAutoRecord(context)) {
-            val started = runCatching { RunService.send(context, RunService.ACTION_START) }.isSuccess
+            val started = runCatching { RunService.send(context, RunService.ACTION_START, com.tsuyoku.data.ActivityKind.RUN) }.isSuccess
             if (started) return
         }
         prompt(context, activity)
@@ -120,6 +120,10 @@ object ActivityDetection {
         return bg && battery
     }
 
+    /** Walking is offered as a walk (switch to brisk walk on the map, or from the speed suggestion). */
+    internal fun kindFor(activity: WalkRunDetector.Activity) =
+        if (activity == WalkRunDetector.Activity.RUNNING) com.tsuyoku.data.ActivityKind.RUN else com.tsuyoku.data.ActivityKind.WALK
+
     private fun prompt(context: Context, activity: WalkRunDetector.Activity) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Walk and run detection", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -127,15 +131,16 @@ object ActivityDetection {
         })
         val open = PendingIntent.getActivity(
             context, 31,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, "runstart")
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, kindFor(activity).startRoute)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val word = if (activity == WalkRunDetector.Activity.RUNNING) "running" else "out for a walk"
+        val kind = kindFor(activity)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_run)
             .setContentTitle("Looks like you're $word")
-            .setContentText("Track it? Tap to start recording.")
+            .setContentText("Track it as a ${kind.noun}? Tap to start recording.")
             .setContentIntent(open)
             .setAutoCancel(true)
             .setTimeoutAfter(15 * 60_000)

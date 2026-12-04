@@ -81,6 +81,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.tsuyoku.appContainer
+import com.tsuyoku.data.ActivityKind
 import com.tsuyoku.data.Calories
 import com.tsuyoku.data.SavedRun
 import com.tsuyoku.ui.components.Corners
@@ -107,10 +108,17 @@ import java.time.format.FormatStyle
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false) {
+fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: ActivityKind? = null) {
     val context = LocalContext.current
     val container = context.appContainer
     val snapshot by container.runSession.snapshot.collectAsStateWithLifecycle()
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    // Picked before starting; opened from a Walk shortcut or the detection prompt, that kind is preselected.
+    var kind by rememberSaveable { mutableStateOf(startKind ?: settings.lastActivityKind) }
+    fun pickKind(k: ActivityKind) {
+        kind = k
+        scope0(container) { container.settings.update { it.copy(lastActivityKind = k) } }
+    }
     val runs by container.runs.log.collectAsStateWithLifecycle()
     val profile by container.profile.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -144,7 +152,8 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false) {
         container.runSession.clearFinished()
         selected = null
         showMapWhileRunning = false
-        RunService.send(context, RunService.ACTION_START)
+        if (settings.lastActivityKind != kind) scope0(container) { container.settings.update { it.copy(lastActivityKind = kind) } }
+        RunService.send(context, RunService.ACTION_START, kind)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -215,7 +224,8 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false) {
     val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded, skipHiddenState = true))
     BackHandler(enabled = selected != null) { selected = null }
     val density = LocalDensity.current
-    val peek = 300.dp
+    // Taller before starting, for the walk / brisk walk / run chips above Start.
+    val peek = if (active) 300.dp else 372.dp
 
     BottomSheetScaffold(
         scaffoldState = sheet,
@@ -240,10 +250,12 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false) {
                     })
                 } else {
                     LiveStats(snapshot, debug, onToggleDebug = { debug = !debug })
-                    Controls(snapshot, onStart = ::startRun, onShowStats = { showMapWhileRunning = false }, context = context)
+                    if (!active) KindPicker(kind, onPick = ::pickKind)
+                    snapshot.suggestion?.takeIf { active }?.let { SuggestKind(snapshot.kind, it, context) }
+                    Controls(snapshot, kind, onStart = ::startRun, onShowStats = { showMapWhileRunning = false }, context = context)
                     if (snapshot.state == RunState.FINISHED) {
                         Text(
-                            "Run saved: ${RunMath.formatKm(snapshot.distanceM)} km in ${formatDuration(snapshot.activeMs)}" +
+                            "${snapshot.kind.label} saved: ${RunMath.formatKm(snapshot.distanceM)} km in ${formatDuration(snapshot.activeMs)}" +
                                 (snapshot.kcal?.let { ", ${Calories.format(it)}" } ?: "") + ".",
                             color = TsuyokuColors.BarIdle, style = MaterialTheme.typography.bodyMedium,
                         )
@@ -262,9 +274,9 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false) {
                         },
                         onDiscardSaved = { confirmDiscard = true },
                     )
-                    Text("Saved runs", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.padding(top = 4.dp))
+                    Text("Saved walks and runs", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.padding(top = 4.dp))
                     if (runs.runs.isEmpty()) {
-                        Text("Finished runs are saved here.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
+                        Text("Finished walks and runs are saved here.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
                     }
                     runs.runs.sortedByDescending { it.startedAtMs }.forEach { run ->
                         SavedRunRow(run, profile) { selected = run.id }
@@ -334,6 +346,45 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false) {
     }
 }
 
+/** Fire-and-forget on the app scope (settings writes that should outlive this screen). */
+private fun scope0(container: com.tsuyoku.AppContainer, block: suspend () -> Unit) {
+    container.appScope.launch { block() }
+}
+
+/** Walk, brisk walk or run, chosen before starting. */
+@Composable
+private fun KindPicker(kind: ActivityKind, onPick: (ActivityKind) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActivityKind.entries.forEach { k ->
+            val on = k == kind
+            Box(
+                Modifier.weight(1f).heightIn(min = 44.dp)
+                    .background(if (on) TsuyokuColors.Lime else TsuyokuColors.White.copy(alpha = 0.08f), Corners.Chip)
+                    .clickable(role = Role.RadioButton, onClick = { onPick(k) })
+                    .semantics { contentDescription = k.label + if (on) ", selected" else "" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(k.label, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = if (on) TsuyokuColors.Ink else TsuyokuColors.White)
+            }
+        }
+    }
+}
+
+/** "Your pace looks like a brisk walk": switch the recording's kind, or keep it (not asked again). */
+@Composable
+private fun SuggestKind(current: ActivityKind, suggestion: ActivityKind, context: Context) {
+    Column(Modifier.fillMaxWidth().glass(Corners.Card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "Your pace for the last few minutes looks more like a ${suggestion.noun} than a ${current.noun}. Record it as a ${suggestion.noun}?",
+            style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("Switch to ${suggestion.noun}", onClick = { RunService.send(context, RunService.ACTION_SET_KIND, suggestion) }, modifier = Modifier.weight(1f), height = 44.dp)
+            SecondaryButton("Keep ${current.noun}", onClick = { RunService.send(context, RunService.ACTION_KEEP_KIND) }, modifier = Modifier.weight(1f), height = 44.dp)
+        }
+    }
+}
+
 @Composable
 private fun MapChip(text: String, description: String, onClick: () -> Unit) {
     Box(
@@ -344,10 +395,10 @@ private fun MapChip(text: String, description: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Controls(s: RunSnapshot, onStart: () -> Unit, onShowStats: () -> Unit, context: Context) {
+private fun Controls(s: RunSnapshot, kind: ActivityKind, onStart: () -> Unit, onShowStats: () -> Unit, context: Context) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when (s.state) {
-            RunState.IDLE, RunState.FINISHED -> PrimaryButton(if (s.state == RunState.FINISHED) "Start another run" else "Start run", onClick = onStart, modifier = Modifier.weight(1f))
+            RunState.IDLE, RunState.FINISHED -> PrimaryButton(if (s.state == RunState.FINISHED) "Start another ${kind.noun}" else "Start ${kind.noun}", onClick = onStart, modifier = Modifier.weight(1f))
             RunState.RUNNING -> {
                 SecondaryButton("Pause", onClick = { RunService.send(context, RunService.ACTION_PAUSE) }, modifier = Modifier.weight(1f), height = 54.dp)
                 PrimaryButton("Stop and save", onClick = { RunService.send(context, RunService.ACTION_STOP) }, modifier = Modifier.weight(1f))
@@ -371,7 +422,7 @@ private fun LiveStats(s: RunSnapshot, debug: Boolean, onToggleDebug: () -> Unit)
             Text(
                 when (s.state) {
                     RunState.IDLE -> "Ready"
-                    RunState.RUNNING -> "Running"
+                    RunState.RUNNING -> s.kind.doing
                     RunState.PAUSED -> "Paused"
                     RunState.FINISHED -> "Finished"
                 },
@@ -490,7 +541,7 @@ private fun SavedRunRow(run: SavedRun, profile: com.tsuyoku.data.Profile, onOpen
         Text(RunMath.formatKm(run.distanceM), style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White, modifier = Modifier.widthIn(min = 72.dp).padding(end = 12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                "km in ${formatDuration(run.activeDurationMs)}, ${RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs))} /km",
+                "km ${run.kind.noun} in ${formatDuration(run.activeDurationMs)}, ${RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs))} /km",
                 style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White,
             )
             Text(
@@ -507,10 +558,10 @@ private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onC
     val kcal = run.kcal ?: Calories.forDay(com.tsuyoku.data.WorkoutStats.localDate(run.startedAtMs), profile, listOf(run), emptyList(), 0)?.runs
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)),
+            run.kind.label + ", " + Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)),
             style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.weight(1f),
         )
-        RoundIconButton(IconPaths.CLOSE, "Close run", onClick = onClose)
+        RoundIconButton(IconPaths.CLOSE, "Close ${run.kind.noun}", onClick = onClose)
     }
     Row(verticalAlignment = Alignment.Bottom) {
         Text(RunMath.formatKm(run.distanceM), style = MaterialTheme.typography.displayLarge.copy(fontSize = 56.sp), color = TsuyokuColors.White)
@@ -530,12 +581,12 @@ private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onC
         SecondaryButton("Delete", onClick = { confirm = true }, modifier = Modifier.width(110.dp), height = 48.dp)
     }
     Text(
-        if (run.rawLogFile != null) "The raw log stays on this phone until you share it." else "No raw GPS log was kept for this run (recorded before logs existed).",
+        if (run.rawLogFile != null) "The raw log stays on this phone until you share it." else "No raw GPS log was kept for this ${run.kind.noun} (recorded before logs existed).",
         style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
     )
     if (confirm) {
-        TsuDialog(title = "Delete this run?", onDismiss = { confirm = false }, confirmText = "Delete", dismissText = "Keep", onConfirm = { confirm = false; onDelete() }) {
-            Text("The run and its raw GPS log are removed from this phone. This can't be undone.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+        TsuDialog(title = "Delete this ${run.kind.noun}?", onDismiss = { confirm = false }, confirmText = "Delete", dismissText = "Keep", onConfirm = { confirm = false; onDelete() }) {
+            Text("The ${run.kind.noun} and its raw GPS log are removed from this phone. This can't be undone.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
         }
     }
 }
@@ -568,7 +619,7 @@ private fun RunningStats(s: RunSnapshot, profileMissing: Boolean, onShowMap: () 
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (s.state == RunState.PAUSED) "Paused" else "Running", style = MaterialTheme.typography.titleMedium, color = if (s.state == RunState.PAUSED) TsuyokuColors.Muted else TsuyokuColors.Lime, modifier = Modifier.weight(1f))
+            Text(if (s.state == RunState.PAUSED) "Paused" else s.kind.doing, style = MaterialTheme.typography.titleMedium, color = if (s.state == RunState.PAUSED) TsuyokuColors.Muted else TsuyokuColors.Lime, modifier = Modifier.weight(1f))
             Text(s.quality, style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.Ink,
                 modifier = Modifier.background(qualityColor(s.quality), Corners.Chip).padding(horizontal = 12.dp, vertical = 5.dp))
         }
@@ -576,6 +627,7 @@ private fun RunningStats(s: RunSnapshot, profileMissing: Boolean, onShowMap: () 
             Text(it, style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Ink,
                 modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFFFB4A8), Corners.Card).padding(horizontal = 16.dp, vertical = 12.dp))
         }
+        s.suggestion?.let { SuggestKind(s.kind, it, context) }
         Spacer(Modifier.weight(0.3f))
         BigStat(RunMath.formatPace(s.currentPace), "min per km now")
         BigStat(RunMath.formatKm(s.distanceM), "km")

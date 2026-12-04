@@ -101,7 +101,7 @@ object ReminderPlanner {
             val week = "${day.get(IsoFields.WEEK_BASED_YEAR)}-${day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
             val text = buildString {
                 append("${w.workoutSets} sets, ${w.reps} reps")
-                if (w.runKm > 0) append(", ${"%.1f".format(w.runKm)} km run")
+                if (w.runKm > 0) append(", ${"%.1f".format(w.runKm)} km walked and run")
                 append(", water goal met on ${w.waterGoalDays} of 7 days")
                 w.steps?.let { append(", %,d steps".format(it)) }
                 append(".")

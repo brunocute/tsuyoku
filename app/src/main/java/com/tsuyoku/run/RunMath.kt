@@ -79,6 +79,8 @@ data class RunCheckpoint(
     /** Moving time per speed bucket (decimetres per second → ms), for calories. */
     val speedBuckets: Map<Int, Long> = emptyMap(),
     val rawLogFile: String? = null,
+    /** Walk, brisk walk or run (older checkpoints: run). */
+    val kind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
 )
 
 /**
@@ -104,6 +106,8 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     private var lastMovingMs: Long? = null
     private var lastAcceptedMs: Long? = null
     private val buckets = mutableMapOf<Int, Long>()
+    /** (fix time, moving speed) over the last few minutes, for suggesting a different kind. */
+    private val recentSpeeds = ArrayDeque<Pair<Long, Double>>()
 
     /** The newest smoothed position. */
     var position: GpsSmoother.Result.Accepted? = null
@@ -172,6 +176,10 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
                     if (moveMs > 0) {
                         val bucket = ((r.stepM / (moveMs / 1000.0)) * 10).toInt().coerceIn(0, 120)
                         buckets[bucket] = (buckets[bucket] ?: 0L) + moveMs
+                        if (moveMs <= 5_000) {
+                            recentSpeeds.addLast(fix.timeMs to r.stepM / (moveMs / 1000.0))
+                            while (fix.timeMs - recentSpeeds.first().first > SPEED_WINDOW_MS) recentSpeeds.removeFirst()
+                        }
                     }
                     lastMovingMs = fix.timeMs
                 }
@@ -186,6 +194,13 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
                 return true
             }
         }
+    }
+
+    /** Median moving speed over the last [SPEED_WINDOW_MS], or null with too little to go on. */
+    fun recentSpeedMps(): Double? {
+        if (recentSpeeds.size < 30) return null
+        val sorted = recentSpeeds.map { it.second }.sorted()
+        return sorted[sorted.size / 2]
     }
 
     fun averagePaceSecPerKm(nowMs: Long): Double? = RunMath.paceSecPerKm(distanceM, activeDurationMs(nowMs))
@@ -220,6 +235,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     companion object {
         const val PACE_WINDOW_MS = 20_000L
         const val STOPPED_AFTER_MS = 5_000L
+        const val SPEED_WINDOW_MS = 3 * 60_000L
 
         /**
          * A tracker carrying on from [cp], paused. Time while the app was closed isn't counted;

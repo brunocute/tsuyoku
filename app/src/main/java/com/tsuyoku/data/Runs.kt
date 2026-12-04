@@ -22,6 +22,8 @@ data class SavedRun(
     val kcal: Double? = null,
     /** This run's raw GPS log in the app's private gpslogs folder, if one was kept. */
     val rawLogFile: String? = null,
+    /** Walk, brisk walk or run. Runs saved before kinds existed load as runs. */
+    val kind: ActivityKind = ActivityKind.RUN,
 )
 
 @Serializable

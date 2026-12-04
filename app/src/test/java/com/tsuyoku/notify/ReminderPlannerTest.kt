@@ -74,7 +74,7 @@ class ReminderPlannerTest {
         val week = WeekSummary(workoutSets = 12, reps = 340, runKm = 8.25, waterGoalDays = 5, steps = 61_000)
         val sunday = LocalDateTime.of(2026, 12, 6, 19, 10)
         val r = ReminderPlanner.plan(sunday, state(week = week), emptySet()).single { it.kind == ReminderKind.WEEKLY }
-        assertEquals("12 sets, 340 reps, 8.3 km run, water goal met on 5 of 7 days, 61,000 steps.", r.text)
+        assertEquals("12 sets, 340 reps, 8.3 km walked and run, water goal met on 5 of 7 days, 61,000 steps.", r.text)
         assertTrue(ReminderPlanner.plan(sunday.plusHours(1), state(week = week), setOf(r.key)).none { it.kind == ReminderKind.WEEKLY })
         assertTrue(ReminderPlanner.plan(at(19, 10), state(week = week), emptySet()).none { it.kind == ReminderKind.WEEKLY }) // Thursday
     }

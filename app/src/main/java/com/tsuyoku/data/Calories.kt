@@ -70,6 +70,16 @@ object Calories {
         3.5 to 4.8, // 17200 3.5-3.9, brisk
     )
 
+    /**
+     * Faster walking rows, used only for recordings marked as a walk or brisk walk (a run at
+     * these speeds uses the running rows): 17220 4.0-4.4 mph very brisk 5.5, 17230 4.5-4.9 mph
+     * very, very brisk 7.0, 2024 Adult Compendium (pacompendium.com/walking).
+     */
+    private val adultFastWalk = adultWalk + listOf(
+        4.0 to 5.5, // 17220
+        4.5 to 7.0, // 17230
+    )
+
     /** 2024 Adult Compendium, running at a speed (12028-12135), by lower speed bound in mph. */
     private val adultRun = listOf(
         4.0 to 6.5,  // 12028 4-4.2
@@ -124,9 +134,17 @@ object Calories {
     /** The row with the largest lower speed bound not above [mph]. */
     private fun <T> pick(table: List<Pair<Double, T>>, mph: Double): T = (table.lastOrNull { mph >= it.first } ?: table.first()).second
 
-    /** MET (adults) or METy (under 18) for moving at [speedMps] on the flat. */
-    fun metForSpeed(speedMps: Double, age: Int): Double {
+    /**
+     * MET (adults) or METy (under 18) for moving at [speedMps] on the flat. A recording marked as
+     * a walk or brisk walk ([walking]) always uses the walking rows, even when fast (the youth
+     * walking table stops at 3.5 mph, so faster walks use its top row); a run uses the walking
+     * rows only below 4 mph (walking breaks) and the running rows above.
+     */
+    fun metForSpeed(speedMps: Double, age: Int, walking: Boolean = false): Double {
         val mph = speedMps / MPS_PER_MPH
+        if (walking) {
+            return if (age >= 18) pick(adultFastWalk, mph) else pick(youthWalk, mph.coerceAtLeast(0.5))[youthGroup(age)]
+        }
         val running = speedMps >= RUN_FROM_MPS
         return if (age >= 18) {
             if (running) pick(adultRun, mph) else pick(adultWalk, mph)
@@ -168,20 +186,20 @@ object Calories {
     /** Everyday steps are assumed at this cadence to estimate how long you were walking. */
     const val EVERYDAY_STEPS_PER_MIN = 100.0
 
-    /** Active kcal for a GPS run from its moving time per speed bucket (dm/s → ms). */
-    fun forSpeedBuckets(buckets: Map<Int, Long>, p: Profile, day: LocalDate = LocalDate.now()): Double? {
+    /** Active kcal for a GPS walk or run from its moving time per speed bucket (dm/s → ms). */
+    fun forSpeedBuckets(buckets: Map<Int, Long>, p: Profile, day: LocalDate = LocalDate.now(), kind: ActivityKind = ActivityKind.RUN): Double? {
         val rest = restingKcalPerDay(p, day) ?: return null
         val age = p.ageOn(day) ?: return null
         return buckets.entries.sumOf { (dms, ms) ->
             val speed = dms / 10.0 + 0.05
-            if (speed < 0.5) 0.0 else activeKcal(metForSpeed(speed, age), rest, ms / 60_000.0)
+            if (speed < 0.5) 0.0 else activeKcal(metForSpeed(speed, age, kind.walking), rest, ms / 60_000.0)
         }
     }
 
-    /** Steps a run's moving time would have produced, so they aren't counted again as steps. */
-    fun stepsDuring(buckets: Map<Int, Long>): Double = buckets.entries.sumOf { (dms, ms) ->
+    /** Steps a recording's moving time would have produced, so they aren't counted again as steps. */
+    fun stepsDuring(buckets: Map<Int, Long>, kind: ActivityKind = ActivityKind.RUN): Double = buckets.entries.sumOf { (dms, ms) ->
         val speed = dms / 10.0 + 0.05
-        val cadence = if (speed >= RUN_FROM_MPS) RUN_STEPS_PER_MIN else WALK_STEPS_PER_MIN
+        val cadence = if (!kind.walking && speed >= RUN_FROM_MPS) RUN_STEPS_PER_MIN else WALK_STEPS_PER_MIN
         if (speed < 0.5) 0.0 else cadence * ms / 60_000.0
     }
 
@@ -235,8 +253,8 @@ object Calories {
             if (WorkoutStats.localDate(r.startedAtMs) != day) continue
             val b = r.speedBuckets
             if (b.isNotEmpty()) {
-                runKcal += forSpeedBuckets(b, p, day) ?: 0.0
-                stepsUsed += stepsDuring(b)
+                runKcal += forSpeedBuckets(b, p, day, r.kind) ?: 0.0
+                stepsUsed += stepsDuring(b, r.kind)
             } else if (r.movingMs > 0 || r.activeDurationMs > 0) {
                 // Older runs saved before speed buckets: use their average speed.
                 val ms = if (r.movingMs > 0) r.movingMs else r.activeDurationMs

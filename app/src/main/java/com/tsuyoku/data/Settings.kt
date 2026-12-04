@@ -46,6 +46,8 @@ data class AppSettings(
     val reminders: ReminderSettings = ReminderSettings(),
     /** Epoch day the full Daybreak last played (once a day when all goals are met). Absent in older files. */
     val daybreakDay: Long? = null,
+    /** The kind picked last on the map screen (walk, brisk walk or run); used for widgets too. */
+    val lastActivityKind: ActivityKind = ActivityKind.RUN,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000

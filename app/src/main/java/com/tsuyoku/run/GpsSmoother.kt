@@ -50,6 +50,8 @@ data class SmootherConfig(
  * - **Jumps:** a fix far outside what the filter expects (or needing over 43 km/h) is rejected.
  *   If several rejected fixes agree with each other, the start point was wrong: the filter
  *   re-anchors there and starts a new segment, adding no distance for the jump.
+ * - **Distance:** while moving with Doppler speed, the speed over each second (immune to
+ *   sideways position wobble); otherwise the smoothed path.
  * - **Standing still:** distance only adds while moving (Doppler speed, or filter speed plus net
  *   travel over a window). While still, the counted point stays put, so jitter adds nothing;
  *   when you move off, the straight line from it is added, so the first metres aren't lost.
@@ -129,6 +131,10 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
     var moving = false
         private set
     private var streak = 0
+    /** Trusted Doppler speed of the previous accepted fix (null when it had none). */
+    private var prevDoppler: Double? = null
+    /** When the phone last reported a trusted moving Doppler speed (tells a real stop from a stuck 0). */
+    private var lastDopplerMovingMs: Long? = null
 
     val locked: Boolean get() = x != null
 
@@ -137,6 +143,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         x = null; y = null
         pending.clear(); outliers.clear(); window.clear()
         moving = false; streak = 0
+        prevDoppler = null; lastDopplerMovingMs = null
     }
 
     fun offer(fix: GpsFix): Result {
@@ -175,19 +182,30 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         while (window.isNotEmpty() && fix.timeMs - window.first().first > config.windowMs) window.removeFirst()
         // Doppler speed is exact on real GNSS, but some sources (the emulator, for one) send a
         // stuck 0. If it says "still" while the position has clearly travelled, ignore it.
+        // A stuck source never reports movement, so a "still" reading is only doubted when
+        // there was no moving Doppler reading for a whole window. Right after a real stop the
+        // window still shows travel; the zero must be believed then (the walk replays found
+        // ~12 m added while standing after a brisk walk when it wasn't).
         val travel = windowTravel()
-        val doppler = trustedSpeed(fix)?.takeUnless { it < config.movingSpeedMps && travel >= maxOf(15.0, 2.0 * fix.accuracyM) }
+        val raw = trustedSpeed(fix)
+        if (raw != null && raw >= config.movingSpeedMps) lastDopplerMovingMs = fix.timeMs
+        val stuckZero = raw != null && raw < config.movingSpeedMps && travel >= maxOf(15.0, 2.0 * fix.accuracyM) &&
+            lastDopplerMovingMs.let { it == null || fix.timeMs - it > config.windowMs }
+        val doppler = raw?.takeUnless { stuckZero }
+        val rv = (fix.speedAccMps ?: 0.5f).toDouble().coerceAtLeast(0.2).let { it * it }
         if (doppler != null && fix.bearingDeg != null && doppler >= 0.3) {
             val b = Math.toRadians(fix.bearingDeg.toDouble())
-            val rv = (fix.speedAccMps ?: 0.5f).toDouble().coerceAtLeast(0.2).let { it * it }
             ax.updateVelocity(doppler * sin(b), rv)
             ay.updateVelocity(doppler * cos(b), rv)
+        } else if (doppler != null && doppler < 0.3 && lastDopplerMovingMs != null) {
+            // A believed stop: stop the filter coasting on. (Stuck zeros never get here; feeding
+            // those made the filter lag a moving position, seen on the emulator.)
+            ax.updateVelocity(0.0, rv)
+            ay.updateVelocity(0.0, rv)
         }
-        // A Doppler "standing" reading isn't fed to the filter: it only decides moving vs still
-        // below. Forcing the velocity to zero made the filter lag a moving position until it
-        // re-anchored, over and over, when a source sent a stuck zero (seen on the emulator).
 
         val speed = hypot(ax.v, ay.v)
+        val wasMoving = moving
         val nowMoving = if (doppler != null) doppler >= config.movingSpeedMps
         else speed >= config.movingSpeedMps && travel >= maxOf(config.windowMinM, fix.accuracyM.toDouble())
         if (nowMoving != moving) {
@@ -200,9 +218,16 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
 
         var step = 0.0
         if (moving) {
-            step = hypot(ax.p - countedX, ay.p - countedY)
+            val path = hypot(ax.p - countedX, ay.p - countedY)
+            // While moving with Doppler speed on both fixes a second apart, distance is the speed
+            // over that second: GPS position wobble sideways adds path length (11% on the slow
+            // walk replay), Doppler speed doesn't. Otherwise (first step after standing, a gap,
+            // no Doppler) the smoothed path is used, which also catches up the first metres.
+            val prev = prevDoppler
+            step = if (wasMoving && doppler != null && prev != null && dt <= 3.0) (doppler + prev) / 2 * dt else path
             countedX = ax.p; countedY = ay.p
         }
+        prevDoppler = doppler
         return accepted(fix, step, newSegment = false)
     }
 
@@ -231,6 +256,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         y = Axis(zy, vy, r, 0.0, 4.0)
         lastTimeMs = fix.timeMs
         countedX = zx; countedY = zy
+        prevDoppler = null
         window.clear()
         window.addLast(Triple(fix.timeMs, zx, zy))
         moving = false; streak = 0

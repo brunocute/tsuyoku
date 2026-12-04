@@ -194,7 +194,7 @@ class StreakWidget : TsuWidget() {
     }
 }
 
-/** 5. Quick start bar: workout, run, water. 4x1. */
+/** 5. Quick start bar: workout, walk/brisk walk/run (the kind picked last), water. 4x1. */
 class QuickStartWidget : TsuWidget() {
     @Composable override fun Content(d: WidgetData) {
         val context = LocalContext.current
@@ -204,7 +204,7 @@ class QuickStartWidget : TsuWidget() {
                 LimeButton(d.favourite.chip, onAdd = false, route = workoutRoute, modifier = GlanceModifier.defaultWeight())
                 Spacer(GlanceModifier.width(6.dp))
                 Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
-                    .clickable(actionStartActivity(openIntent(context, "run"))), contentAlignment = Alignment.Center) { Text("Run", style = style(14.sp)) }
+                    .clickable(actionStartActivity(openIntent(context, d.activityKind.route))), contentAlignment = Alignment.Center) { Text(d.activityKind.label, style = style(14.sp), maxLines = 1) }
                 Spacer(GlanceModifier.width(6.dp))
                 Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
                     .clickable(actionRunCallback<AddWaterAction>()), contentAlignment = Alignment.Center) { Text("+250 ml", style = style(14.sp)) }
@@ -296,7 +296,7 @@ class CaloriesWidget : TsuWidget() {
                     Text(Calories.format(k.total).removePrefix("about "), style = style(26.sp))
                     Text("active today (estimate)", style = style(11.sp, Muted, bold = false))
                     Spacer(GlanceModifier.height(6.dp))
-                    if (k.runs >= 1) Text("Runs ${Math.round(k.runs)}", style = style(11.sp, bold = false))
+                    if (k.runs >= 1) Text("Walk/run ${Math.round(k.runs)}", style = style(11.sp, bold = false))
                     if (k.steps >= 1) Text("Steps ${Math.round(k.steps)}", style = style(11.sp, bold = false))
                     if (k.strength + k.loggedCardio >= 1) Text("Workouts ${Math.round(k.strength + k.loggedCardio)}", style = style(11.sp, bold = false))
                 }
@@ -341,7 +341,7 @@ class DashboardWidget : TsuWidget() {
                     LimeButton(d.favourite.chip, onAdd = false, route = counterRoute(d.favourite) ?: "log/${d.favourite.name}", modifier = GlanceModifier.defaultWeight())
                     Spacer(GlanceModifier.width(6.dp))
                     Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
-                        .clickable(actionStartActivity(openIntent(context, "run"))), contentAlignment = Alignment.Center) { Text("Run", style = style(14.sp)) }
+                        .clickable(actionStartActivity(openIntent(context, d.activityKind.route))), contentAlignment = Alignment.Center) { Text(d.activityKind.label, style = style(14.sp), maxLines = 1) }
                     Spacer(GlanceModifier.width(6.dp))
                     Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
                         .clickable(actionRunCallback<AddWaterAction>()), contentAlignment = Alignment.Center) { Text("+250 ml", style = style(14.sp)) }

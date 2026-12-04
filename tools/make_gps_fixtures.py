@@ -153,10 +153,33 @@ def bad_first_extra(rows, rng):
     return out
 
 
+def walk(v, dist, turn_at=None, stand_s=60):
+    """Walk [dist] m at [v] m/s (turning 90 degrees right at [turn_at] m), then stand still."""
+    out, t, x, y, d = [], 0, 0.0, 0.0, 0.0
+    while d <= dist + 1e-6:
+        east = turn_at is not None and d > turn_at
+        out.append((t, x, y, v if east else 0.0, 0.0 if east else v))
+        t += 1000
+        if east:
+            x += v
+        else:
+            y += v
+        d += v
+    for _ in range(stand_s):
+        out.append((t, x, y, 0.0, 0.0))
+        t += 1000
+    return out
+
+
 if __name__ == "__main__":
     track("straight_1km", straight(), seed=1)
     track("loop_2laps", loop(), seed=2)
     track("standing_5min", standing(), seed=3, extra=standing_extra)
     track("tunnel_gap", tunnel(), seed=4, extra=tunnel_extra)
     track("bad_first_fix", bad_first(), seed=5, extra=bad_first_extra)
+    # Walks (FIXES.md item 2): slow (2.9 km/h), normal (4.7 km/h) and brisk (6.1 km/h), each
+    # ending with a minute standing still, which must add nothing.
+    track("walk_slow_500m", walk(0.8, 500), seed=6)
+    track("walk_1km", walk(1.3, 1000, turn_at=500), seed=7)
+    track("brisk_walk_1km", walk(1.7, 1000, turn_at=400), seed=8)
     print("written to", OUT_CSV, "and", OUT_GPX)

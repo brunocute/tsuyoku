@@ -31,6 +31,8 @@ data class WidgetData(
     val sunrise: LocalTime?,
     val sunset: LocalTime?,
     val now: LocalTime,
+    /** The kind last picked on the map (the widget's walk/run button opens that). */
+    val activityKind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
 ) {
     val waterFraction: Float get() = (waterMl.toFloat() / waterGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
     val stepFraction: Float get() = ((steps ?: 0).toFloat() / stepGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -67,6 +69,7 @@ data class WidgetData(
                 sunrise = WeatherParse.time(astro?.sunrise),
                 sunset = WeatherParse.time(astro?.sunset),
                 now = LocalTime.now(),
+                activityKind = s.lastActivityKind,
             )
         }
     }

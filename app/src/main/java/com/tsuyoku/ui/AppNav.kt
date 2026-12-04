@@ -183,7 +183,18 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         // From the "Looks like you're running" notification: opens the run screen and starts.
         composable("runstart") { entry ->
-            RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true)
+            RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true, startKind = com.tsuyoku.data.ActivityKind.RUN)
+        }
+        // Walk and brisk walk use the same map screen with that kind preselected (shortcut, widget,
+        // detection prompt); "...start" also starts recording straight away.
+        composable("running") { entry -> RunScreen(onBack = { nav.backFrom(entry) }, startKind = com.tsuyoku.data.ActivityKind.RUN) }
+        composable("walk") { entry -> RunScreen(onBack = { nav.backFrom(entry) }, startKind = com.tsuyoku.data.ActivityKind.WALK) }
+        composable("briskwalk") { entry -> RunScreen(onBack = { nav.backFrom(entry) }, startKind = com.tsuyoku.data.ActivityKind.BRISK_WALK) }
+        composable("walkstart") { entry ->
+            RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true, startKind = com.tsuyoku.data.ActivityKind.WALK)
+        }
+        composable("briskwalkstart") { entry ->
+            RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true, startKind = com.tsuyoku.data.ActivityKind.BRISK_WALK)
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(onBack = { nav.backFrom(entry) })

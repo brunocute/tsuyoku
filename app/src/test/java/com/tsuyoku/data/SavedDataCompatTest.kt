@@ -169,10 +169,25 @@ class SavedDataCompatTest {
         assertTrue(r.speedBuckets.isEmpty())
         assertNull(r.kcal)
         assertNull(r.rawLogFile)
+        // FIXES.md item 2: runs saved before walks existed stay runs.
+        assertEquals(ActivityKind.RUN, r.kind)
         // Older runs still get a calorie estimate from their average speed (3 m/s for 10 min).
         val p = Profile(ageYears = 30, heightCm = 175, weightKg = 70.0, sex = Sex.MALE, asked = true)
         val day = WorkoutStats.localDate(1000)
         assertTrue(Calories.forDay(day, p, log.runs, emptyList(), 0)!!.runs > 0)
+    }
+
+    @Test
+    fun checkpointsAndSettingsFromBeforeWalksLoadAsRuns() {
+        val cp = com.tsuyoku.run.RunCheckpoint(runId = "x", startedAtWallMs = 1, savedAtWallMs = 2, state = com.tsuyoku.run.RunState.PAUSED,
+            activeMs = 3, distanceM = 4.0, movingMs = 0, segments = emptyList())
+        val old = AppJson.encodeToString(com.tsuyoku.run.RunCheckpoint.serializer(), cp).replace(Regex(",?\"kind\":\"[A-Z_]+\""), "")
+        assertFalse(old.contains("kind"))
+        assertEquals(ActivityKind.RUN, AppJson.decodeFromString(com.tsuyoku.run.RunCheckpoint.serializer(), old).kind)
+        val walk = cp.copy(kind = ActivityKind.BRISK_WALK)
+        assertEquals(walk, AppJson.decodeFromString(com.tsuyoku.run.RunCheckpoint.serializer(), AppJson.encodeToString(com.tsuyoku.run.RunCheckpoint.serializer(), walk)))
+        val settings = load("settings.json", """{"setupDone":true}""") { JsonStore(it, AppSettings.serializer(), AppSettings()) }
+        assertEquals(ActivityKind.RUN, settings.lastActivityKind)
     }
 
     @Test

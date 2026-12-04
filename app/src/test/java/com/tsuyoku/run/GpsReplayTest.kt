@@ -79,6 +79,60 @@ class GpsReplayTest {
         assertEquals("no false re-anchor at the exit", 1, t.segments.count { it.size >= 2 })
     }
 
+    /** Walks track the whole distance (slow walking too) and the minute standing at the end adds ~nothing. */
+    private fun walkCase(name: String, metres: Double, speed: Double): RunTracker {
+        val fixes = load(name)
+        val walking = fixes.dropLast(60)
+        val t = RunTracker()
+        t.start(fixes.first().timeMs)
+        walking.forEach { t.onFix(it) }
+        val walked = t.distanceM
+        assertNear(metres, walked, 0.05, name)
+        fixes.takeLast(60).forEach { t.onFix(it) }
+        assertTrue("$name: standing added ${t.distanceM - walked} m", t.distanceM - walked < 3.0)
+        val v = t.recentSpeedMps()!!
+        assertEquals("$name recent speed", speed, v, 0.15)
+        return t
+    }
+
+    @Test
+    fun slowWalk() {
+        val t = walkCase("walk_slow_500m", 500.0, 0.8)
+        // Without Doppler speed the slow walk must still be kept (not mistaken for standing jitter).
+        assertTrue(GpsLog.replay(withoutDoppler(load("walk_slow_500m"))).distanceM > 400.0)
+        assertNull(com.tsuyoku.data.ActivitySuggest.suggest(com.tsuyoku.data.ActivityKind.WALK, t.recentSpeedMps(), t.movingMs))
+    }
+
+    @Test
+    fun walk() {
+        val t = walkCase("walk_1km", 1000.0, 1.3)
+        assertNull(com.tsuyoku.data.ActivitySuggest.suggest(com.tsuyoku.data.ActivityKind.WALK, t.recentSpeedMps(), t.movingMs))
+        // Recorded as a run by mistake: offered as a walk.
+        assertEquals(com.tsuyoku.data.ActivityKind.WALK, com.tsuyoku.data.ActivitySuggest.suggest(com.tsuyoku.data.ActivityKind.RUN, t.recentSpeedMps(), t.movingMs))
+    }
+
+    @Test
+    fun briskWalk() {
+        val t = walkCase("brisk_walk_1km", 1000.0, 1.7)
+        assertNull(com.tsuyoku.data.ActivitySuggest.suggest(com.tsuyoku.data.ActivityKind.BRISK_WALK, t.recentSpeedMps(), t.movingMs))
+        assertEquals(com.tsuyoku.data.ActivityKind.BRISK_WALK, com.tsuyoku.data.ActivitySuggest.suggest(com.tsuyoku.data.ActivityKind.WALK, t.recentSpeedMps(), t.movingMs))
+        // A brisk walk's calories come from the walking rows (17200, 4.8 MET at 3.5-3.9 mph).
+        val man = com.tsuyoku.data.Profile(ageYears = 30, heightCm = 175, weightKg = 70.0, sex = com.tsuyoku.data.Sex.MALE, asked = true)
+        val kcal = RunCalories.forRun(t.speedBuckets, man, com.tsuyoku.data.ActivityKind.BRISK_WALK)!!
+        assertTrue("brisk 1 km kcal $kcal", kcal in 35.0..60.0)
+    }
+
+    @Test
+    fun suggestionsNeedTimeAndAClearDifference() {
+        val s = com.tsuyoku.data.ActivitySuggest
+        assertNull(s.suggest(com.tsuyoku.data.ActivityKind.WALK, 1.8, 2 * 60_000L)) // too early
+        assertNull(s.suggest(com.tsuyoku.data.ActivityKind.WALK, null, 10 * 60_000L)) // not enough samples
+        assertEquals(com.tsuyoku.data.ActivityKind.RUN, s.suggest(com.tsuyoku.data.ActivityKind.WALK, 2.6, 5 * 60_000L))
+        assertNull(s.suggest(com.tsuyoku.data.ActivityKind.BRISK_WALK, 1.45, 5 * 60_000L)) // between the bands: keep
+        assertEquals(com.tsuyoku.data.ActivityKind.WALK, s.suggest(com.tsuyoku.data.ActivityKind.BRISK_WALK, 1.2, 5 * 60_000L))
+        assertNull(s.suggest(com.tsuyoku.data.ActivityKind.RUN, 2.0, 5 * 60_000L)) // slow run, still a run
+    }
+
     @Test
     fun badFirstFix() {
         val t = GpsLog.replay(load("bad_first_fix"))

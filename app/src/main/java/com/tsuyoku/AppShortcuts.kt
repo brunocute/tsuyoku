@@ -9,7 +9,7 @@ import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.ui.counterRoute
 
 /**
- * Long-press shortcuts on the launcher icon: start your first favourite workout, start a run,
+ * Long-press shortcuts on the launcher icon: start your first favourite workout, start a run or a walk,
  * log water, steps. They open screens the same way widgets and notifications do (the route
  * extra), skip the intro, show setup first if needed, and never end a run or set in progress.
  * Republished whenever the favourites change.
@@ -33,10 +33,13 @@ object AppShortcuts {
         val name = favourite.label.lowercase()
         val list = listOf(
             shortcut("workout", "Start $name", "Start $name", R.drawable.ic_shortcut_workout, workoutRoute, 0),
-            shortcut("run", "Start run", "Open the run screen", R.drawable.ic_shortcut_run, "run", 1),
-            shortcut("water", "Log water", "Log water", R.drawable.ic_shortcut_water, "tab/WATER", 2),
-            shortcut("steps", "Steps", "Today's steps", R.drawable.ic_shortcut_steps, "tab/STEPS", 3),
+            shortcut("run", "Start run", "Open the map ready for a run", R.drawable.ic_shortcut_run, "running", 1),
+            shortcut("walk", "Start walk", "Open the map ready for a walk", R.drawable.ic_shortcut_run, "walk", 2),
+            shortcut("water", "Log water", "Log water", R.drawable.ic_shortcut_water, "tab/WATER", 3),
+            shortcut("steps", "Steps", "Today's steps", R.drawable.ic_shortcut_steps, "tab/STEPS", 4),
         )
-        runCatching { ShortcutManagerCompat.setDynamicShortcuts(context, list) }
+        // Launchers show 4-5; the lowest-ranked (steps) is dropped when there's no room.
+        val max = runCatching { ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) }.getOrDefault(4).coerceAtLeast(1)
+        runCatching { ShortcutManagerCompat.setDynamicShortcuts(context, list.take(max)) }
     }
 }

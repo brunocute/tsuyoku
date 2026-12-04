@@ -4,7 +4,7 @@
 Resume from the first item that isn't done.
 
 - [x] 1. Camera trackers: start position
-- [ ] 2. Walk, brisk walk and run with the map
+- [x] 2. Walk, brisk walk and run with the map
 - [ ] 3. Lock screen during a run or walk, and the finish animation
 - [ ] 4. Daybreak ending: "Tap to continue"
 - [ ] 5. Timetable with blocks
@@ -93,6 +93,51 @@ To check these fixes, please record and send:
 Run each through "Test with a video" and use "Export pose trace". Name the files
 `push_up__count5__strict_floor.csv` and so on, and put them in `app/src/test/resources/posetraces/`.
 They then run as tests automatically.
+
+### 2. Walk, brisk walk and run
+
+All three use the same full-screen map, GPS pipeline, pause/resume, dimmed stats screen over
+the lock screen, recovery after Android closes the app and raw log export. The kind only picks
+the calorie rows and the words.
+
+- **Choosing:** Walk / Brisk walk / Run chips above Start on the map sheet; the last choice is
+  remembered (`AppSettings.lastActivityKind`). Routes `walk`, `briskwalk`, `running` open the map
+  with that kind (`run` opens it with the last kind); `walkstart`, `briskwalkstart`, `runstart`
+  also start recording. The suggestion card needs 3 min of moving, so it was only checked by
+  unit tests, not on screen.
+- **Suggestion:** after 3 min of moving, if the median moving speed of the last 3 min clearly
+  fits another kind, a card offers "Switch to brisk walk / Keep walk" (map sheet and stats
+  screen). Never switched without asking; a declined kind isn't offered again in that recording.
+- **Bands (source):** 2024 Adult Compendium of Physical Activities (Herrmann et al., J Sport
+  Health Sci 2024; pacompendium.com/walking): 17200 walking 3.5-3.9 mph "brisk" 4.8 MET, 17220
+  4.0-4.4 mph "very brisk" 5.5, 17230 4.5-4.9 mph 7.0. CADENCE-Adults (Tudor-Locke et al., IJBNPA
+  2019, doi:10.1186/s12966-019-0769-6): 100 steps/min is the moderate-intensity threshold brisk
+  walking meets. The phone measures speed, so the bands are: brisk from 3.5 mph (1.56 m/s), back
+  to walk below 3.0 mph (gap so it doesn't flip-flop), run from ~5 mph (2.24 m/s), run back to
+  walking below 4 mph. All in `data/ActivityKind.kt`.
+- **Calories:** a walk or brisk walk always uses the walking rows (adult rows extended with
+  17220 and 17230; youth walking table tops out at 3.5 mph so faster walks use its top row); a
+  run keeps the speed-based split (walking rows below 4 mph, running rows above). Steps a walk
+  replaces use the walking cadence.
+- **Shown in:** saved list ("Saved walks and runs", "1.20 km brisk walk in ..."), detail
+  title, live label ("Brisk walking"), notification title ("Walking" / "Walk paused"), Home
+  plan card ("last walk 25:00"), weekly summary ("km walked and run"), widgets (the Run button
+  is now the last-picked kind and opens it), a new "Start walk" shortcut (trimmed to the
+  launcher's limit, steps drops off first), detection prompt ("Track it as a walk?", opens the
+  map with Walk started).
+- **Old data:** `kind` defaults to RUN on `SavedRun`, `RunCheckpoint` and settings, so old runs
+  and interrupted runs stay runs (tested in SavedDataCompatTest).
+- **GPS fixes found by the new walk replays** (`walk_slow_500m` 0.8 m/s, `walk_1km` 1.3 m/s,
+  `brisk_walk_1km` 1.7 m/s, each ending with a minute standing):
+  - Standing after a brisk walk added ~12 m: right after a real stop the 20 s window still
+    showed travel, so the Doppler 0 was taken for the emulator's stuck zero and the filter
+    coasted. A zero is now only doubted if no moving Doppler reading came for a whole window,
+    and a believed stop also stops the filter's velocity.
+  - The slow walk read 555 m for 500 m: sideways position wobble added path length. While
+    moving with Doppler on consecutive fixes, distance is now the Doppler speed over the
+    interval; the path is still used for the first step after standing, gaps and no-Doppler.
+  - Now: slow walk within 5%, standing adds < 3 m, all older replays unchanged.
+- Not tested outdoors or on the phone yet (synthetic replays and the emulator only).
 
 ## Overnight checklist (design/OVERNIGHT.md)
 Resume from the first item that isn't done.

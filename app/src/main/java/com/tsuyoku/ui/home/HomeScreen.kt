@@ -499,9 +499,9 @@ private fun planTarget(
             "3 km run",
             listOfNotNull(
                 "${RunMath.formatKm(todayM)} km today",
-                last?.let { "last ${com.tsuyoku.ui.components.formatDuration(it.activeDurationMs)}" },
+                last?.let { "last ${it.kind.noun} ${com.tsuyoku.ui.components.formatDuration(it.activeDurationMs)}" },
                 last?.let { "${RunMath.formatPace(RunMath.paceSecPerKm(it.distanceM, it.activeDurationMs))} /km" },
-            ).ifEmpty { listOf("No runs yet") },
+            ).ifEmpty { listOf("Nothing recorded yet") },
             (todayM / 3000.0).toFloat(),
             "Start run",
         )
