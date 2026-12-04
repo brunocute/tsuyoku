@@ -142,8 +142,18 @@ fun FinishHost(onSettled: (runId: String) -> Unit) {
         key(r.id) {
             FinishOverlay(r, onDone = {
                 if (FinishShow.requests.value?.id == r.id) FinishShow.requests.value = null
-                if (!r.preview && !r.replay) onSettled(r.run.id)
-                Daybreak.playPending()
+                if (r.preview || r.replay) Daybreak.playPending()
+                else container.appScope.launch {
+                    com.tsuyoku.ui.badges.BadgeCenter.working = true
+                    // Item 12: personal bests and new badges play after the finish, before the summary.
+                    val items = com.tsuyoku.ui.badges.BadgeCenter.forRun(container, r.run)
+                    container.badges.markCelebrated(items.mapNotNull { it.id }.toSet())
+                    com.tsuyoku.ui.badges.BadgeCenter.working = false
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        if (items.isEmpty()) { onSettled(r.run.id); Daybreak.playPending() }
+                        else com.tsuyoku.ui.badges.BadgeShow.play(com.tsuyoku.ui.badges.BadgeShow.Request(items, then = { onSettled(r.run.id) }))
+                    }
+                }
             })
         }
     }

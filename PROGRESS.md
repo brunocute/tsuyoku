@@ -127,7 +127,32 @@
   degrees the water stops following (the bottle shape would need real fluid maths); (4) the
   first frames after opening the tab start level and ease to the lean (smoothing), which reads
   as settling, fine; (5) battery: SENSOR_DELAY_GAME only while visible.
-- [ ] 8. Item 12: badges and achievement animations
+- [x] 8. Item 12: badges. data/Badges.kt works every badge out of the history (no stored
+  counters, so they can never drift): firsts (set, camera set, run, walk, brisk walk, goal glass),
+  rep totals per exercise in bronze/silver/gold, plank and wall-sit hold totals, total km, 5 km /
+  10 km / half runs, streaks of 3/7/30 days (timetable rest days don't break them), water-goal
+  streaks, early bird, and secret ones (exactly 100 in a day, both weekend days, New Year's Day,
+  7.77 km). Beta camera counters only count toward their own beta badges. Each earned badge keeps
+  its true day and reason. Walk/run personal bests (longest, fastest 1 km and 5 km within one
+  unbroken stretch, best week, longest streak) skip GPS jumps and anything above 8 m/s overall.
+  Medal art is original (ui/badges/BadgeMedal.kt): royal ribbon, bronze/silver/gold rim, a lime
+  glyph per kind (the T logo for reps); locked ones are frosted with a lock, secrets show "?".
+  The celebration (BadgeCelebration.kt): a blue/green burst, the medal drops in spinning, lands with
+  a squash, a haptic and a light sweep, then the title and reason; tap for the next, "1 of N", Skip
+  all, then a centred line-up of what's new; reduce motion only fades. When: walks/runs right after
+  their finish animation and before the summary; sets and water once you're off the camera, not
+  in a walk or run, nothing else playing and no Undo notice showing (BadgeHost.kt). A full
+  Daybreak waits for it. Undo a set and its badge is forgotten, so earning it again celebrates
+  again. First launch files badges from older history quietly with "N badges from your history,
+  Open". Badges screen (Workout tab "Badges" chip, Settings): "N of M", progress bars, tap for
+  the big medal, reason, date and Replay (a preview, changes nothing). Settings: Open badges and
+  Preview. badges.json stays on the phone (not backed up; badges come from history). Tests:
+  BadgesTest (9), BadgeTimingTest (3). Checked on the emulator: water goal → after Daybreak →
+  Goal glass; a hand-logged set → First set + Early bird, line-up; 90 more → waits for the Undo
+  notice → 100 push-ups + secret Exactly 100; Undo straight away → nothing plays; Badges screen,
+  detail, Replay leaves badges.json unchanged. Built, not verified: the walk/run path (needs a GPS
+  recording); the burst comes from the centre, not the route's end. The share button comes with
+  item 10. ghost_beaten waits for item 11, the gold-lap secret for 16b.
 - [ ] 9. Item 10: share cards
 - [ ] 10. Item 11: ghost race
 - [ ] 11. Item 13: live weather sky

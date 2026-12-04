@@ -381,6 +381,25 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 )
             }, height = 48.dp)
 
+            Section("Badges")
+            Text(
+                "Earned from your own history and celebrated once, never during a set or a walk or run. The preview plays your earned badges (or three examples if you have none) and changes nothing.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TsuyokuColors.Muted,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Open badges", onClick = { onOpenRoute("badges") }, height = 48.dp, modifier = Modifier.weight(1f))
+                SecondaryButton("Preview", onClick = {
+                    container.appScope.launch {
+                        val earned = com.tsuyoku.ui.badges.BadgeCenter.statuses(container).filter { it.earned }.sortedByDescending { it.earnedOn }.take(3)
+                        val items = if (earned.isNotEmpty()) earned.map(com.tsuyoku.ui.badges.BadgeCenter::item)
+                            else listOf("first_set", "run_5k", "streak_7").mapNotNull { com.tsuyoku.data.Badges.def(it) }
+                                .map { com.tsuyoku.ui.badges.Celebration(it.name, "Example: ${it.about}", it.kind, it.tier) }
+                        com.tsuyoku.ui.badges.BadgeShow.play(com.tsuyoku.ui.badges.BadgeShow.Request(items, preview = true))
+                    }
+                }, height = 48.dp, modifier = Modifier.weight(1f))
+            }
+
             Section("Favourite workouts")
             Text("The three chips on the Workout tab. Tap one to change it.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

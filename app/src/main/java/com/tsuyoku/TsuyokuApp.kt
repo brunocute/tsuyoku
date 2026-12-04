@@ -62,6 +62,8 @@ class AppContainer(private val context: Context) {
     val profile = ProfileRepository(JsonStore(File(dir, "profile.json"), Profile.serializer(), Profile()))
     /** Goals and what the coach learned (item 31). Private: never in [backupStores]. */
     val goals = com.tsuyoku.data.GoalRepository(JsonStore(File(dir, "goals.json"), com.tsuyoku.data.GoalLog.serializer(), com.tsuyoku.data.GoalLog()))
+    /** Which badges were celebrated and the secret ones found (item 12). Not backed up: badges come from history. */
+    val badges = com.tsuyoku.data.BadgeRepository(JsonStore(File(dir, "badges.json"), com.tsuyoku.data.BadgeState.serializer(), com.tsuyoku.data.BadgeState()))
     /** What the optional cloud backup copies (item 27). Runs only with "Back up routes" on. */
     val backupStores: List<JsonStore<*>> get() = listOf(workoutsStore, waterStore, progressStore, settingsStore)
     val runsBackupStore: JsonStore<*> get() = runsStore

@@ -9,7 +9,7 @@ import com.tsuyoku.data.ExerciseType
 object Features {
     val visibleRoutes: Set<String> = setOf(
         Routes.HOME, Routes.PUSH_UPS, Routes.PULL_UPS, Routes.MUSCLE_UPS, Routes.MUSCLE_UP_COUNTER,
-        Routes.TRAINER, Routes.RUN, Routes.WATER, Routes.HISTORY, Routes.REPLAY, Routes.SETTINGS, Routes.CALORIES, Routes.LICENCES,
+        Routes.TRAINER, Routes.RUN, Routes.WATER, Routes.HISTORY, Routes.REPLAY, Routes.SETTINGS, Routes.CALORIES, Routes.LICENCES, Routes.BADGES,
     )
 
     val visibleExercises: Set<ExerciseType> = ExerciseType.entries.toSet()

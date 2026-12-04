@@ -127,12 +127,12 @@ object Daybreak {
 
     val requests = MutableStateFlow<Request?>(null)
 
-    /** A full Daybreak asked for while a walk/run finish animation plays waits for it to end. */
+    /** A full Daybreak asked for while a walk/run finish or a badge celebration plays waits for it to end. */
     private var pending: Request? = null
 
     /** A full request replaces a short one that is playing; a short one never interrupts. */
     fun play(request: Request) {
-        if (com.tsuyoku.ui.finish.FinishShow.playing) {
+        if (com.tsuyoku.ui.finish.FinishShow.playing || com.tsuyoku.ui.badges.BadgeShow.playing) {
             if (request.full) pending = request
             return
         }

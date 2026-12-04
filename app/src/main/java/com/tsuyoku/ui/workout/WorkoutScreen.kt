@@ -116,6 +116,7 @@ fun WorkoutScreen(
     /** Opens the camera counter for a workout (null, the hidden auto-detect counter, isn't offered now). */
     onStartCounter: (ExerciseType?) -> Unit,
     onHistory: () -> Unit,
+    onBadges: () -> Unit = {},
     onMuscleUpSteps: () -> Unit,
     /** Opens the full-screen map for a walk or run route (running, briskwalk). */
     onOpenMap: (String) -> Unit = {},
@@ -244,6 +245,17 @@ fun WorkoutScreen(
                     ) {
                         Text(
                             "History",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                            color = TsuyokuColors.White,
+                            maxLines = 1,
+                            modifier = Modifier.glass(Corners.Chip).padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                    // Badges (item 12), beside History.
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onBadges), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Badges",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                             color = TsuyokuColors.White,
                             maxLines = 1,

@@ -23,6 +23,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.exercise.ExerciseRoute
 import com.tsuyoku.exercise.ReplayScreen
@@ -50,6 +51,7 @@ object Routes {
     const val RUN = "run"
     const val SETTINGS = "settings"
     const val LICENCES = "licences"
+    const val BADGES = "badges"
     const val CALORIES = "calories"
     const val TIMETABLE = "timetable"
     const val VIDEO_TEST = "videotest/{type}"
@@ -189,6 +191,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     AppTab.WORKOUT -> WorkoutScreen(
                         onStartCounter = { type -> (if (type == null) "counter/AUTO" else counterRoute(type))?.let { nav.openFrom(entry, it, if (type == null) null else SharedKeys.CAMERA) } },
                         onHistory = { nav.openFrom(entry, Routes.HISTORY) },
+                        onBadges = { nav.openFrom(entry, Routes.BADGES) },
                         onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
                         onOpenMap = { route -> nav.openFrom(entry, route) },
                         onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) },
@@ -279,6 +282,9 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.LICENCES) { entry ->
             com.tsuyoku.ui.settings.LicencesScreen(onBack = { nav.backFrom(entry) })
         }
+        composable(Routes.BADGES) { entry ->
+            com.tsuyoku.ui.badges.BadgesScreen(onBack = { nav.backFrom(entry) })
+        }
         composable(Routes.TIMETABLE) { entry -> Shared(SharedKeys.TIMETABLE) {
             com.tsuyoku.ui.timetable.TimetableScreen(onBack = { nav.backFrom(entry) })
         } }
@@ -293,5 +299,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     com.tsuyoku.ui.finish.FinishHost(onSettled = { id ->
         nav.navigate("run/show/$id") { popUpTo(Routes.HOME); launchSingleTop = true }
     })
+    val backEntry by nav.currentBackStackEntryAsState()
+    com.tsuyoku.ui.badges.BadgeHost(route = backEntry?.destination?.route, onOpen = {
+        if (Features.isVisible(Routes.BADGES)) nav.navigate(Routes.BADGES) { launchSingleTop = true }
+    })
+    com.tsuyoku.ui.badges.BadgeShowHost()
     }
 }
