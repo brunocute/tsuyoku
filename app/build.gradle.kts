@@ -64,8 +64,6 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
-        // ML Kit GenAI is built with Kotlin 2.2; its API reads fine from 2.0.
-        freeCompilerArgs += "-Xskip-metadata-version-check"
     }
     buildFeatures {
         compose = true
@@ -93,8 +91,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
-    // On-phone AI coach messages (item 22): Gemini Nano where supported, else a Gemma file you import.
-    implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
+    // On-phone AI coach messages (item 22): local only, Gemma through MediaPipe LLM Inference.
     implementation("com.google.mediapipe:tasks-genai:0.10.27")
     implementation("com.google.android.play:asset-delivery-ktx:2.3.0")
     implementation(libs.androidx.core.ktx)

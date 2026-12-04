@@ -69,7 +69,7 @@ class AppContainer(private val context: Context) {
     val account by lazy {
         com.tsuyoku.account.Account(context.applicationContext, appScope, backupStores, runsBackupStore) { settings.state.value.backupRoutes }
     }
-    /** On-phone AI for the coach's words (Gemini Nano, else an imported Gemma file). */
+    /** On-phone AI for the coach's words (Gemma, local only). */
     val ai by lazy { com.tsuyoku.trainer.AiCoach(context.applicationContext) }
     val steps = StepsRepository(context.applicationContext, JsonStore(File(dir, "steps_phone.json"), PhoneStepLog.serializer(), PhoneStepLog()))
 

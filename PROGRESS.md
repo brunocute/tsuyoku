@@ -59,7 +59,31 @@
   (4) "I can do now" can't learn from timed holds that end by time (they finish at target, so
   they do count as full sets: fine); (5) the backup strip can't be verified end to end until
   Firebase is set up tomorrow: built, unit tested, not verified against Firestore.
-- [ ] 5. Local AI only (Gemini Nano removed), THIRD_PARTY_LICENSES.md, Licences screen
+- [x] 5. Local AI only. Removed Gemini Nano: the com.google.mlkit:genai-prompt dependency, the
+  -Xskip-metadata-version-check flag (it was only for that library; the build passes without
+  it), AiEngine.NANO, nanoStatus/downloadNano, the Nano rows in Settings and the Nano check in
+  the trainer's AI offer. CoachWriter is unchanged; AiCoach now runs only Gemma on the phone
+  (MediaPipe LLM Inference: Play asset pack, a dropped model.task, or an imported file).
+  The release dependency tree has no genai/AICore artifact left (only mediapipe tasks-genai).
+  THIRD_PARTY_LICENSES.md (repo root, and the same file in assets, a test keeps them equal):
+  every release runtime library at its exact version, grouped by the licence read from its
+  own published POM in the Gradle cache (tools/lic.py, tools/genlic.py regenerate it from
+  `gradlew :app:dependencies --configuration releaseRuntimeClasspath`). Map, Gemma and font
+  terms were read from openfreemap.org, openstreetmap.org/copyright, gemma.ai/resources/terms
+  (the old ai.google.dev links now redirect there) and the Space Grotesk repo's OFL.txt.
+  Settings > Licences opens an in-app screen with the whole file plus the font's OFL text.
+  Fixes found while checking: the Gemma notice and links now use gemma.ai/resources/terms (the
+  pack's NOTICE.txt too); the finish animation's map had attribution switched off, which the
+  OpenStreetMap licence doesn't allow, so it now shows "© OpenMapTiles © OpenStreetMap
+  contributors"; the new route needed adding to Features.visibleRoutes (the button did nothing
+  at first). Emulator: Licences opens and scrolls, the AI section shows Gemma only, the finish
+  preview shows the credit. Tests: LicencesTest (3).
+  Self-review: (1) the in-app list is a snapshot: adding a library needs the two scripts run
+  again (the test catches the copies drifting, not a missing library); (2) Google SDK terms are
+  linked, not reproduced in full (they're terms of service, not texts that must ship);
+  (3) MapLibre's own attribution button on the live map was already on; (4) the Gemma terms ask
+  distributors to pass on the use restrictions: the Settings notice links them and the NOTICE
+  file ships in the pack; (5) WeatherAPI's credit was already on Home.
 - [ ] 6. Item 8: oriented transitions, predictive back
 - [ ] 7. Item 9: tilt water
 - [ ] 8. Item 12: badges and achievement animations

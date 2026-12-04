@@ -254,6 +254,12 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
             .semantics { contentDescription = description },
     ) {
         if (shape.drawable) FinishMap(shape, box, onPlaced = { onMap = it })
+        // OpenStreetMap's licence asks for credit wherever its map is shown.
+        if (shape.drawable) Text(
+            "© OpenMapTiles © OpenStreetMap contributors",
+            style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
+        )
         Canvas(Modifier.fillMaxSize().onSizeChanged { box = routeBox(it.width.toFloat(), it.height.toFloat()) }) {
             drawRoute(shape, clock.floatValue, onMap)
         }

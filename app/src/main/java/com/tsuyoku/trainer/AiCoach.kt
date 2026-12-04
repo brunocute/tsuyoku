@@ -1,8 +1,6 @@
 package com.tsuyoku.trainer
 
 import android.content.Context
-import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.prompt.Generation
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.google.android.play.core.assetpacks.AssetPackManagerFactory
 import com.google.android.play.core.assetpacks.AssetPackState
@@ -19,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** Which model writes the coach's words. The rules always decide the numbers. */
-enum class AiEngine(val label: String) { NANO("Gemini Nano"), GEMMA("Gemma"), RULES("Built-in messages") }
+enum class AiEngine(val label: String) { GEMMA("Gemma"), RULES("Built-in messages") }
 
 /**
  * Prompts and safety checks for AI coach messages (item 22 + AI). The model only rewords a plan
@@ -67,9 +65,11 @@ object CoachPrompt {
 }
 
 /**
- * Runs the model: Gemini Nano if the phone has it, else Gemma from the Play asset pack
- * (downloaded on demand), else nothing. Debug builds can also import a Gemma file, since USB
- * installs don't include asset packs.
+ * Runs the model, fully on the phone: Gemma (MediaPipe LLM Inference) from the Play asset pack
+ * (downloaded on demand), a model.task put in the app's folder, or an imported file; else
+ * nothing and the built-in messages show. No cloud or system AI service is used. Debug builds
+ * can also import a Gemma file, since USB installs don't include asset packs. Any other local
+ * model can stand behind [CoachWriter] later.
  */
 class AiCoach(private val context: Context) {
     companion object { const val PACK = "gemma_pack"; const val SIZE_MB = 690 }
@@ -104,17 +104,10 @@ class AiCoach(private val context: Context) {
 
     private val lock = Mutex()
     private var gemma: LlmInference? = null
-    private val nano by lazy { runCatching { Generation.getClient() }.getOrNull() }
 
     val gemmaFile get() = File(context.filesDir, "gemma.task")
 
-    suspend fun nanoStatus(): Int = runCatching { nano?.checkStatus() ?: FeatureStatus.UNAVAILABLE }.getOrDefault(FeatureStatus.UNAVAILABLE)
-
-    /** Asks Google's AICore to download Gemini Nano (free, on the phone). */
-    suspend fun downloadNano() { runCatching { nano?.download()?.collect { } } }
-
-    suspend fun engine(): AiEngine = when {
-        nanoStatus() == FeatureStatus.AVAILABLE -> AiEngine.NANO
+    fun engine(): AiEngine = when {
         gemmaModel() != null -> AiEngine.GEMMA
         else -> AiEngine.RULES
     }
@@ -123,7 +116,6 @@ class AiCoach(private val context: Context) {
     suspend fun write(prompt: String): Pair<String, AiEngine>? = lock.withLock {
         withTimeoutOrNull(25_000) {
             when (engine()) {
-                AiEngine.NANO -> runCatching { nano!!.generateContent(prompt).candidates.firstOrNull()?.text }.getOrNull()?.let { it to AiEngine.NANO }
                 AiEngine.GEMMA -> withContext(Dispatchers.Default) {
                     runCatching {
                         val m = gemma ?: LlmInference.createFromOptions(

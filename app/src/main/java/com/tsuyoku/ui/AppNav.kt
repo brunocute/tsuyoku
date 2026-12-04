@@ -47,6 +47,7 @@ object Routes {
     const val WATER = "water"
     const val RUN = "run"
     const val SETTINGS = "settings"
+    const val LICENCES = "licences"
     const val CALORIES = "calories"
     const val TIMETABLE = "timetable"
     const val VIDEO_TEST = "videotest/{type}"
@@ -242,6 +243,9 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) }, onOpenRoute = { nav.openFrom(entry, it) })
+        }
+        composable(Routes.LICENCES) { entry ->
+            com.tsuyoku.ui.settings.LicencesScreen(onBack = { nav.backFrom(entry) })
         }
         composable(Routes.TIMETABLE) { entry ->
             com.tsuyoku.ui.timetable.TimetableScreen(onBack = { nav.backFrom(entry) })

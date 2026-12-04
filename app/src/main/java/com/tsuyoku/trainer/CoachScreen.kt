@@ -124,9 +124,8 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
                     }.padding(8.dp))
                 }
             }
-            // One-time offer: AI-written coaching on phones without Gemini Nano.
-            val nano = com.tsuyoku.ui.settings.rememberNanoStatus()
-            if (settings.aiCoach && !settings.aiOfferSeen && nano != -1 && nano != com.google.mlkit.genai.common.FeatureStatus.AVAILABLE && container.ai.gemmaModel() == null) {
+            // One-time offer: AI-written coaching, once the on-phone model isn't here yet.
+            if (settings.aiCoach && !settings.aiOfferSeen && container.ai.gemmaModel() == null) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.08f)).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -408,6 +408,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 modifier = Modifier.fillMaxWidth(),
             )
             // Version, so anyone reporting a problem can say which build they have.
+            SecondaryButton("Licences", onClick = { onOpenRoute("licences") }, height = 44.dp, modifier = Modifier.padding(top = 12.dp))
             Text(
                 "Tsuyoku ${com.tsuyoku.BuildConfig.VERSION_NAME} (build ${com.tsuyoku.BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.labelSmall,
