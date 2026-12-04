@@ -42,6 +42,9 @@ private val TabSpring = spring<Float>(dampingRatio = 0.82f, stiffness = Spring.S
  * are handled by those elements first. Pages ease in with a slight parallax and scale; a light
  * haptic marks each settled change.
  */
+/** True while this tab is the one on screen (pages stay composed off screen). */
+val LocalTabVisible = androidx.compose.runtime.compositionLocalOf { true }
+
 @Composable
 fun MainScreen(
     requestedTab: AppTab?,
@@ -99,7 +102,11 @@ fun MainScreen(
                         alpha = 1f - 0.35f * abs(d)
                     }
                 },
-            ) { content(tab) { select(it) } }
+            ) {
+                // Item 9: lets a tab stop sensors and loops while it isn't the one on screen.
+                val visible = remember(page) { androidx.compose.runtime.derivedStateOf { pager.currentPage == page } }.value
+                androidx.compose.runtime.CompositionLocalProvider(LocalTabVisible provides visible) { content(tab) { select(it) } }
+            }
         }
         TabBar(
             position = { pager.currentPage + pager.currentPageOffsetFraction },

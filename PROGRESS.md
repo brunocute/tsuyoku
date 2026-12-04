@@ -107,7 +107,26 @@
   and run entry points aren't cards any more (only reachable from other screens), so they have
   nothing to grow from; (5) adb screenshots are ~300 ms apart, so the first frames of each
   transition weren't seen: built, partly verified.
-- [ ] 7. Item 9: tilt water
+- [x] 7. Item 9: tilt water. water/WaterTilt.kt: the gravity sensor (fused TYPE_GRAVITY, else
+  the accelerometer low-passed) sets the slope the surface rests at so it stays level with
+  gravity (up to about 42 degrees, held there past it and upside down); lying flat it fades to
+  level instead of jittering. Linear acceleration (sideways) pushes the existing slosh spring,
+  so moving the phone leaves the water behind, then it sloshes and settles with the same
+  damping. Readings are smoothed (low-pass). Sensors register only while the Water tab is on
+  screen (new LocalTabVisible from the pager), the bottle is the one shown and the app is
+  resumed; the frame loop stops off screen too (it used to run on every tab). "Remove
+  animations" or no sensor: a slow, gentle idle wave (no slosh, tilt or bubbles with reduce
+  motion). Same darker-blue water and six small slow bubbles; each bubble now stops under the
+  surface where it is when the surface leans.
+  Emulator (virtual sensors): rolled 20 degrees each way the surface leans the right way and
+  settles; 34 degrees with bubbles under it; animator scale 0 gives a level, slow wave.
+  Tests: WaterTiltTest (5: upright, both rolls equal tan(angle), flat with noise, the limit at
+  every angle, smoothing).
+  Self-review: (1) the shake slosh can't be driven from the emulator's sensor panel: built, not
+  verified; (2) the feel (how far it lags, how long it rings) needs the Nord 5; (3) past 42
+  degrees the water stops following (the bottle shape would need real fluid maths); (4) the
+  first frames after opening the tab start level and ease to the lean (smoothing), which reads
+  as settling, fine; (5) battery: SENSOR_DELAY_GAME only while visible.
 - [ ] 8. Item 12: badges and achievement animations
 - [ ] 9. Item 10: share cards
 - [ ] 10. Item 11: ghost race

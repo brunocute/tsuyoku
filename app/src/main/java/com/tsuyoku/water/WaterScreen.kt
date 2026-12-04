@@ -135,6 +135,7 @@ fun WaterScreen() {
                     fraction = inBottle / BOTTLE_ML.toFloat(),
                     contentDescription = "Bottle ${i + 1} of $bottles, ${com.tsuyoku.data.Units.water(inBottle)} of ${com.tsuyoku.data.Units.water(BOTTLE_ML)}. $pct percent of your daily goal",
                     pourKey = if (receiving) pourKey else 0,
+                    active = i == pager.currentPage,
                 )
             }
         }
