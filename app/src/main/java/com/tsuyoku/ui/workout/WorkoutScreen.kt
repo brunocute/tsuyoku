@@ -202,7 +202,7 @@ fun WorkoutScreen(
                     slot = if (extra != null) -1 else slot,
                     onSelect = { slot = it; chosen = null },
                     onHold = {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        com.tsuyoku.ui.components.Haptics.heavy(view)
                         editing = it
                     },
                 )
@@ -298,7 +298,7 @@ fun WorkoutScreen(
             if (gpsRoute != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(
                     text = "Track with GPS",
-                    onClick = { Haptics.tick(view); onOpenMap(gpsRoute) },
+                    onClick = { Haptics.tap(view); onOpenMap(gpsRoute) },
                     modifier = Modifier.weight(1f),
                 )
             } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -386,7 +386,12 @@ fun WorkoutScreen(
             confirmText = "Save",
             dismissText = "Cancel",
             onConfirm = {
-                scope.launch { container.workouts.logByHand(type, amount) }
+                val now = System.currentTimeMillis()
+                val set = com.tsuyoku.data.WorkoutSession(type = type, startedAtMs = now, endedAtMs = now, reps = amount, byHand = true)
+                scope.launch { container.workouts.add(set) }
+                com.tsuyoku.ui.components.Notices.undo("Logged $amount ${type.measure.short}") {
+                    container.appScope.launch { container.workouts.delete(set.id) }
+                }
                 Haptics.confirm(view)
                 showLog = false
             },

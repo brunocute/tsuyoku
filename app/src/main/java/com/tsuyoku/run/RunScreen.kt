@@ -246,9 +246,14 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                             selectedRun, com.tsuyoku.run.FinishLines.pick(selectedRun, runs.runs), replay = true,
                         )
                     }, onDelete = {
-                        scope.launch {
-                            selectedRun.rawLogFile?.let { RunFiles.log(context, it).delete() }
-                            container.runs.delete(selectedRun.id)
+                        val gone = selectedRun
+                        scope.launch { container.runs.delete(gone.id) }
+                        com.tsuyoku.ui.components.Notices.undo("Deleted ${gone.kind.noun}") { container.appScope.launch { container.runs.restore(gone) } }
+                        // Its raw GPS log goes too, once Undo can't bring it back.
+                        gone.rawLogFile?.let { f ->
+                            com.tsuyoku.ui.components.deleteFileAfterUndo(container.appScope, RunFiles.log(context, f)) {
+                                container.runs.log.value.runs.none { it.id == gone.id }
+                            }
                         }
                         selected = null
                     })

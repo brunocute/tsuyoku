@@ -31,9 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import android.os.Build
-import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.composed
@@ -151,27 +148,6 @@ fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Floa
         label = "press",
     )
     graphicsLayer { scaleX = scale; scaleY = scale }
-}
-
-/**
- * Short vibrations through the view, so they follow the phone's own touch-feedback setting
- * and need no VIBRATE permission.
- */
-object Haptics {
-    /** Something was saved or confirmed. */
-    fun confirm(view: View) {
-        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
-    }
-
-    /** Something was removed or refused. */
-    fun reject(view: View) {
-        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
-    }
-
-    /** A light tick for toggles. */
-    fun tick(view: View) {
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-    }
 }
 
 fun formatDuration(ms: Long): String {

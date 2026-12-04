@@ -70,7 +70,7 @@ fun MainScreen(
     // Light tick each time a tab settles.
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.distinctUntilChanged().drop(1).collect {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            com.tsuyoku.ui.components.Haptics.tick(view)
         }
     }
 

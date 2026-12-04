@@ -11,6 +11,20 @@ Resume from the first item that isn't done.
 - [x] 6. Weather: manual location
 - [x] 7. Icons: refresh and cog
 - [x] MORNING.md
+- [~] 8. Feel: haptics + optimistic saves + Undo done; oriented transitions NOT done yet
+
+### 8. Feel (part 1)
+- One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
+  limit so nothing doubles or buzzes constantly. Settings > Feel > Haptics switch; the phone's own
+  touch-vibration setting still applies. No buzz on counted/rejected reps (the phone is on the
+  floor and would shake the camera).
+- Saves are optimistic: `JsonStore` shows a change at once and writes after; a failed write rolls
+  back only that change and shows "Couldn't save ... It was undone".
+- Undo bar for logging water, hand-logged sets, and deleting water, sets and walks/runs (their
+  recording/raw log is only deleted after the Undo window).
+- Tests: OptimisticStoreTest (instant, rollback, 40 fast taps, undo/restore, haptic gate). One
+  run failed then passed on rerun: watch for flakiness. Not checked on the emulator.
+- To do: oriented/shared-element transitions and predictive back.
 
 ### 1. Start position (camera trackers)
 **Research (summary).** Nothing was copied from any project; only common ideas are used.

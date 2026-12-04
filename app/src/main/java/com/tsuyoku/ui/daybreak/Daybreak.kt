@@ -466,11 +466,12 @@ private class DaybreakScene(
 
     fun haptics(prev: Float, now: Float, view: View) {
         for (i in hapticAt.indices) if (hapticAt[i] > prev && hapticAt[i] <= now) {
-            view.performHapticFeedback(
+            com.tsuyoku.ui.components.Haptics.play(
+                view,
                 when (hapticKind[i]) {
-                    2 -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS
-                    1 -> HapticFeedbackConstants.KEYBOARD_TAP
-                    else -> HapticFeedbackConstants.CLOCK_TICK
+                    2 -> com.tsuyoku.ui.components.HapticKind.SUCCESS
+                    1 -> com.tsuyoku.ui.components.HapticKind.TAP
+                    else -> com.tsuyoku.ui.components.HapticKind.TICK
                 },
             )
         }

@@ -20,28 +20,64 @@ val AppJson = Json {
 }
 
 /**
+ * Save failures, for a short "Couldn't save" note on screen. The change itself has already
+ * been rolled back by the store.
+ */
+object SaveErrors {
+    private val _events = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: kotlinx.coroutines.flow.SharedFlow<String> = _events
+    fun report(what: String) { _events.tryEmit(what) }
+}
+
+/**
  * A tiny persistent store: one JSON file in app-private storage holding one value.
  *
- * Reads happen once at construction; [data] then always reflects the latest value. Writes are
- * serialised by a mutex and are atomic (temp file + move), so a crash mid-write can't corrupt
- * the file. An unreadable file is moved aside to `<name>.corrupt` and the default is used.
+ * Reads happen once at construction; [data] then always reflects the latest value. Changes are
+ * optimistic (FIXES.md item 8): [data] shows a change the moment [update] is called, and the
+ * write follows in order. Writes are serialised by a mutex and are atomic (temp file + move), so
+ * a crash mid-write can't corrupt the file. If a write fails, only that change is taken back out:
+ * [data] becomes what's on disk with the changes still waiting re-applied, and [SaveErrors]
+ * hears about it. Transforms run twice (shown, then saved), so they must be pure.
+ * An unreadable file is moved aside to `<name>.corrupt` and the default is used.
  */
 class JsonStore<T>(
     private val file: File,
     private val serializer: KSerializer<T>,
     default: T,
+    private val writer: (File, String) -> Unit = ::atomicWrite,
 ) {
     private val mutex = Mutex()
-    private val _data = MutableStateFlow(load(default))
+    private val lock = Any()
+    private var persisted: T = load(default)
+    private val pending = ArrayList<(T) -> T>()
+    private val _data = MutableStateFlow(persisted)
     val data: StateFlow<T> = _data.asStateFlow()
 
     val value: T get() = _data.value
 
-    suspend fun update(transform: (T) -> T): T = mutex.withLock {
-        val next = transform(_data.value)
-        withContext(Dispatchers.IO) { write(next) }
-        _data.value = next
-        next
+    /** Shows the change at once, then saves it. Returns the saved value (or, if saving failed, what's on disk). */
+    suspend fun update(transform: (T) -> T): T {
+        synchronized(lock) {
+            pending += transform
+            _data.value = transform(_data.value)
+        }
+        return mutex.withLock {
+            val target = synchronized(lock) { transform(persisted) }
+            val ok = try {
+                withContext(Dispatchers.IO) { writer(file, AppJson.encodeToString(serializer, target)) }
+                true
+            } catch (e: Exception) {
+                false
+            }
+            synchronized(lock) {
+                pending.remove(transform)
+                if (ok) persisted = target
+                // Re-derive what's shown: disk plus the changes still waiting, in order.
+                _data.value = pending.fold(persisted) { acc, t -> t(acc) }
+            }
+            if (!ok) SaveErrors.report(file.nameWithoutExtension)
+            if (ok) target else persisted
+        }
     }
 
     /** For callers without a coroutine, e.g. an app widget's broadcast receiver. */
@@ -56,11 +92,12 @@ class JsonStore<T>(
             default
         }
     }
+}
 
-    private fun write(value: T) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(AppJson.encodeToString(serializer, value))
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }
+/** Temp file then an atomic move, so a crash mid-write leaves the old file. */
+fun atomicWrite(file: File, text: String) {
+    file.parentFile?.mkdirs()
+    val tmp = File(file.parentFile, file.name + ".tmp")
+    tmp.writeText(text)
+    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
 }

@@ -173,8 +173,11 @@ fun WaterScreen() {
             "Log $amount ml",
             onClick = {
                 pourKey++
-                scope.launch { repo.add(amount) }
-                Haptics.confirm(view)
+                val entry = com.tsuyoku.data.WaterEntry(atMs = System.currentTimeMillis(), ml = amount)
+                scope.launch { repo.add(entry) }
+                com.tsuyoku.ui.components.Notices.undo("Added $amount ml") { scope.launch { repo.delete(entry.id) } }
+                // Tap for a drink; success when this one reaches the goal.
+                if (total < log.goalMl && total + amount >= log.goalMl) Haptics.success(view) else Haptics.tap(view)
             },
             height = 56.dp,
         )
@@ -249,6 +252,7 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
                         IconButton(onClick = {
                             Haptics.reject(view)
                             scope.launch { repo.delete(entry.id) }
+                            com.tsuyoku.ui.components.Notices.undo("Deleted ${entry.ml} ml") { scope.launch { repo.restore(entry) } }
                         }) { Icon(Icons.Filled.Delete, contentDescription = "Delete ${entry.ml} ml", tint = TsuyokuColors.Muted) }
                     }
                 }

@@ -43,4 +43,9 @@ class RunRepository(private val store: JsonStore<RunLog>) {
     suspend fun delete(id: String) {
         store.update { log -> log.copy(runs = log.runs.filterNot { it.id == id }) }
     }
+
+    /** Puts back a deleted walk or run (Undo), in time order, unless it's already there. */
+    suspend fun restore(run: SavedRun) {
+        store.update { log -> if (log.runs.any { it.id == run.id }) log else log.copy(runs = (log.runs + run).sortedBy { it.startedAtMs }) }
+    }
 }

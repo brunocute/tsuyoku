@@ -230,6 +230,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             com.tsuyoku.ui.calories.CaloriesScreen(onBack = { nav.backFrom(entry) })
         }
     }
+    com.tsuyoku.ui.components.NoticeHost()
     com.tsuyoku.ui.daybreak.DaybreakHost()
     com.tsuyoku.ui.finish.FinishHost(onSettled = { id ->
         nav.navigate("run/show/$id") { popUpTo(Routes.HOME); launchSingleTop = true }

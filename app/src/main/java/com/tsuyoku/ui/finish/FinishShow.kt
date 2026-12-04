@@ -301,10 +301,9 @@ private fun CountUp(clock: androidx.compose.runtime.FloatState, index: Int, smal
 
 private fun haptics(view: View, prev: Float, now: Float, route: Boolean) {
     fun crossed(at: Float) = prev < at && now >= at
-    val tick = HapticFeedbackConstants.CLOCK_TICK
-    if (route && crossed(DRAW_FROM)) view.performHapticFeedback(tick)
-    for (i in 0..2) if (crossed(COUNT_TO - (2 - i) * 120f)) view.performHapticFeedback(tick)
-    if (crossed(DRAW_TO)) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    if (route && crossed(DRAW_FROM)) com.tsuyoku.ui.components.Haptics.tick(view)
+    for (i in 0..2) if (crossed(COUNT_TO - (2 - i) * 120f)) com.tsuyoku.ui.components.Haptics.tick(view)
+    if (crossed(DRAW_TO)) com.tsuyoku.ui.components.Haptics.success(view)
 }
 
 private fun DrawScope.drawRoute(shape: RouteShape, t: Float) {

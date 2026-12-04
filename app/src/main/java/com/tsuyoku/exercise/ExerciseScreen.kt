@@ -300,10 +300,10 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
                     flash = flash.value,
                     shakeX = shake.value,
                 ) {
-                    SecondaryButton("New set", onClick = { Haptics.tick(view); viewModel.newSet() }, enabled = recordingSinceMs == null, height = 46.dp)
+                    SecondaryButton("New set", onClick = { Haptics.tap(view); viewModel.newSet() }, enabled = recordingSinceMs == null, height = 46.dp)
                     SecondaryButton(
                         if (recordingSinceMs != null) "Stop recording" else "Record",
-                        onClick = { Haptics.tick(view); toggleRecording() },
+                        onClick = { Haptics.tap(view); toggleRecording() },
                         container = if (recordingSinceMs != null) Color.White else RecordRed,
                         content = if (recordingSinceMs != null) TsuyokuColors.Ink else Color.White,
                         height = 46.dp,
@@ -311,9 +311,9 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
                             { Box(Modifier.size(9.dp).background(Color.White, CircleShape)) }
                         } else null,
                     )
-                    SecondaryButton(if (state.muted) "Unmute" else "Mute", onClick = { Haptics.tick(view); viewModel.toggleMute() }, height = 46.dp)
+                    SecondaryButton(if (state.muted) "Unmute" else "Mute", onClick = { Haptics.tap(view); viewModel.toggleMute() }, height = 46.dp)
                     SecondaryButton("Flip", enabled = recordingSinceMs == null, height = 46.dp, onClick = {
-                        Haptics.tick(view)
+                        Haptics.tap(view)
                         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
                             CameraSelector.LENS_FACING_BACK
                         } else {
@@ -323,7 +323,7 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
                     })
                     SecondaryButton(
                         if (state.model == PoseModel.ACCURATE) "Accurate model" else "Fast model",
-                        onClick = { Haptics.tick(view); viewModel.toggleModel() },
+                        onClick = { Haptics.tap(view); viewModel.toggleModel() },
                         height = 46.dp,
                     )
                     onVideoTest?.let { SecondaryButton("Test with a video", onClick = it, enabled = recordingSinceMs == null, height = 46.dp) }

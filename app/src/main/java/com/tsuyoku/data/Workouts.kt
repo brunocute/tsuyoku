@@ -108,6 +108,11 @@ class WorkoutRepository(private val store: JsonStore<WorkoutLog>) {
     suspend fun delete(id: String) {
         store.update { log -> log.copy(sessions = log.sessions.filterNot { it.id == id }) }
     }
+
+    /** Puts back a deleted set (Undo), in time order, unless it's already there. */
+    suspend fun restore(session: WorkoutSession) {
+        store.update { log -> if (log.sessions.any { it.id == session.id }) log else log.copy(sessions = (log.sessions + session).sortedBy { it.startedAtMs }) }
+    }
 }
 
 /** Pure summaries over the workout log, shared by home, history and the trainer. */

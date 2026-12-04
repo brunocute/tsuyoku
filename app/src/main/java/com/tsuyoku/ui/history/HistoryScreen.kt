@@ -161,9 +161,16 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                         }
                         IconButton(onClick = {
                             Haptics.reject(view)
-                            // Deleting a set also deletes its recording from the phone.
-                            session.recording?.let { RecordingFiles.file(context, it).delete() }
                             scope.launch { container.workouts.delete(session.id) }
+                            com.tsuyoku.ui.components.Notices.undo("Deleted ${session.type.label.lowercase()} set") {
+                                container.appScope.launch { container.workouts.restore(session) }
+                            }
+                            // Its recording goes too, once Undo can't bring the set back.
+                            session.recording?.let { rec ->
+                                com.tsuyoku.ui.components.deleteFileAfterUndo(container.appScope, RecordingFiles.file(context, rec)) {
+                                    container.workouts.log.value.sessions.none { it.id == session.id }
+                                }
+                            }
                         }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete set", tint = TsuyokuColors.Muted)
                         }

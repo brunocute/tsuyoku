@@ -90,7 +90,7 @@ fun <T> WheelPicker(
     LaunchedEffect(state, values) {
         snapshotFlow { centre }.distinctUntilChanged().drop(1).collect {
             audio?.playSoundEffect(AudioManager.FX_KEY_CLICK, 0.35f)
-            view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK)
+            Haptics.tick(view)
         }
     }
     LaunchedEffect(state, values) {

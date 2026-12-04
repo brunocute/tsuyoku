@@ -284,6 +284,16 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}) {
                 Text("Long-press your home screen, choose Widgets and find Tsuyoku.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
             }
 
+            Section("Feel")
+            SwitchRow(
+                "Haptics",
+                "Light ticks, taps and a firmer buzz for saves and warnings. Your phone's own touch-vibration setting still applies.",
+                settings.haptics,
+            ) { on ->
+                if (on) { com.tsuyoku.ui.components.Haptics.enabled = true; Haptics.tick(view) }
+                scope.launch { container.settings.update { it.copy(haptics = on) } }
+            }
+
             Section("Daybreak")
             Text(
                 "The celebration that plays the first time each day you meet all your goals, and briefly after each set. Previewing it changes nothing.",

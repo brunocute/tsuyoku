@@ -22,15 +22,27 @@ data class WaterLog(
 class WaterRepository(private val store: JsonStore<WaterLog>) {
     val log: StateFlow<WaterLog> = store.data
 
-    suspend fun add(ml: Int, atMs: Long = System.currentTimeMillis()) {
-        if (ml <= 0) return
-        store.update { it.copy(entries = it.entries + WaterEntry(atMs = atMs, ml = ml)) }
+    /** Adds a drink and returns it (for Undo), or null for nothing to add. */
+    suspend fun add(ml: Int, atMs: Long = System.currentTimeMillis()): WaterEntry? {
+        if (ml <= 0) return null
+        // Made outside the transform so the shown and the saved entry are the same one.
+        return WaterEntry(atMs = atMs, ml = ml).also { add(it) }
+    }
+
+    suspend fun add(entry: WaterEntry) {
+        store.update { it.copy(entries = it.entries + entry) }
+    }
+
+    /** Puts back a deleted entry (Undo), unless it's already there. */
+    suspend fun restore(entry: WaterEntry) {
+        store.update { log -> if (log.entries.any { it.id == entry.id }) log else log.copy(entries = (log.entries + entry).sortedBy { it.atMs }) }
     }
 
     /** Blocking variant for the home screen widget's broadcast receiver. */
     fun addBlocking(ml: Int, atMs: Long = System.currentTimeMillis()) {
         if (ml <= 0) return
-        store.updateBlocking { it.copy(entries = it.entries + WaterEntry(atMs = atMs, ml = ml)) }
+        val entry = WaterEntry(atMs = atMs, ml = ml)
+        store.updateBlocking { it.copy(entries = it.entries + entry) }
     }
 
     suspend fun delete(id: String) {

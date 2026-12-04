@@ -57,6 +57,8 @@ data class AppSettings(
     val timetable: Timetable? = null,
     /** Weather for this place, picked by hand; null means the phone's current location. */
     val weatherPlace: WeatherPlace? = null,
+    /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
+    val haptics: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
