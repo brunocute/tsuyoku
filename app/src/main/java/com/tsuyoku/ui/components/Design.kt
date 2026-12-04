@@ -17,7 +17,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -455,18 +457,43 @@ fun TsuDialog(
     dismissText: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    // Item 8: the sheet rises from below and sinks back when it closes (a short fade with
+    // "remove animations"). The action runs once it has gone, so nothing jumps under it.
+    val reduce = rememberReduceMotion()
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var leaving by remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, if (reduce) tween(120) else spring(dampingRatio = 0.86f, stiffness = 520f)) }
+    fun leave(then: () -> Unit) {
+        if (leaving) return
+        leaving = true
+        scope.launch {
+            shown.animateTo(0f, tween(if (reduce) 100 else 170))
+            then()
+            // A dialog that stays open (its action kept it, e.g. a check failed) comes back.
+            kotlinx.coroutines.delay(60)
+            leaving = false
+            shown.animateTo(1f, tween(150))
+        }
+    }
+    Dialog(onDismissRequest = { leave(onDismiss) }) {
         Column(
-            Modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.Sheet).padding(18.dp),
+            Modifier.fillMaxWidth()
+                .graphicsLayer {
+                    val v = shown.value
+                    alpha = v.coerceIn(0f, 1f)
+                    if (!reduce) translationY = (1f - v) * 120.dp.toPx()
+                }
+                .background(TsuyokuColors.Ink, Corners.Sheet).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White)
             content()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (dismissText != null) {
-                    SecondaryButton(dismissText, onClick = onDismiss, modifier = Modifier.weight(1f), height = 54.dp, shape = Corners.Button)
+                    SecondaryButton(dismissText, onClick = { leave(onDismiss) }, modifier = Modifier.weight(1f), height = 54.dp, shape = Corners.Button)
                 }
-                PrimaryButton(confirmText, onClick = onConfirm, modifier = Modifier.weight(1f))
+                PrimaryButton(confirmText, onClick = { leave(onConfirm) }, modifier = Modifier.weight(1f))
             }
         }
     }

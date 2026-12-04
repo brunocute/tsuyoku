@@ -65,6 +65,7 @@ import com.tsuyoku.ui.components.TsuDialog
 import com.tsuyoku.ui.components.WheelPicker
 import com.tsuyoku.ui.components.glass
 import com.tsuyoku.ui.components.rememberReduceMotion
+import com.tsuyoku.ui.components.sharedSource
 import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -212,7 +213,7 @@ private fun NextStepCard(g: ExerciseGoal, step: GoalStep, goals: List<ExerciseGo
         // "3 sets of 1 push-up", "3 sets of 20 seconds of plank".
         Text("${step.sets} sets of ${step.perSet} ${g.type.amount(step.perSet)}", color = TsuyokuColors.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(step.why, color = TsuyokuColors.Muted, fontSize = 14.sp)
-        PrimaryButton("Start workout", onClick = onStart)
+        PrimaryButton("Start workout", onClick = onStart, modifier = Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.CAMERA, com.tsuyoku.ui.components.Corners.Button))
     }
 }
 

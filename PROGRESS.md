@@ -84,7 +84,29 @@
   (3) MapLibre's own attribution button on the live map was already on; (4) the Gemma terms ask
   distributors to pass on the use restrictions: the Settings notice links them and the NOTICE
   file ships in the pack; (5) WeatherAPI's credit was already on Home.
-- [ ] 6. Item 8: oriented transitions, predictive back
+- [x] 6. Item 8: oriented transitions and predictive back (haptics, optimistic saves and Undo
+  were already done). ui/components/SharedMotion.kt + AppNav: the NavHost sits in a
+  SharedTransitionLayout; a screen grows out of the element tapped (shared bounds, a
+  no-overshoot spring) and shrinks back into it on Back: the cog into Settings, Home's
+  timetable card into Timetable, the Calories card into Calories, Workout's Start set (the
+  selected favourite) into the camera, Goals' Start workout into the camera. SharedOrigin
+  records which element opened the screen, so only that one is matched (a tagged card on a
+  hidden pager tab never pulls a screen in from off screen; other ways in still slide).
+  android:enableOnBackInvokedCallback="true": the Back gesture now shows the predictive
+  preview and scrubs the same transition (Navigation 2.8). Dialogs (TsuDialog) rise from below
+  on a spring and sink back before their action runs; a dialog its action keeps open comes
+  back. "Remove animations": every screen change and dialog is a short fade, nothing grows.
+  Tab swiping already follows tab order. Also: Home now starts from the cached forecast for
+  the chosen place instead of "-°C" when it comes back (it showed during Back), then refreshes.
+  Emulator: frames caught Settings scaling out of the cog, the camera growing out of Start set,
+  and a held edge swipe shrinking Settings toward the cog with Home's real weather behind.
+  Self-review: (1) "a saved run expands into its map" is inside the map screen (one screen,
+  list to map), left for item 14 (map polish); (2) 120 Hz smoothness can't be judged on the
+  emulator: Nord 5 test; (3) the camera preview scales inside the growing box, which looks
+  right on the emulator's virtual camera, not verified on a real camera; (4) Home's trainer
+  and run entry points aren't cards any more (only reachable from other screens), so they have
+  nothing to grow from; (5) adb screenshots are ~300 ms apart, so the first frames of each
+  transition weren't seen: built, partly verified.
 - [ ] 7. Item 9: tilt water
 - [ ] 8. Item 12: badges and achievement animations
 - [ ] 9. Item 10: share cards

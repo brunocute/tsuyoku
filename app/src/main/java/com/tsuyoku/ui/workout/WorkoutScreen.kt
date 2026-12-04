@@ -1,5 +1,6 @@
 package com.tsuyoku.ui.workout
 
+import com.tsuyoku.ui.components.sharedSource
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -326,7 +327,7 @@ fun WorkoutScreen(
                         else -> "Log reps"
                     },
                     onClick = { if (type.camera) onStartCounter(type) else showLog = true },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(if (type.camera) Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.CAMERA, com.tsuyoku.ui.components.Corners.Button) else Modifier),
                 )
                 // Camera counting can always be skipped: log the set by hand instead.
                 if (type.camera) SecondaryButton("Log by hand", onClick = { showLog = true }, height = 54.dp, modifier = Modifier.widthIn(min = 120.dp))

@@ -30,6 +30,8 @@ import com.tsuyoku.muscleup.MuscleUpScreen
 import com.tsuyoku.run.RunScreen
 import com.tsuyoku.trainer.TrainerScreen
 import com.tsuyoku.ui.components.AppTab
+import com.tsuyoku.ui.components.SharedKeys
+import com.tsuyoku.ui.components.sharedScreen
 import com.tsuyoku.ui.history.HistoryScreen
 import com.tsuyoku.ui.home.HomeScreen
 import com.tsuyoku.ui.workout.WorkoutScreen
@@ -78,10 +80,27 @@ private fun NavHostController.backFrom(entry: NavBackStackEntry) {
     if (entry.isResumed() && previousBackStackEntry != null) popBackStack()
 }
 
-private fun NavHostController.openFrom(entry: NavBackStackEntry, route: String) {
-    if (entry.isResumed() && Features.isVisible(route)) navigate(route) { launchSingleTop = true }
+/** Which element opened the screen on top (item 8): set on every navigation, null for most. */
+private val navOrigin = com.tsuyoku.ui.components.SharedOrigin()
+
+/** Opens [route]; [from] names the element it grows out of (see SharedKeys), if any. */
+private fun NavHostController.openFrom(entry: NavBackStackEntry, route: String, from: String? = null) {
+    if (entry.isResumed() && Features.isVisible(route)) {
+        navOrigin.key = from
+        navigate(route) { launchSingleTop = true }
+    }
 }
 
+/** Gives a destination its transition scope, and grows it out of [key]'s element when opened from it. */
+@androidx.compose.runtime.Composable
+private fun androidx.compose.animation.AnimatedContentScope.Shared(key: String? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(com.tsuyoku.ui.components.LocalNavScope provides this) {
+        if (key == null) content()
+        else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().sharedScreen(key)) { content() }
+    }
+}
+
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
@@ -124,24 +143,37 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
     val fadeIn = tween<Float>(durationMillis = 220, delayMillis = 40)
     val fadeOut = tween<Float>(durationMillis = 180)
+    // Item 8: a screen opened from a tagged element grows out of it (shared bounds) and the
+    // screens behind just cross-fade; Back, including the predictive gesture, scrubs it in
+    // reverse. With "remove animations" on, every screen change is a short fade.
+    val reduce = com.tsuyoku.ui.components.rememberReduceMotion()
+    val grow = { navOrigin.key != null }
+    val quick = tween<Float>(150)
+    val growIn = tween<Float>(durationMillis = 250)
+    val growOut = tween<Float>(durationMillis = 300, delayMillis = 120)
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+    androidx.compose.animation.SharedTransitionLayout {
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.tsuyoku.ui.components.LocalSharedScope provides this,
+        com.tsuyoku.ui.components.LocalSharedOrigin provides navOrigin,
+    ) {
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        enterTransition = { slideInHorizontally(slide) { it / 3 } + fadeIn(fadeIn) },
-        exitTransition = { slideOutHorizontally(slide) { -it / 10 } + fadeOut(fadeOut) },
-        popEnterTransition = { slideInHorizontally(slide) { -it / 10 } + fadeIn(fadeIn) },
-        popExitTransition = { slideOutHorizontally(slide) { it / 3 } + fadeOut(fadeOut) },
+        enterTransition = { if (reduce) fadeIn(quick) else if (grow()) fadeIn(growIn) else slideInHorizontally(slide) { it / 3 } + fadeIn(fadeIn) },
+        exitTransition = { if (reduce) fadeOut(quick) else if (grow()) fadeOut(growOut) else slideOutHorizontally(slide) { -it / 10 } + fadeOut(fadeOut) },
+        popEnterTransition = { if (reduce) fadeIn(quick) else if (grow()) fadeIn(growIn) else slideInHorizontally(slide) { -it / 10 } + fadeIn(fadeIn) },
+        popExitTransition = { if (reduce) fadeOut(quick) else if (grow()) fadeOut(growOut) else slideOutHorizontally(slide) { it / 3 } + fadeOut(fadeOut) },
     ) {
-        composable(Routes.HOME) { entry ->
+        composable(Routes.HOME) { entry -> Shared {
             MainScreen(requestedTab = requestedTab, onTabHandled = { requestedTab = null }) { tab, select ->
                 when (tab) {
                     AppTab.HOME -> HomeScreen(
                         onTab = select,
                         onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
                         onOpenRun = { nav.openFrom(entry, Routes.RUN) },
-                        onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
-                        onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) },
+                        onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS, SharedKeys.SETTINGS) },
+                        onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE, SharedKeys.TIMETABLE) },
                         onOpenRoute = { route ->
                             when {
                                 route.startsWith("tab/") -> runCatching { AppTab.valueOf(route.removePrefix("tab/")) }.getOrNull()?.let(select)
@@ -152,10 +184,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                                 else -> nav.openFrom(entry, route)
                             }
                         },
-                        onOpenCalories = { nav.openFrom(entry, Routes.CALORIES) },
+                        onOpenCalories = { nav.openFrom(entry, Routes.CALORIES, SharedKeys.CALORIES) },
                     )
                     AppTab.WORKOUT -> WorkoutScreen(
-                        onStartCounter = { type -> (if (type == null) "counter/AUTO" else counterRoute(type))?.let { nav.openFrom(entry, it) } },
+                        onStartCounter = { type -> (if (type == null) "counter/AUTO" else counterRoute(type))?.let { nav.openFrom(entry, it, if (type == null) null else SharedKeys.CAMERA) } },
                         onHistory = { nav.openFrom(entry, Routes.HISTORY) },
                         onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
                         onOpenMap = { route -> nav.openFrom(entry, route) },
@@ -163,10 +195,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     )
                     AppTab.STEPS -> StepsScreen()
                     AppTab.WATER -> WaterScreen()
-                    AppTab.GOALS -> com.tsuyoku.ui.goals.GoalsScreen(onStart = { st -> nav.openFrom(entry, "coach/${st.type.name}/${st.sets}/${st.perSet}") })
+                    AppTab.GOALS -> com.tsuyoku.ui.goals.GoalsScreen(onStart = { st -> nav.openFrom(entry, "coach/${st.type.name}/${st.sets}/${st.perSet}", SharedKeys.CAMERA) })
                 }
             }
-        }
+        } }
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
         }
@@ -178,23 +210,23 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                 nav.navigate(Routes.HOME) { popUpTo(Routes.HOME); launchSingleTop = true }
             }
         }
-        composable("counter/{type}") { entry ->
+        composable("counter/{type}") { entry -> Shared(SharedKeys.CAMERA) {
             val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.SQUAT)
             ExerciseRoute(type, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(type)) })
-        }
+        } }
         composable(Routes.VIDEO_TEST) { entry ->
             val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.PUSH_UP)
             com.tsuyoku.exercise.VideoTestScreen(type, onBack = { nav.backFrom(entry) })
         }
-        composable(Routes.PUSH_UPS) { entry ->
+        composable(Routes.PUSH_UPS) { entry -> Shared(SharedKeys.CAMERA) {
             ExerciseRoute(ExerciseType.PUSH_UP, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(ExerciseType.PUSH_UP)) })
-        }
+        } }
         composable(Routes.REPLAY) { entry ->
             ReplayScreen(sessionId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.backFrom(entry) })
         }
-        composable(Routes.PULL_UPS) { entry ->
+        composable(Routes.PULL_UPS) { entry -> Shared(SharedKeys.CAMERA) {
             ExerciseRoute(ExerciseType.PULL_UP, onBack = { nav.backFrom(entry) }, onVideoTest = { nav.openFrom(entry, Routes.videoTest(ExerciseType.PULL_UP)) })
-        }
+        } }
         composable(Routes.MUSCLE_UPS) { entry ->
             MuscleUpScreen(onBack = { nav.backFrom(entry) }, onOpenCounter = { nav.openFrom(entry, Routes.MUSCLE_UP_COUNTER) })
         }
@@ -212,7 +244,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             val a = entry.arguments
             val type = runCatching { ExerciseType.valueOf(a?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.PUSH_UP)
             val preset = com.tsuyoku.exercise.SetPlan(a?.getString("sets")?.toIntOrNull() ?: 3, a?.getString("per")?.toIntOrNull() ?: 10, 0)
-            ExerciseRoute(type, onBack = { nav.backFrom(entry) }, onVideoTest = null, preset = preset)
+            Shared(SharedKeys.CAMERA) { ExerciseRoute(type, onBack = { nav.backFrom(entry) }, onVideoTest = null, preset = preset) }
         }
         composable("trainer/old") { entry ->
             TrainerScreen(onBack = { nav.backFrom(entry) }, onOpenExercise = { type ->
@@ -241,18 +273,20 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable("briskwalkstart") { entry ->
             RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true, startKind = com.tsuyoku.data.ActivityKind.BRISK_WALK)
         }
-        composable(Routes.SETTINGS) { entry ->
+        composable(Routes.SETTINGS) { entry -> Shared(SharedKeys.SETTINGS) {
             SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) }, onOpenRoute = { nav.openFrom(entry, it) })
-        }
+        } }
         composable(Routes.LICENCES) { entry ->
             com.tsuyoku.ui.settings.LicencesScreen(onBack = { nav.backFrom(entry) })
         }
-        composable(Routes.TIMETABLE) { entry ->
+        composable(Routes.TIMETABLE) { entry -> Shared(SharedKeys.TIMETABLE) {
             com.tsuyoku.ui.timetable.TimetableScreen(onBack = { nav.backFrom(entry) })
-        }
-        composable(Routes.CALORIES) { entry ->
+        } }
+        composable(Routes.CALORIES) { entry -> Shared(SharedKeys.CALORIES) {
             com.tsuyoku.ui.calories.CaloriesScreen(onBack = { nav.backFrom(entry) })
-        }
+        } }
+    }
+    }
     }
     com.tsuyoku.ui.components.NoticeHost()
     com.tsuyoku.ui.daybreak.DaybreakHost()

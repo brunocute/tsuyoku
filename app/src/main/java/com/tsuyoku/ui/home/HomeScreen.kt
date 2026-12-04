@@ -1,5 +1,6 @@
 package com.tsuyoku.ui.home
 
+import com.tsuyoku.ui.components.sharedSource
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -213,7 +214,14 @@ fun HomeScreen(
     // Weather loads by itself and refreshes every hour while Home is on screen; Refresh forces it.
     var refreshWeather by remember { mutableIntStateOf(0) }
     var permissionTick by remember { mutableIntStateOf(0) }
-    var weather by remember { mutableStateOf<WeatherState>(WeatherState.Loading) }
+    // The last real forecast for this place shows at once (coming back to Home, or Back mid-gesture),
+    // then the load below swaps in the fresh one. Never made up: no cache, "Loading".
+    var weather by remember {
+        mutableStateOf<WeatherState>(
+            if (!settings.weatherOn) WeatherState.Loading
+            else container.weather.cachedFor(settings.weatherPlace)?.let { WeatherState.Ready(it, stale = true) } ?: WeatherState.Loading,
+        )
+    }
     var weatherFailed by remember { mutableStateOf(false) }
     var pickingPlace by remember { mutableStateOf(false) }
     LaunchedEffect(refreshWeather, permissionTick, lifecycle, settings.weatherOn, settings.weatherPlace) {
@@ -312,7 +320,7 @@ fun HomeScreen(
             // The first day (and the first day back) counts as day 1 of a streak.
             HeaderChip("${maxOf(streak, 1)} day streak")
             Spacer(Modifier.width(8.dp))
-            RoundIconButton(IconPaths.COG, "Settings", onClick = onOpenSettings)
+            RoundIconButton(IconPaths.COG, "Settings", onClick = onOpenSettings, modifier = Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.SETTINGS, androidx.compose.foundation.shape.CircleShape))
         })
 
         Column(
@@ -336,7 +344,7 @@ fun HomeScreen(
                 }
             }
             when {
-                timetable.blocks.isEmpty() -> PlanNote("Set your timetable.", "Blocks of activities, daily or weekly, with rest days if you like.", "Set up", onOpenTimetable)
+                timetable.blocks.isEmpty() -> PlanNote("Set your timetable.", "Blocks of activities, daily or weekly, with rest days if you like.", "Set up", Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE), onOpenTimetable)
                 todays.isEmpty() && timetable.dayKind(today) == com.tsuyoku.data.DayKind.SKIPPED -> PlanNote(
                     "Skipped today.",
                     "No reminders or goal today, and your streak is safe. Anything you log still counts.",
@@ -348,6 +356,7 @@ fun HomeScreen(
                         "Rest day today.",
                         next?.let { "Next: ${it.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, ${timetable.blocksOn(it).joinToString(", ") { b -> b.title }}." } ?: "Your streak is safe.",
                         "Timetable",
+                        Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE),
                         onOpenTimetable,
                     )
                 }
@@ -502,6 +511,7 @@ fun HomeScreen(
                     kcal?.let { Calories.format(it.total) } ?: "add details",
                     progress = 0f,
                     showBar = false,
+                    modifier = Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.CALORIES, Corners.Chip),
                     onClick = onOpenCalories,
                 )
             }
@@ -556,8 +566,8 @@ fun HomeScreen(
 
 /** Home's line when there's nothing to swipe through: no timetable yet, or a rest day. */
 @Composable
-private fun PlanNote(title: String, text: String, action: String, onAction: () -> Unit) {
-    com.tsuyoku.ui.components.GlassCard(spacing = 8.dp) {
+private fun PlanNote(title: String, text: String, action: String, modifier: Modifier = Modifier, onAction: () -> Unit) {
+    com.tsuyoku.ui.components.GlassCard(modifier, spacing = 8.dp) {
         Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = TsuyokuColors.White)
         Text(text, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
         SecondaryButton(action, onClick = onAction, height = 44.dp)
@@ -902,11 +912,11 @@ private fun TickDial(percent: Int, label: String, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun MiniCard(title: String, value: String, progress: Float, showBar: Boolean = true, onClick: () -> Unit) {
+private fun MiniCard(title: String, value: String, progress: Float, showBar: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val fill by animateFloatAsState(progress.coerceIn(0f, 1f), tween(500), label = "mini")
     val interaction = remember { MutableInteractionSource() }
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 45.dp)
             .pressScale(interaction)
