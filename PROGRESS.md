@@ -10,7 +10,7 @@ Resume from the first item that isn't done.
 - [x] 5. Timetable with blocks
 - [x] 6. Weather: manual location
 - [x] 7. Icons: refresh and cog
-- [ ] MORNING.md
+- [x] MORNING.md
 
 ### 1. Start position (camera trackers)
 **Research (summary).** Nothing was copied from any project; only common ideas are used.
