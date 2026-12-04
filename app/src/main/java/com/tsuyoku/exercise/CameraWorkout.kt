@@ -76,6 +76,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.tsuyoku.ui.components.TsuyoMoods
+import com.tsuyoku.ui.components.Tsuyo
 import com.tsuyoku.data.Ability
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Measure
@@ -173,6 +176,10 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     /** When breaks come: after every set (1), every 2 sets, ... The last set never has one. */
     var breakEvery by rememberSaveable { mutableIntStateOf(1) }
     var editingPlan by remember { mutableStateOf(false) }
+    /** When the last set ended: Tsuyo cheers for a moment (item 29). */
+    var justFinishedAt by remember { mutableLongStateOf(0L) }
+    var cheering by remember { mutableStateOf(false) }
+    LaunchedEffect(justFinishedAt) { if (justFinishedAt > 0) { cheering = true; delay(2_200); cheering = false } }
     /** "TARGET 12" in the status line for a moment after +2 (text, not only the ring). */
     var targetNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(targetNote) { if (targetNote != null) { delay(1_600); targetNote = null } }
@@ -216,6 +223,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     }
     // Reaching the target ends the set by itself and opens the break (or the summary).
     fun finishSet() {
+        justFinishedAt = System.currentTimeMillis()
         val reps = state.count
         viewModel.newSet()
         done = done + reps
@@ -481,6 +489,28 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             }
         }
 
+        // Tsuyo (item 29): one fixed spot, left of the rep ring, standing on the sheet's top edge.
+        // It never covers anything: it shrinks to fit narrow screens, or hides if there's no room.
+        val hour = remember { java.time.LocalTime.now().hour }
+        val moment = when {
+            phase == Phase.REST -> TsuyoMoods.Moment.BREAK
+            phase == Phase.DONE -> TsuyoMoods.Moment.SUMMARY
+            cheering -> TsuyoMoods.Moment.JUST_FINISHED
+            phase == Phase.COUNT && !state.paused && update?.startProgress == null -> TsuyoMoods.Moment.COUNTING
+            else -> TsuyoMoods.Moment.BEFORE
+        }
+        val mood = TsuyoMoods.forMoment(moment, hour)
+        if (settings.tsuyo && phase == Phase.COUNT) BoxWithConstraints(Modifier.fillMaxSize()) {
+            val ringLeft = (maxWidth - 224.dp) / 2
+            val w = minOf(64.dp, ringLeft - 8.dp)
+            if (w >= 40.dp) Tsuyo(
+                mood,
+                width = w,
+                // The sheet is 254 dp tall from the screen's bottom edge: feet 1 dp into its top.
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = ringLeft - w - 4.dp, bottom = 254.dp - 1.dp),
+            )
+        }
+
         // The ring, half over the sheet, while counting.
         if (phase == Phase.COUNT) {
             Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 254.dp - 112.dp).size(224.dp)
@@ -516,7 +546,10 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         if (phase == Phase.REST) FullScreen {
             val full = max(1, restSec)
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
-                Text("Break", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (settings.tsuyo) Tsuyo(mood, width = 52.dp)
+                    Text("Break", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                }
                 Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
                     val left by animateFloatAsState(restLeft.toFloat() / full, tween(if (reduce) 0 else 900), label = "rest")
                     Canvas(Modifier.fillMaxSize()) {
@@ -540,7 +573,10 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
         if (phase == Phase.DONE) FullScreen {
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 72.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(if (done.size == 1) "1 set done" else "${done.size} sets done", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (settings.tsuyo) Tsuyo(mood, width = 52.dp)
+                    Text(if (done.size == 1) "1 set done" else "${done.size} sets done", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
                 Text("${done.sum()}", color = TsuyokuColors.Lime, fontSize = 120.sp, lineHeight = 120.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "${type.unitPlural}" + if (state.usesRange && !seconds) " at your depth" else "",

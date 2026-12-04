@@ -326,6 +326,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 if (on) { com.tsuyoku.ui.components.Haptics.enabled = true; Haptics.tick(view) }
                 scope.launch { container.settings.update { it.copy(haptics = on) } }
             }
+            SwitchRow("Tsuyo", "The little lime character beside the rep ring. It only breathes and blinks, and never gets in the way.", settings.tsuyo) { on ->
+                scope.launch { container.settings.update { it.copy(tsuyo = on) } }
+            }
 
             Section("Daybreak")
             Text(

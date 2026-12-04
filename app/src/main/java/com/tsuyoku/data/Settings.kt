@@ -78,6 +78,8 @@ data class AppSettings(
     val aiCoach: Boolean = true,
     /** The Trainer's one-time "Download the AI coach" offer was answered. */
     val aiOfferSeen: Boolean = false,
+    /** Item 29: show Tsuyo, the little character, in workouts. */
+    val tsuyo: Boolean = true,
     /** Item 27: the one-time sign-in offer after setup was answered (signed in or skipped). */
     val accountOfferSeen: Boolean = false,
     /** Item 27: also back up runs (routes and location). Off by default. */

@@ -20,7 +20,18 @@
   "remove animations". WaveSlider reports touch via a non-consuming pointer watcher (a first try
   with onPress broke dragging; caught on the emulator and fixed). Checked on the emulator: blur
   visible mid-drag on "Add 650 ml", sharp at rest. DragBlurTest.
-- [ ] 3. Item 29: tiny Tsuyo
+- [x] 3. Item 29: Tsuyo (ui/components/Tsuyo.kt), drawn on a Canvas from Mascot.dc.html's own
+  paths and units (viewBox -22 0 168 108, mirrored to face right): lime rounded-square body, ears
+  with royal blue tips, loop-t tail behind on the left, four legs with the far ones darker
+  (#a9d62b), eyes shifted toward the ring. No mouth, cheeks or stripes. Moods by eyes only (Ready
+  dots, Focused lines, Cheering arcs, Resting closed) with a 220 ms crossfade. Breathing (1.2%,
+  4 s, about the feet) and a blink every 5 s on Ready eyes; still with "remove animations".
+  64 dp wide, standing on the sheet's top edge left of the ring while counting (shrinks to fit
+  narrow screens, hidden if under 40 dp so it never covers anything), beside the title on the
+  break and summary screens. Ready before reps, Focused while counting, Cheering for 2.2 s after a
+  set and on the summary, Resting in breaks and before starting late at night (22:00-05:00).
+  Settings > Feel > Tsuyo switch. Checked on the emulator (shape, colours, position on the sheet
+  edge). TsuyoTest. Weakness fixed: first placement floated a nav-bar height above the sheet.
 - [ ] 4. Item 31: Goals tab (no quiz, no Learn tab)
 - [ ] 5. Local AI only (Gemini Nano removed), THIRD_PARTY_LICENSES.md, Licences screen
 - [ ] 6. Item 8: oriented transitions, predictive back
