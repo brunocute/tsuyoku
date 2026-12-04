@@ -313,7 +313,11 @@ private fun PickPage(picks: List<ExerciseType>, onToggle: (ExerciseType) -> Unit
                     RiseIn(row * 2 + col, Modifier.weight(1f)) {
                         OptionCard(
                             title = type.pickerLabel,
-                            subtitle = if (type.camera) "Camera counts" else "Log by hand",
+                            subtitle = when {
+                                type.camera -> "Camera counts"
+                                type == ExerciseType.RUNNING || type == ExerciseType.BRISK_WALK -> "Tracked with GPS"
+                                else -> "Log by hand"
+                            },
                             badge = if (rank >= 0) "${rank + 1}" else null,
                             selected = rank >= 0,
                             selectedColor = TsuyokuColors.Lime,

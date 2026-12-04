@@ -106,12 +106,13 @@ object IconPaths {
 @Composable
 fun RoundIconButton(path: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val view = androidx.compose.ui.platform.LocalView.current
     Box(
         modifier
             .size(44.dp)
             .pressScale(interaction)
             .then(if (dark) Modifier.background(TsuyokuColors.Ink, androidx.compose.foundation.shape.CircleShape) else Modifier.glass(androidx.compose.foundation.shape.CircleShape))
-            .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button) { onClick(); Haptics.tap(view) }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { LineIcon(path, TsuyokuColors.White, size = 20.dp) }
@@ -127,6 +128,8 @@ fun RefreshButton(label: String, failed: Boolean, onClick: () -> Unit, modifier:
     val turn = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val limiter = remember { RefreshLimiter() }
+    val view = androidx.compose.ui.platform.LocalView.current
     val tint = if (failed) RefreshFailed else TsuyokuColors.White
     Box(
         modifier
@@ -135,6 +138,9 @@ fun RefreshButton(label: String, failed: Boolean, onClick: () -> Unit, modifier:
             .glass(androidx.compose.foundation.shape.CircleShape)
             .then(if (failed) Modifier.border(1.5.dp, RefreshFailed, androidx.compose.foundation.shape.CircleShape) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                // Limited: 2 s after a refresh, then 4, 8 ... up to 60 s while tapping keeps on.
+                if (!limiter.tryRefresh(android.os.SystemClock.elapsedRealtime())) { Haptics.warning(view); return@clickable }
+                Haptics.tap(view)
                 onClick()
                 if (!reduce) scope.launch {
                     val from = turn.value % 360f
@@ -315,5 +321,24 @@ fun TabFrame(
     ) {
         TsuHeader(title, trailing = trailing)
         content()
+    }
+}
+
+/**
+ * Refresh taps: the first goes through; the next must wait 2 s, and each refresh made while
+ * still "busy tapping" doubles the wait (4, 8 ... 60 s). After a quiet spell of twice the
+ * current wait it drops back to 2 s.
+ */
+class RefreshLimiter(private val baseMs: Long = 2_000, private val maxMs: Long = 60_000) {
+    private var last = Long.MIN_VALUE / 2
+    var waitMs = baseMs
+        private set
+
+    fun tryRefresh(nowMs: Long): Boolean {
+        val since = nowMs - last
+        if (since < waitMs) return false
+        waitMs = if (since < waitMs * 2) (waitMs * 2).coerceAtMost(maxMs) else baseMs
+        last = nowMs
+        return true
     }
 }

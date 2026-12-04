@@ -55,6 +55,8 @@ private const val LOOP_MS = 9_000f
 private const val ZOOM_FROM = 0.68f
 private const val ZOOM_TO = 0.78f
 private const val END_MS = 7_080L
+/** The drawing part plays at 60% of the mockup's time (the intro felt too slow). */
+private const val SPEED = 0.6f
 
 /** `cubic-bezier(.65,0,.2,1)` for drawing and the switch; `(.7,0,.25,1)` for the zoom. */
 private val DrawEase = CubicBezierEasing(0.65f, 0f, 0.2f, 1f)
@@ -168,13 +170,17 @@ fun IntroHost(play: Boolean, content: @Composable () -> Unit) {
             }
             progress.floatValue = target
         }
-        // Drawing the T, the word and the switch (0 to 6.12 s).
-        runTo(ZOOM_FROM, (ZOOM_FROM - progress.floatValue) * LOOP_MS, maxStepMs = 250f)
+        // Let the first frames after launch pass (they're slow), so the first stroke doesn't jump.
+        repeat(3) { withFrameNanos { } }
+        last = withFrameNanos { it }
+        // Drawing the T, the word and the switch: the mockup's 6.12 s played 40% faster (3.7 s).
+        // A long frame slows the timeline (step capped at 34 ms) instead of skipping a stroke.
+        runTo(ZOOM_FROM, (ZOOM_FROM - progress.floatValue) * LOOP_MS * SPEED, maxStepMs = 34f)
         // Wait until the app behind has really drawn, then give it a frame to settle.
         snapshotFlow { contentDrawn.value }.first { it }
         last = withFrameNanos { it }
         // The zoom through the O (0.9 s, never skipped).
-        runTo(ZOOM_TO, (ZOOM_TO - ZOOM_FROM) * LOOP_MS, maxStepMs = 50f)
+        runTo(ZOOM_TO, (ZOOM_TO - ZOOM_FROM) * LOOP_MS * 0.8f, maxStepMs = 50f)
         delay(END_MS - (ZOOM_TO * LOOP_MS).toLong())
         done = true
     }

@@ -205,6 +205,7 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
     LaunchedEffect(Unit) {
         if (reduce) {
             // Animations off: the finished picture, still, for a moment (tap continues).
+            if (request.preview) return@LaunchedEffect // the preview waits for a tap
             kotlinx.coroutines.delay(3_500)
             finish()
             return@LaunchedEffect
@@ -215,6 +216,8 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
             withFrameNanos { now ->
                 if (last > 0) clock.floatValue += min((now - last) / 1_000_000f, MAX_STEP_MS)
                 last = now
+                // The preview stops on the finished picture until a tap (which closes it).
+                if (request.preview) clock.floatValue = min(clock.floatValue, SETTLE_FROM)
             }
             val t = clock.floatValue
             haptics(view, prev, t, shape.drawable)

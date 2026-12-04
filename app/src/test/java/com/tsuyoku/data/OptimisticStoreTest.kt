@@ -43,7 +43,7 @@ class OptimisticStoreTest {
         val store = JsonStore(f, WaterLog.serializer(), WaterLog(), writer = { file, text -> if (fail) throw IOException("disk full") else atomicWrite(file, text) })
         val repo = WaterRepository(store)
         repo.add(250)
-        val reported = async(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.withTimeout(2_000) { SaveErrors.events.first() } }
+        val reported = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { kotlinx.coroutines.withTimeout(2_000) { SaveErrors.events.first() } }
         yield()
         fail = true
         repo.add(500)

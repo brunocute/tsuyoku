@@ -253,6 +253,7 @@ fun PrimaryButton(
     height: Dp = 54.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val view = androidx.compose.ui.platform.LocalView.current
     val alpha by animateFloatAsState(if (enabled) 1f else 0.5f, tween(300), label = "primaryAlpha")
     Box(
         modifier
@@ -262,7 +263,7 @@ fun PrimaryButton(
             .graphicsLayer { this.alpha = alpha }
             .clip(Corners.Button)
             .background(TsuyokuColors.Lime)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, ) { onClick(); Haptics.tap(view) },
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = TsuyokuColors.Ink, textAlign = TextAlign.Center)
@@ -283,6 +284,7 @@ fun SecondaryButton(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val view = androidx.compose.ui.platform.LocalView.current
     Row(
         modifier
             .heightIn(min = max(height.value, 44f).dp)
@@ -290,7 +292,7 @@ fun SecondaryButton(
             .pressScale(interaction)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .then(if (container == null) Modifier.glass(shape) else Modifier.clip(shape).background(container))
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, ) { onClick(); Haptics.tap(view) }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

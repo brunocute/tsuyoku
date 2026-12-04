@@ -192,6 +192,17 @@ private const val RIPPLE_TO = 7000f
 private const val STATS_FROM = 6200f
 private const val HOLD_AT = 7600f
 private const val ZOOM_FROM = 7900f
+/**
+ * The last second before the hold is stretched over two and slows to a stop (ease-out), so
+ * the final screen settles instead of freezing mid-motion. Same speed where it joins.
+ */
+private const val EASE_FROM = 6600f
+private const val EASE_END = EASE_FROM + 2 * (HOLD_AT - EASE_FROM)
+private fun easeIntoHold(t: Float): Float {
+    if (t <= EASE_FROM) return t
+    val x = ((t - EASE_FROM) / (EASE_END - EASE_FROM)).coerceIn(0f, 1f)
+    return EASE_FROM + (HOLD_AT - EASE_FROM) * (1f - (1f - x) * (1f - x))
+}
 private const val FULL_END = 8600f
 private const val SHORT_END = 1800f
 private val ShortReal = floatArrayOf(0f, 350f, 1150f, 1500f, 1800f)
@@ -261,13 +272,13 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
             var t = 0f
             var last = -1L
             var prevV = -1f
-            while (t < HOLD_AT) {
+            while (t < EASE_END) {
                 withFrameNanos { now ->
                     if (last > 0) t += min((now - last) / 1_000_000f, MAX_STEP_MS)
                     last = now
                 }
-                if (taps.intValue > seen) { seen = taps.intValue; t = HOLD_AT; prevV = HOLD_AT }
-                val v = t.coerceAtMost(HOLD_AT)
+                if (taps.intValue > seen) { seen = taps.intValue; t = EASE_END; prevV = HOLD_AT }
+                val v = easeIntoHold(t)
                 scene.haptics(prevV, v, view)
                 prevV = v
                 real.floatValue = t
