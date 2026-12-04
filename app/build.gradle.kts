@@ -25,10 +25,10 @@ android {
         applicationId = "com.tsuyoku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
+        versionCode = 10
         // Versions: 1.1, 1.2, 1.3 ... per feature build; small fix builds add a digit (1.21, 1.22);
         // a major overhaul moves to the next number (2.1). versionCode just counts up.
-        versionName = "1.51"
+        versionName = "1.52"
 
         // WeatherAPI.com key from local.properties (gitignored). Empty means "Weather not set up".
         val localProps = Properties().apply {
@@ -42,6 +42,12 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // Release speed for USB testing: not debuggable (Compose runs much faster), debug-signed.
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 
@@ -70,6 +76,8 @@ dependencies {
     // Health Connect brings Guava at runtime; declaring the same version keeps CameraX's
     // ListenableFuture visible at compile time (otherwise an empty placeholder wins).
     implementation(libs.guava)
+    // Installs the Compose libraries' baseline profiles on USB installs too (Play does this itself).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // On-phone AI coach messages (item 22): Gemini Nano where supported, else a Gemma file you import.
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
     implementation("com.google.mediapipe:tasks-genai:0.10.27")

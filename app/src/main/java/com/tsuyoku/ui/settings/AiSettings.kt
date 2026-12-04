@@ -113,7 +113,8 @@ fun AiCoachSettings() {
     var nano by remember { mutableIntStateOf(-1) }
     var imported by remember { mutableStateOf(ai.gemmaFile.exists()) }
     var busy by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { nano = ai.nanoStatus() }
+    var noPack by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { nano = ai.nanoStatus(); noPack = ai.packState() == null }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = "Copying the model…"
@@ -149,10 +150,10 @@ fun AiCoachSettings() {
             scope.launch { ai.downloadNano(); nano = ai.nanoStatus() }
         }, height = 44.dp)
         if (nano != FeatureStatus.AVAILABLE && nano != -1) GemmaPackRow()
-        if (BuildConfig.DEBUG && nano != FeatureStatus.AVAILABLE) {
-            // USB test builds have no Play pack: load the same file by hand.
+        if ((BuildConfig.DEBUG || noPack) && nano != FeatureStatus.AVAILABLE) {
+            // USB installs have no Play pack: load the same file by hand.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(if (imported) "Debug: replace Gemma file" else "Debug: import Gemma file", onClick = { picker.launch(arrayOf("*/*")) }, height = 44.dp)
+                SecondaryButton(if (imported) "Replace Gemma file" else "Import Gemma file", onClick = { picker.launch(arrayOf("*/*")) }, height = 44.dp)
                 if (imported) SecondaryButton("Remove", onClick = { ai.removeGemma(); imported = false }, height = 44.dp)
             }
         }

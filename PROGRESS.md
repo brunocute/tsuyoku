@@ -140,6 +140,12 @@ Resume from the first item that isn't done.
   AI-generated content policy) hides it and emails it to `reportEmail` from gradle.properties,
   or opens the share sheet if that's blank. Checked: the bundle builds with the pack in it.
   **Not tested through Play yet** (needs an internal testing upload).
+- [x] Fixes after phone test (1.52): the first set right after a first range check is 5 reps
+  (the trainer's plan still wins). Tab lag on first open: debug builds run Compose slowly, so
+  there's now a `fast` build type (release settings, debug-signed, `./gradlew :app:assembleFast`)
+  for USB testing, plus `androidx.profileinstaller` so the Compose libraries' baseline profiles are
+  compiled on USB installs too. The Gemma import button shows whenever the install has no Play
+  pack (any USB build), not only in debug builds.
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

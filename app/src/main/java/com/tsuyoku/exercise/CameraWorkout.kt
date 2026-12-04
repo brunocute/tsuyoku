@@ -105,6 +105,9 @@ data class SetPlan(val sets: Int, val perSet: Int, val restSec: Int) {
     }
 }
 
+/** Reps for the first set right after a first range check. */
+const val AFTER_RANGE_REPS = 5
+
 /** Where the camera workout is: setup, range check, can't-do, counting, break, summary. */
 enum class Phase { SETUP, CALIBRATE, CANT, COUNT, REST, DONE }
 
@@ -168,6 +171,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             Haptics.success(view)
             delay(1_400)
             viewModel.clearCalibration()
+            // A gentle first set right after a first range check: 5 reps (the trainer's plan wins).
+            if (!recalibrating && preset == null && !seconds) perSet = AFTER_RANGE_REPS
             recalibrating = false
             phase = Phase.COUNT
         }
