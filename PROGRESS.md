@@ -8,7 +8,7 @@ Resume from the first item that isn't done.
 - [x] 3. Lock screen during a run or walk, and the finish animation
 - [x] 4. Daybreak ending: "Tap to continue"
 - [x] 5. Timetable with blocks
-- [ ] 6. Weather: manual location
+- [x] 6. Weather: manual location
 - [ ] 7. Icons: refresh and cog
 - [ ] MORNING.md
 
@@ -263,6 +263,30 @@ that Home and the Daybreak/nav-pill shaders run fine (they did on earlier days).
   date to today (it had counted from 1970 while showing "today"), and "No target" no longer
   overflows. The emulator then crashed twice more while drawing Home (same renderer problem as in
   item 3), so the Settings summary row, the widgets and the shortcut weren't seen on screen.
+
+### 6. Weather: manual location
+- A pin button next to Refresh on Home opens "Weather location": "Use my current location", and a
+  search box. After 3+ letters and a short pause it asks WeatherAPI.com's search
+  (`search.json`, the same key) and lists matches (name, region, country). Tap one to pick it.
+  Only the typed text is sent. If the search fails it says so; with no matches, "No places found".
+- The pick is saved (`AppSettings.weatherPlace`; absent in older files = current location). The
+  forecast is then asked for that place's coordinates, with no location permission needed. Under
+  the temperature Home shows the place name and "Picked place" or "Current location".
+- Sun and moon: forecasts now keep the place's time zone (`tz_id`). The dial compares the place's
+  sunrise/moonrise with the time there, and says "Sunset, local" when the place's clock differs
+  from the phone's. Older caches without a zone use the phone's.
+- A forecast cached for another place is never shown (not even offline), so after switching you
+  never see the old town's weather under the new name.
+- Widgets: the sky widget uses the cached forecast for the current choice only, with sun times in
+  the place's local time, and shows the place name after the condition.
+- Going back to current location asks for location permission if it was never given.
+- Tests (`data/WeatherPlaceTest`): search parsing (bad bodies give nothing), the place's local
+  time for the dial across the date line (Kyoto), and older settings/caches loading. I checked the
+  live response shape once with the app's key: search for "Kyoto" (name/region/country/lat/lon)
+  and a forecast for Kyoto's coordinates (`tz_id` Asia/Tokyo).
+- **Not seen on screen:** the emulator crashed each time Home was drawn after this change (same
+  renderer problem), so the pin button and the picker dialog are unverified visually. Please
+  check on the Nord 5.
 
 ## Overnight checklist (design/OVERNIGHT.md)
 Resume from the first item that isn't done.

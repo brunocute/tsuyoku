@@ -36,6 +36,8 @@ data class WidgetData(
     val now: LocalTime,
     /** The kind last picked on the map (the widget's walk/run button opens that). */
     val activityKind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
+    /** Where the weather is for: the picked place's name, or the current location's town. */
+    val place: String? = null,
     /** Today is a timetable rest day. */
     val restToday: Boolean = false,
     /** Today's next unfinished timetable block, if any. */
@@ -65,8 +67,10 @@ data class WidgetData(
             )
             val next = timetable.blocksOn(today).sortedBy { it.minuteOfDay ?: Int.MAX_VALUE }
                 .firstOrNull { TimetableProgress.block(it, progress) < 1f }
-            val weather = if (s.weatherOn) c.weather.cached() else null
-            val astro = weather?.astro(today)
+            // The picked place's forecast (or current location's), with sun and moon in its local time.
+            val weather = if (s.weatherOn) c.weather.cachedFor(s.weatherPlace) else null
+            val placeNow = weather?.localNow()
+            val astro = weather?.astro(placeNow?.toLocalDate() ?: today)
             return WidgetData(
                 waterMl = WaterStats.totalOn(water, today),
                 waterGoal = water.goalMl,
@@ -84,8 +88,9 @@ data class WidgetData(
                 condition = weather?.condition,
                 sunrise = WeatherParse.time(astro?.sunrise),
                 sunset = WeatherParse.time(astro?.sunset),
-                now = LocalTime.now(),
+                now = placeNow?.toLocalTime() ?: LocalTime.now(),
                 activityKind = s.lastActivityKind,
+                place = s.weatherPlace?.name ?: weather?.city,
                 restToday = timetable.isRest(today),
                 nextBlock = next?.title,
             )

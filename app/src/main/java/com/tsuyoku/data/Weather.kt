@@ -23,7 +23,10 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -41,6 +44,19 @@ data class AstroDay(
     val moonset: String? = null,
 )
 
+/** A place picked by hand for the weather (FIXES.md item 6), from WeatherAPI.com's search. */
+@Serializable
+data class WeatherPlace(
+    val name: String,
+    val region: String = "",
+    val country: String = "",
+    val lat: Double,
+    val lon: Double,
+) {
+    /** "Leeds, West Yorkshire, United Kingdom", without empty or repeated parts. */
+    val label: String get() = listOf(name, region, country).filter { it.isNotBlank() }.distinct().joinToString(", ")
+}
+
 /** The parts of a WeatherAPI.com forecast that Home shows, cached in weather.json. */
 @Serializable
 data class WeatherSnapshot(
@@ -53,8 +69,21 @@ data class WeatherSnapshot(
     val condition: String? = null,
     val city: String? = null,
     val days: List<AstroDay> = emptyList(),
+    /** The picked place's label when this forecast is for a place picked by hand. */
+    val manual: String? = null,
+    /** The place's time zone (e.g. "Asia/Tokyo"); sunrise and moonrise times are in it. Absent in older caches. */
+    val tzId: String? = null,
 ) {
     fun astro(date: LocalDate): AstroDay? = days.firstOrNull { it.date == date.toString() }
+
+    /** The place's zone, or the phone's when unknown. */
+    val zone: ZoneId get() = tzId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+
+    /** Now at the place: what the sun and moon dial compares the place's astro times with. */
+    fun localNow(now: Instant = Instant.now()): LocalDateTime = LocalDateTime.ofInstant(now, zone)
+
+    /** True when the place keeps a different clock from the phone right now. */
+    fun otherZone(now: Instant = Instant.now()): Boolean = zone.rules.getOffset(now) != ZoneId.systemDefault().rules.getOffset(now)
 }
 
 object WeatherParse {
@@ -92,8 +121,19 @@ object WeatherParse {
             condition = current["condition"]?.jsonObject?.str("text"),
             city = location?.str("name")?.takeIf { it.isNotBlank() },
             days = days,
+            tzId = location?.str("tz_id")?.takeIf { it.isNotBlank() },
         )
     }.getOrNull()
+
+    /** Reads search.json: a list of places (empty for no matches or anything unexpected). */
+    fun search(json: String): List<WeatherPlace> = runCatching {
+        AppJson.parseToJsonElement(json).jsonArray.mapNotNull { e ->
+            val o = e.jsonObject
+            val lat = o["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val lon = o["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            WeatherPlace(o.str("name") ?: return@mapNotNull null, o.str("region").orEmpty(), o.str("country").orEmpty(), lat, lon)
+        }
+    }.getOrDefault(emptyList())
 
     /** The API's error message, e.g. for an invalid key. */
     fun error(json: String): String? = runCatching {
@@ -125,17 +165,35 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
 
     fun cached(): WeatherSnapshot? = runCatching { AppJson.decodeFromString(WeatherSnapshot.serializer(), cacheFile.readText()) }.getOrNull()
 
-    suspend fun load(force: Boolean = false): WeatherState {
+    /** The cached forecast only if it's for the current choice (the picked place, or current location). */
+    fun cachedFor(place: WeatherPlace?): WeatherSnapshot? = cached()?.takeIf {
+        if (place == null) it.manual == null else it.lat == place.lat && it.lon == place.lon
+    }
+
+    /**
+     * Weather for [place] when one was picked by hand (no location needed), otherwise for the
+     * phone's approximate location.
+     */
+    suspend fun load(force: Boolean = false, place: WeatherPlace? = null): WeatherState {
         if (!hasKey) return WeatherState.NotSetUp
-        if (!hasLocationPermission()) return WeatherState.NeedsLocation
-        val location = currentLocation()
-            ?: return cached()?.let { WeatherState.Ready(it, stale = true) }
-                ?: WeatherState.Failed("Couldn't find your location. Check that location is on.")
-        val lat = WeatherParse.round(location.latitude)
-        val lon = WeatherParse.round(location.longitude)
+        val lat: Double
+        val lon: Double
+        if (place != null) {
+            lat = place.lat
+            lon = place.lon
+        } else {
+            if (!hasLocationPermission()) return WeatherState.NeedsLocation
+            val location = currentLocation()
+                ?: return cached()?.takeIf { it.manual == null }?.let { WeatherState.Ready(it, stale = true) }
+                    ?: WeatherState.Failed("Couldn't find your location. Check that location is on.")
+            lat = WeatherParse.round(location.latitude)
+            lon = WeatherParse.round(location.longitude)
+        }
         val now = System.currentTimeMillis()
         val cache = cached()
-        if (!force && cache != null && cache.lat == lat && cache.lon == lon && now - cache.fetchedAtMs < CACHE_MS) {
+        // A cached forecast for another place is never shown, even offline.
+        val sameCache = cache?.takeIf { it.lat == lat && it.lon == lon }
+        if (!force && sameCache != null && now - sameCache.fetchedAtMs < CACHE_MS) {
             return WeatherState.Ready(cache, stale = false)
         }
         return withContext(Dispatchers.IO) {
@@ -149,7 +207,7 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
                 val code = conn.responseCode
                 val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 conn.disconnect()
-                val snapshot = if (code in 200..299) WeatherParse.forecast(body, lat, lon, now) else null
+                val snapshot = if (code in 200..299) WeatherParse.forecast(body, lat, lon, now)?.copy(manual = place?.label) else null
                 if (snapshot != null) {
                     cacheFile.parentFile?.mkdirs()
                     cacheFile.writeText(AppJson.encodeToString(WeatherSnapshot.serializer(), snapshot))
@@ -157,14 +215,30 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
                     runCatching { com.tsuyoku.widgets.Widgets.refreshAll(context) }
                     WeatherState.Ready(snapshot, stale = false)
                 } else {
-                    cache?.let { WeatherState.Ready(it, stale = true) }
+                    sameCache?.let { WeatherState.Ready(it, stale = true) }
                         ?: WeatherState.Failed(WeatherParse.error(body)?.let { "Weather unavailable: $it" } ?: "Weather unavailable right now.")
                 }
             } catch (e: Exception) {
                 // Offline: keep showing the last forecast if there is one.
-                cache?.let { WeatherState.Ready(it, stale = true) } ?: WeatherState.Failed("No connection, and no saved weather yet.")
+                sameCache?.let { WeatherState.Ready(it, stale = true) } ?: WeatherState.Failed("No connection, and no saved weather for this place yet.")
             }
         }
+    }
+
+    /** Places matching [query] from WeatherAPI.com's search; null when the request failed. */
+    suspend fun search(query: String): List<WeatherPlace>? = withContext(Dispatchers.IO) {
+        if (!hasKey || query.isBlank()) return@withContext emptyList()
+        runCatching {
+            val q = URLEncoder.encode(query.trim(), "UTF-8")
+            val conn = (URL("https://api.weatherapi.com/v1/search.json?key=${BuildConfig.WEATHER_API_KEY}&q=$q").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 10_000
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            if (code in 200..299) WeatherParse.search(body) else null
+        }.getOrNull()
     }
 
     fun hasLocationPermission(): Boolean =

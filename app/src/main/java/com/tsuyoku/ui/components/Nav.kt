@@ -87,6 +87,9 @@ object IconPaths {
         "M11.5 17A2.5 2.5 0 1 1 6.5 17A2.5 2.5 0 1 1 11.5 17Z"
     const val CLOSE = "M6 6L18 18M18 6L6 18"
     const val BACK = "M15 5L8 12L15 19"
+    /** Map pin (weather location). */
+    const val PIN = "M12 21C12 21 5.5 14.6 5.5 9.8A6.5 6.5 0 0 1 18.5 9.8C18.5 14.6 12 21 12 21Z" +
+        "M14.5 9.8A2.5 2.5 0 1 1 9.5 9.8A2.5 2.5 0 1 1 14.5 9.8Z"
 }
 
 /** A 44 dp round glass button holding a line icon (settings on Home, close on Settings). */

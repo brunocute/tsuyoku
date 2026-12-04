@@ -55,6 +55,8 @@ data class AppSettings(
      * [slotMinutes], which is kept as it was.
      */
     val timetable: Timetable? = null,
+    /** Weather for this place, picked by hand; null means the phone's current location. */
+    val weatherPlace: WeatherPlace? = null,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000

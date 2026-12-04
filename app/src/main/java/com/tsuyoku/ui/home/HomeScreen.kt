@@ -212,20 +212,27 @@ fun HomeScreen(
     var refreshWeather by remember { mutableIntStateOf(0) }
     var permissionTick by remember { mutableIntStateOf(0) }
     var weather by remember { mutableStateOf<WeatherState>(WeatherState.Loading) }
-    LaunchedEffect(refreshWeather, permissionTick, lifecycle, settings.weatherOn) {
+    var weatherFailed by remember { mutableStateOf(false) }
+    var pickingPlace by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshWeather, permissionTick, lifecycle, settings.weatherOn, settings.weatherPlace) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var force = refreshWeather > 0
             while (true) {
+                val place = container.settings.value.weatherPlace
+                val needsPermission = place == null && !container.weather.hasLocationPermission()
                 // Don't leave "allow location" or "off" on screen while a fresh load runs.
-                if (container.settings.value.weatherOn && container.weather.hasKey && container.weather.hasLocationPermission() &&
+                if (container.settings.value.weatherOn && container.weather.hasKey && !needsPermission &&
                     (weather is WeatherState.NeedsLocation || weather is WeatherState.Off)
                 ) weather = WeatherState.Loading
-                weather = when {
+                val result = when {
                     !container.settings.value.weatherOn -> WeatherState.Off
                     !container.weather.hasKey -> WeatherState.NotSetUp
-                    !container.weather.hasLocationPermission() -> WeatherState.NeedsLocation
-                    else -> container.weather.load(force = force)
+                    needsPermission -> WeatherState.NeedsLocation
+                    else -> container.weather.load(force = force, place = place)
                 }
+                // A tapped refresh that only got the saved forecast (or nothing) says so.
+                if (force) weatherFailed = result !is WeatherState.Ready || result.stale
+                weather = result
                 force = false
                 delay(60 * 60 * 1000L)
             }
@@ -234,7 +241,7 @@ fun HomeScreen(
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
     // Ask for approximate location once, the first time Home opens with weather set up.
     LaunchedEffect(Unit) {
-        if (settings.weatherOn && container.weather.hasKey && !container.weather.hasLocationPermission() && !settings.weatherEnabled) {
+        if (settings.weatherOn && settings.weatherPlace == null && container.weather.hasKey && !container.weather.hasLocationPermission() && !settings.weatherEnabled) {
             container.settings.update { it.copy(weatherEnabled = true) }
             locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
@@ -416,7 +423,10 @@ fun HomeScreen(
                 now = minuteNow,
                 is24 = is24,
                 weather = weather,
+                place = settings.weatherPlace,
+                refreshFailed = weatherFailed,
                 onRefresh = { refreshWeather++ },
+                onPickPlace = { pickingPlace = true },
             )
 
             // Today's (or the picked day's) overall score, and the three parts.
@@ -462,6 +472,20 @@ fun HomeScreen(
     }
 
     if (editingProfile) com.tsuyoku.ui.settings.ProfileDialog(onDismiss = { editingProfile = false })
+
+    if (pickingPlace) PlacePicker(
+        current = settings.weatherPlace,
+        onPick = { place ->
+            pickingPlace = false
+            scope.launch {
+                container.settings.update { it.copy(weatherPlace = place) }
+                // Back to the current location: ask for it if it was never allowed.
+                if (place == null && !container.weather.hasLocationPermission()) locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                refreshWeather++
+            }
+        },
+        onDismiss = { pickingPlace = false },
+    )
 
     editingSlot?.let { block ->
         val current = block.minuteOfDay ?: HomeMath.nextHalfHour(minuteNow.toLocalTime()).let { it.hour * 60 + it.minute }
@@ -548,7 +572,15 @@ private fun TimeTile(time: LocalTime, is24: Boolean, modifier: Modifier = Modifi
 
 /** Live time, date and weather on the left; the sun and moon dial on the right. */
 @Composable
-private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState, onRefresh: () -> Unit) {
+private fun WeatherRow(
+    now: LocalDateTime,
+    is24: Boolean,
+    weather: WeatherState,
+    place: com.tsuyoku.data.WeatherPlace?,
+    refreshFailed: Boolean,
+    onRefresh: () -> Unit,
+    onPickPlace: () -> Unit,
+) {
     val context = LocalContext.current
     val snapshot = (weather as? WeatherState.Ready)?.snapshot
     Row(Modifier.fillMaxWidth().heightIn(min = 200.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -569,7 +601,7 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
                 }
                 WeatherState.NeedsLocation -> {
                     Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
-                    Text("Allow approximate location for Tsuyoku in Settings to see local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    Text("Allow approximate location for Tsuyoku in Settings, or pick a place with the pin.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 WeatherState.Loading -> Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                 is WeatherState.Failed -> {
@@ -580,7 +612,8 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
                     val w = weather.snapshot
                     Text("${w.tempC?.roundToInt() ?: "–"}°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                     Text(w.condition ?: "–", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
-                    Text(w.city ?: "Your location", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White)
+                    Text(place?.name ?: w.city ?: "Your location", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White)
+                    Text(if (place != null) "Picked place" else "Current location", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                         Column {
                             Text(w.humidity?.let { "$it%" } ?: "–", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp), color = TsuyokuColors.White)
@@ -594,7 +627,10 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
                 }
             }
             if (weather !is WeatherState.NotSetUp && weather !is WeatherState.Off) {
-                SecondaryButton("Refresh", onClick = onRefresh, height = 36.dp, modifier = Modifier.padding(top = 6.dp))
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SecondaryButton("Refresh", onClick = onRefresh, height = 36.dp)
+                    RoundIconButton(IconPaths.PIN, if (place != null) "Weather for ${place.label}. Change place" else "Weather for your current location. Pick a place", onClick = onPickPlace)
+                }
                 Text(
                     "Weather by WeatherAPI.com",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
@@ -618,7 +654,11 @@ private fun WeatherRow(now: LocalDateTime, is24: Boolean, weather: WeatherState,
  * when Home appears. The centre shows the next sunrise or sunset.
  */
 @Composable
-private fun SkyDial(now: LocalDateTime, snapshot: com.tsuyoku.data.WeatherSnapshot?, is24: Boolean, modifier: Modifier = Modifier) {
+private fun SkyDial(deviceNow: LocalDateTime, snapshot: com.tsuyoku.data.WeatherSnapshot?, is24: Boolean, modifier: Modifier = Modifier) {
+    // Sunrise and moonrise are in the place's local time, so "now" is too (a picked place may be
+    // in another time zone).
+    val now = snapshot?.localNow() ?: deviceNow
+    val otherZone = snapshot?.otherZone() == true
     val today = now.toLocalDate()
     val astro = snapshot?.astro(today)
     val sunrise = WeatherParse.time(astro?.sunrise)
@@ -677,8 +717,61 @@ private fun SkyDial(now: LocalDateTime, snapshot: com.tsuyoku.data.WeatherSnapsh
                 scale(size.width / 22f, pivot = Offset.Zero) { drawPath(p, Color.White, style = Stroke(2f, cap = StrokeCap.Round)) }
             }
             Text(nextTime?.let { formatTime(it, is24) + if (is24) "" else " ${ampm(it)}" } ?: "–", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
-            Text(nextName, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.White)
+            Text(if (otherZone) "$nextName, local" else nextName, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.White)
         }
+    }
+}
+
+/**
+ * Pick the weather's place by hand: type a town, pick from WeatherAPI.com's matches, or go back
+ * to the current location. What you type is sent to WeatherAPI.com to search.
+ */
+@Composable
+private fun PlacePicker(current: com.tsuyoku.data.WeatherPlace?, onPick: (com.tsuyoku.data.WeatherPlace?) -> Unit, onDismiss: () -> Unit) {
+    val weather = LocalContext.current.appContainer.weather
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<com.tsuyoku.data.WeatherPlace>?>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        if (query.trim().length < 3) { results = emptyList(); searching = false; return@LaunchedEffect }
+        delay(350) // wait for typing to pause
+        searching = true
+        results = weather.search(query)
+        searching = false
+    }
+    TsuDialog(title = "Weather location", onDismiss = onDismiss, confirmText = "Close") {
+        Text(current?.let { "Now: ${it.label}" } ?: "Now: your current location", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        SecondaryButton("Use my current location", onClick = { onPick(null) }, height = 44.dp, modifier = Modifier.fillMaxWidth(), enabled = current != null)
+        androidx.compose.material3.OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(60) },
+            singleLine = true,
+            label = { Text("Search for a town or city") },
+            modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedTextColor = TsuyokuColors.White, unfocusedTextColor = TsuyokuColors.White,
+                focusedBorderColor = TsuyokuColors.Lime, unfocusedBorderColor = TsuyokuColors.GlassBorder,
+                focusedLabelColor = TsuyokuColors.Lime, unfocusedLabelColor = TsuyokuColors.Muted, cursorColor = TsuyokuColors.Lime,
+            ),
+        )
+        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val r = results
+            when {
+                searching -> Text("Searching…", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+                r == null -> Text("Couldn't search. Check your connection and try again.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
+                r.isEmpty() && query.trim().length >= 3 -> Text("No places found.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+                else -> r.forEach { p ->
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).glass(Corners.Card).clickable(role = Role.Button) { onPick(p) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(p.name, style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
+                        Text(listOf(p.region, p.country).filter { it.isNotBlank() }.distinct().joinToString(", "), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    }
+                }
+            }
+        }
+        Text("Search by WeatherAPI.com. Only what you type is sent.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
     }
 }
 

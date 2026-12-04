@@ -280,7 +280,7 @@ class SkyWidget : TsuWidget() {
                         d.tempC == null -> { Text("No weather yet", style = style(15.sp)); Text("Open Tsuyoku to load it", style = style(11.sp, Muted, bold = false)) }
                         else -> {
                             Text("${Math.round(d.tempC)}°C", style = style(30.sp))
-                            Text(d.condition ?: "", style = style(12.sp, Muted, bold = false))
+                            Text(listOfNotNull(d.condition, d.place).joinToString(" · "), style = style(12.sp, Muted, bold = false), maxLines = 1)
                         }
                     }
                     if (d.sunrise != null && d.sunset != null) Text("Sunrise ${d.sunrise.format(t)}  Sunset ${d.sunset.format(t)}", style = style(11.sp, Muted, bold = false))
