@@ -4,6 +4,12 @@ import android.content.Context
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.android.play.core.assetpacks.AssetPackManagerFactory
+import com.google.android.play.core.assetpacks.AssetPackState
+import com.google.android.play.core.ktx.requestCellularDataConfirmation
+import com.google.android.play.core.ktx.requestFetch
+import com.google.android.play.core.ktx.requestPackStates
+import com.google.android.play.core.ktx.requestRemovePack
 import com.tsuyoku.data.Measure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -60,8 +66,27 @@ object CoachPrompt {
     }
 }
 
-/** Runs the model: Gemini Nano if the phone has it, else an imported Gemma file, else nothing. */
+/**
+ * Runs the model: Gemini Nano if the phone has it, else Gemma from the Play asset pack
+ * (downloaded on demand), else nothing. Debug builds can also import a Gemma file, since USB
+ * installs don't include asset packs.
+ */
 class AiCoach(private val context: Context) {
+    companion object { const val PACK = "gemma_pack"; const val SIZE_MB = 530 }
+    private val packs by lazy { runCatching { AssetPackManagerFactory.getInstance(context) }.getOrNull() }
+
+    /** The Gemma model from Play, once downloaded. */
+    fun packModel(): File? = runCatching { packs?.getPackLocation(PACK)?.assetsPath() }.getOrNull()
+        ?.let { File(it, "gemma/model.task") }?.takeIf { it.exists() }
+
+    fun gemmaModel(): File? = gemmaFile.takeIf { it.exists() } ?: packModel()
+
+    /** The pack's download state from Play, or null when this install has no pack (USB builds). */
+    suspend fun packState(): AssetPackState? = runCatching { packs?.requestPackStates(listOf(PACK))?.packStates()?.get(PACK) }.getOrNull()
+    suspend fun fetchPack() { runCatching { packs?.requestFetch(listOf(PACK)) } }
+    suspend fun confirmMobileData(activity: android.app.Activity) { runCatching { packs?.requestCellularDataConfirmation(activity) } }
+    suspend fun removePack() { gemma?.close(); gemma = null; runCatching { packs?.requestRemovePack(PACK) } }
+
     private val lock = Mutex()
     private var gemma: LlmInference? = null
     private val nano by lazy { runCatching { Generation.getClient() }.getOrNull() }
@@ -75,7 +100,7 @@ class AiCoach(private val context: Context) {
 
     suspend fun engine(): AiEngine = when {
         nanoStatus() == FeatureStatus.AVAILABLE -> AiEngine.NANO
-        gemmaFile.exists() -> AiEngine.GEMMA
+        gemmaModel() != null -> AiEngine.GEMMA
         else -> AiEngine.RULES
     }
 
@@ -87,7 +112,7 @@ class AiCoach(private val context: Context) {
                 AiEngine.GEMMA -> withContext(Dispatchers.Default) {
                     runCatching {
                         val m = gemma ?: LlmInference.createFromOptions(
-                            context, LlmInference.LlmInferenceOptions.builder().setModelPath(gemmaFile.path).setMaxTokens(512).build(),
+                            context, LlmInference.LlmInferenceOptions.builder().setModelPath(gemmaModel()!!.path).setMaxTokens(512).build(),
                         ).also { gemma = it }
                         m.generateResponse(prompt)
                     }.getOrNull()?.let { it to AiEngine.GEMMA }

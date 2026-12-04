@@ -9,16 +9,21 @@ plugins {
 
 android {
     namespace = "com.tsuyoku"
+    // Gemma for the AI coach, downloaded by Play on demand (not in APKs).
+    assetPacks += listOf(":gemma_pack")
     compileSdk = 36
 
     defaultConfig {
+        // Where "Report" on an AI message sends it (Play's AI-generated content policy). Set
+        // reportEmail in gradle.properties; blank opens the share sheet instead.
+        buildConfigField("String", "REPORT_EMAIL", "\"${project.findProperty("reportEmail") ?: ""}\"")
         applicationId = "com.tsuyoku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
+        versionCode = 9
         // Versions: 1.1, 1.2, 1.3 ... per feature build; small fix builds add a digit (1.21, 1.22);
         // a major overhaul moves to the next number (2.1). versionCode just counts up.
-        versionName = "1.5"
+        versionName = "1.51"
 
         // WeatherAPI.com key from local.properties (gitignored). Empty means "Weather not set up".
         val localProps = Properties().apply {
@@ -63,6 +68,7 @@ dependencies {
     // On-phone AI coach messages (item 22): Gemini Nano where supported, else a Gemma file you import.
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
     implementation("com.google.mediapipe:tasks-genai:0.10.27")
+    implementation("com.google.android.play:asset-delivery-ktx:2.3.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

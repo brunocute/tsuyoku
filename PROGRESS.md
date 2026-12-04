@@ -129,6 +129,17 @@ Resume from the first item that isn't done.
   API is in maintenance mode (Google suggests LiteRT-LM next). Tests: prompt facts, keeping a
   good reply, dropping invented numbers, person claims and long replies.
   **Not tested on the phone yet** (no model on the emulator).
+- [x] 22c. Gemma through Google Play (version 1.51). New `gemma_pack` module: an on-demand Play
+  Asset Delivery pack, so the store download stays small and Play hosts the ~530 MB model for
+  free. Phones without Gemini Nano get "Download the AI coach" in Settings > AI coach and once on
+  the Trainer ("No thanks" hides it): progress, Wi-Fi wait, mobile-data confirmation, Remove.
+  The model file isn't in git (GitHub's 100 MB limit): put it at
+  `gemma_pack/src/main/assets/gemma/model.task` before `bundleRelease` (see gemma_pack/README.md).
+  USB/APK installs have no pack, so debug builds keep an import button. Gemma licence notice
+  with links in Settings, NOTICE.txt in the pack. "Report" under each AI message (Play's
+  AI-generated content policy) hides it and emails it to `reportEmail` from gradle.properties,
+  or opens the share sheet if that's blank. Checked: the bundle builds with the pack in it.
+  **Not tested through Play yet** (needs an internal testing upload).
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

@@ -109,7 +109,30 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            aiEngine?.let { Text("Written on your phone by ${it.label}. The plan itself comes from simple rules.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted) }
+            aiEngine?.let { e ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Written on your phone by ${e.label}. The plan itself comes from simple rules.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, modifier = Modifier.weight(1f))
+                    // Play's AI-generated content policy: let people report a bad reply.
+                    val ctx = LocalContext.current
+                    Text("Report", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable {
+                        val shown = note ?: aiText.orEmpty()
+                        reportAi(ctx, shown, e)
+                        aiText = null; note = null; aiEngine = null
+                    }.padding(8.dp))
+                }
+            }
+            // One-time offer: AI-written coaching on phones without Gemini Nano.
+            val nano = com.tsuyoku.ui.settings.rememberNanoStatus()
+            if (settings.aiCoach && !settings.aiOfferSeen && nano != -1 && nano != com.google.mlkit.genai.common.FeatureStatus.AVAILABLE && container.ai.gemmaModel() == null) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.08f)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Want AI-written coaching?", color = TsuyokuColors.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    com.tsuyoku.ui.settings.GemmaPackRow(compact = true, onReady = { scope.launch { container.settings.dismissAiOffer() } })
+                    Text("No thanks", color = TsuyokuColors.Muted, modifier = Modifier.clickable { scope.launch { container.settings.dismissAiOffer() } }.padding(vertical = 6.dp))
+                }
+            }
             if (!day.restDay && day.items.isNotEmpty()) {
                 Text("TODAY · ${day.minutes(restSec)} MIN", style = MaterialTheme.typography.labelLarge, color = TsuyokuColors.Muted, letterSpacing = 2.sp)
                 day.items.forEach { i ->
@@ -162,4 +185,18 @@ private fun Orb() {
     val reduce = rememberReduceMotion()
     val s = if (reduce) 1f else rememberInfiniteTransition(label = "orb").animateFloat(1f, 1.1f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "o").value
     Box(Modifier.size(34.dp).graphicsLayer { scaleX = s; scaleY = s }.shadow(18.dp, CircleShape, ambientColor = TsuyokuColors.Lime, spotColor = TsuyokuColors.Lime).clip(CircleShape).background(TsuyokuColors.Lime))
+}
+
+/** Sends a reported AI message to the developer (email, or the share sheet when none is set). */
+private fun reportAi(context: android.content.Context, text: String, engine: AiEngine) {
+    val body = "This AI coach message seemed wrong or offensive:\n\n$text\n\nModel: ${engine.label}, app ${com.tsuyoku.BuildConfig.VERSION_NAME}"
+    val email = com.tsuyoku.BuildConfig.REPORT_EMAIL
+    val intent = if (email.isNotBlank()) {
+        android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:")).apply {
+            putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(email))
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "Tsuyoku: AI message report")
+            putExtra(android.content.Intent.EXTRA_TEXT, body)
+        }
+    } else android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, body), "Report this message")
+    runCatching { context.startActivity(intent) }
 }

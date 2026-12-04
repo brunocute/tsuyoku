@@ -76,6 +76,8 @@ data class AppSettings(
     val ageLocked: Boolean = false,
     /** AI-written coach messages when the phone can run a model (rules decide the plan either way). */
     val aiCoach: Boolean = true,
+    /** The Trainer's one-time "Download the AI coach" offer was answered. */
+    val aiOfferSeen: Boolean = false,
     /** The last water amount picked on the wave slider, in ml. */
     val waterAmountMl: Int = 250,
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
@@ -112,6 +114,8 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun lockForAge() = update { AppSettings(ageLocked = true) }
 
     suspend fun setAiCoach(on: Boolean) = update { it.copy(aiCoach = on) }
+
+    suspend fun dismissAiOffer() = update { it.copy(aiOfferSeen = true) }
 
     suspend fun setUnits(u: UnitSystem) = update { it.copy(units = u) }
 

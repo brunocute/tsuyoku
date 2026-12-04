@@ -1,10 +1,17 @@
 package com.tsuyoku.ui.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,24 +22,96 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.google.android.play.core.assetpacks.model.AssetPackStatus
 import com.google.mlkit.genai.common.FeatureStatus
+import com.tsuyoku.BuildConfig
 import com.tsuyoku.appContainer
+import com.tsuyoku.trainer.AiCoach
+import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Settings > AI coach: status of Gemini Nano, importing a Gemma file, and removing it. */
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
+}
+
+/** Gemini Nano's status on this phone (-1 while checking). */
+@Composable
+fun rememberNanoStatus(): Int {
+    val ai = LocalContext.current.appContainer.ai
+    var nano by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) { nano = ai.nanoStatus() }
+    return nano
+}
+
+/**
+ * The Gemma download from Google Play: button, progress, mobile-data confirmation, Remove.
+ * [onReady] is told when the model is on the phone.
+ */
+@Composable
+fun GemmaPackRow(compact: Boolean = false, onReady: () -> Unit = {}) {
+    val context = LocalContext.current
+    val ai = context.appContainer.ai
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableIntStateOf(AssetPackStatus.UNKNOWN) }
+    var pct by remember { mutableIntStateOf(0) }
+    var hasPack by remember { mutableStateOf(true) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tick) {
+        while (true) {
+            val s = ai.packState()
+            hasPack = s != null
+            status = s?.status() ?: AssetPackStatus.UNKNOWN
+            pct = s?.transferProgressPercentage() ?: 0
+            if (status == AssetPackStatus.COMPLETED) onReady()
+            if (status !in setOf(AssetPackStatus.PENDING, AssetPackStatus.DOWNLOADING, AssetPackStatus.TRANSFERRING, AssetPackStatus.WAITING_FOR_WIFI)) break
+            delay(600)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val text = when {
+            !hasPack -> "Gemma: this install has no Play download (USB build). Install from Google Play to get it."
+            status == AssetPackStatus.COMPLETED -> "Gemma: on your phone, and in use."
+            status == AssetPackStatus.PENDING -> "Gemma: starting the download…"
+            status == AssetPackStatus.DOWNLOADING || status == AssetPackStatus.TRANSFERRING -> "Gemma: downloading, $pct%"
+            status == AssetPackStatus.WAITING_FOR_WIFI -> "Gemma: waiting for Wi-Fi."
+            status == AssetPackStatus.REQUIRES_USER_CONFIRMATION -> "Gemma: about ${AiCoach.SIZE_MB} MB over mobile data. Allow it?"
+            status == AssetPackStatus.FAILED -> "Gemma: the download didn't finish. Try again."
+            compact -> "Free, runs on your phone, about ${AiCoach.SIZE_MB} MB (Wi-Fi recommended)."
+            else -> "Gemma: not downloaded. Free, runs on your phone, about ${AiCoach.SIZE_MB} MB (Wi-Fi recommended)."
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                !hasPack -> Unit
+                status == AssetPackStatus.REQUIRES_USER_CONFIRMATION -> SecondaryButton("Allow", onClick = {
+                    context.activity()?.let { a -> scope.launch { ai.confirmMobileData(a); tick++ } }
+                }, height = 44.dp)
+                status in setOf(AssetPackStatus.NOT_INSTALLED, AssetPackStatus.CANCELED, AssetPackStatus.FAILED, AssetPackStatus.UNKNOWN) ->
+                    PrimaryButton("Download the AI coach", onClick = { scope.launch { ai.fetchPack(); tick++ } }, height = 44.dp)
+                status == AssetPackStatus.COMPLETED && !compact -> SecondaryButton("Remove (free ${AiCoach.SIZE_MB} MB)", onClick = { scope.launch { ai.removePack(); tick++ } }, height = 44.dp)
+            }
+        }
+    }
+}
+
+/** Settings > AI coach: Gemini Nano status, the Gemma download, the licence and (debug) a file import. */
 @Composable
 fun AiCoachSettings() {
     val context = LocalContext.current
     val ai = context.appContainer.ai
     val scope = rememberCoroutineScope()
     var nano by remember { mutableIntStateOf(-1) }
-    var hasGemma by remember { mutableStateOf(ai.gemmaFile.exists()) }
+    var imported by remember { mutableStateOf(ai.gemmaFile.exists()) }
     var busy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { nano = ai.nanoStatus() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -46,9 +125,10 @@ fun AiCoachSettings() {
                     tmp.renameTo(ai.gemmaFile)
                 }.getOrDefault(false)
             }
-            hasGemma = ai.gemmaFile.exists(); busy = if (ok) null else "Couldn't copy that file."
+            imported = ai.gemmaFile.exists(); busy = if (ok) null else "Couldn't copy that file."
         }
     }
+    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             "The coach's messages can be written by an AI model that runs on this phone: free, no account, nothing leaves the phone. The plan itself always comes from simple, tested rules.",
@@ -68,16 +148,23 @@ fun AiCoachSettings() {
             nano = FeatureStatus.DOWNLOADING
             scope.launch { ai.downloadNano(); nano = ai.nanoStatus() }
         }, height = 44.dp)
-        if (nano != FeatureStatus.AVAILABLE) {
-            Text(
-                if (hasGemma) "Gemma: imported, and in use." else "Gemma: not added. Download a Gemma .task file (for example Gemma 3 1B from Hugging Face, after accepting Google's licence), then import it here. About 0.5 GB.",
-                style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White,
-            )
+        if (nano != FeatureStatus.AVAILABLE && nano != -1) GemmaPackRow()
+        if (BuildConfig.DEBUG && nano != FeatureStatus.AVAILABLE) {
+            // USB test builds have no Play pack: load the same file by hand.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(if (hasGemma) "Replace Gemma file" else "Import Gemma file", onClick = { picker.launch(arrayOf("*/*")) }, height = 44.dp)
-                if (hasGemma) SecondaryButton("Remove", onClick = { ai.removeGemma(); hasGemma = false }, height = 44.dp)
+                SecondaryButton(if (imported) "Debug: replace Gemma file" else "Debug: import Gemma file", onClick = { picker.launch(arrayOf("*/*")) }, height = 44.dp)
+                if (imported) SecondaryButton("Remove", onClick = { ai.removeGemma(); imported = false }, height = 44.dp)
             }
         }
         busy?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime) }
+        // Gemma licence notice (required when the app ships Gemma).
+        Text(
+            "This app can download Gemma, an open model by Google. Gemma is provided under and subject to the Gemma Terms of Use, and its use is subject to the Gemma Prohibited Use Policy.",
+            style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Gemma Terms of Use", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable { open("https://ai.google.dev/gemma/terms") }.padding(vertical = 6.dp))
+            Text("Prohibited Use Policy", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable { open("https://ai.google.dev/gemma/prohibited_use_policy") }.padding(vertical = 6.dp))
+        }
     }
 }

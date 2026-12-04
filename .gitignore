@@ -28,3 +28,6 @@ keystore.properties
 
 # Kotlin compiler session data
 .kotlin/
+
+# Gemma model file (too big for git; see gemma_pack/README.md)
+gemma_pack/src/main/assets/gemma/model.task
