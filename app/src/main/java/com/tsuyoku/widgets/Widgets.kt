@@ -189,6 +189,7 @@ class StreakWidget : TsuWidget() {
                     Text("day streak", style = style(14.sp), maxLines = 1)
                     Text(
                         when {
+                            d.skippedToday -> "Skipped today"
                             d.restToday -> "Rest day"
                             d.nextBlock != null -> "Next: ${d.nextBlock}"
                             d.streak == 0 -> "Log a set to start"

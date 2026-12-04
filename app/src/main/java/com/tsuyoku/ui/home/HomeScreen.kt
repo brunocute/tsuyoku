@@ -326,6 +326,11 @@ fun HomeScreen(
             Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
             when {
                 timetable.blocks.isEmpty() -> PlanNote("Set your timetable.", "Blocks of activities, daily or weekly, with rest days if you like.", "Set up", onOpenTimetable)
+                todays.isEmpty() && timetable.dayKind(today) == com.tsuyoku.data.DayKind.SKIPPED -> PlanNote(
+                    "Skipped today.",
+                    "No reminders or goal today, and your streak is safe. Anything you log still counts.",
+                    "Undo",
+                ) { scope.launch { container.settings.setTimetable { it.unskip(today) } } }
                 todays.isEmpty() -> {
                     val next = timetable.nextTrainingDay(today)
                     PlanNote(
@@ -405,6 +410,19 @@ fun HomeScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 shown.items.forEach { Text(itemFact(it, dayData), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E2FF)) }
                             }
+                            // Item 20: skip just this block today (Undo in the notice).
+                            Text(
+                                "Skip today",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TsuyokuColors.Muted,
+                                modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) {
+                                    val id = shown.id
+                                    scope.launch { container.settings.setTimetable { it.skip(today, id) } }
+                                    com.tsuyoku.ui.components.Notices.undo("Skipped ${shown.title} today") {
+                                        container.appScope.launch { container.settings.setTimetable { it.unskip(today, id) } }
+                                    }
+                                },
+                            )
                             StripedProgress(blockProgress, "${(blockProgress * 100).roundToInt()}%")
                         }
                     }

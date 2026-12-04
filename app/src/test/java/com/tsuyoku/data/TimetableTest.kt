@@ -215,4 +215,38 @@ class TimetableTest {
         assertFalse(BlockItem(ItemKind.WALK).matches(ExerciseType.BRISK_WALK))
         assertTrue(BlockItem(ItemKind.BRISK_WALK).matches(ExerciseType.BRISK_WALK))
     }
+
+    @Test
+    fun skippingOneDateLeavesThePatternAlone() {
+        val day = LocalDate.of(2026, 12, 4)
+        for (t0 in listOf(
+            daily(DailyRepeat.EVERY_DAY, day), daily(DailyRepeat.ALTERNATE, day), daily(DailyRepeat.EVERY_2_DAYS, day),
+            Timetable(TimetableMode.WEEKLY, listOf(a.copy(weekdays = setOf(5)), b.copy(weekdays = setOf(5, 6)))),
+        )) {
+            val before = (0L..20L).map { t0.blocksOn(day.plusDays(it)) }
+            val t = t0.skip(day)
+            assertEquals(DayKind.SKIPPED, t.dayKind(day))
+            assertTrue(t.isRest(day)) // a day off: streak safe, no reminders
+            assertFalse(t.plans(ExerciseType.PUSH_UP, day)) // no percent box
+            assertEquals(before.drop(1), (1L..20L).map { t.blocksOn(day.plusDays(it)) }) // pattern unchanged
+            assertEquals(t0, t.unskip(day)) // Undo
+        }
+        // One block only.
+        val t = daily(DailyRepeat.EVERY_DAY, day).skip(day, "a")
+        assertEquals(listOf(b), t.blocksOn(day))
+        assertEquals(DayKind.TRAINING, t.dayKind(day))
+        assertEquals(listOf(a, b), t.scheduledOn(day))
+        // Skipping a rest day changes nothing; a future date only that date.
+        val two = daily(DailyRepeat.EVERY_2_DAYS, day)
+        assertEquals(DayKind.REST, two.skip(day.plusDays(1)).dayKind(day.plusDays(1)))
+        val later = two.skip(day.plusDays(10))
+        assertEquals(DayKind.SKIPPED, later.dayKind(day.plusDays(10)))
+        assertEquals(DayKind.TRAINING, later.dayKind(day.plusDays(12)))
+        // Streak: a skipped training day is skipped over like a rest day.
+        val active = setOf(day.minusDays(1))
+        assertEquals(1, WorkoutStats.streakDays(active, day.plusDays(1), daily(DailyRepeat.EVERY_DAY, day).skip(day)::isRest))
+        // Old files load with no skips; saved skips round-trip.
+        val s = AppSettings(timetable = later)
+        assertEquals(s, AppJson.decodeFromString(AppSettings.serializer(), AppJson.encodeToString(AppSettings.serializer(), s)))
+    }
 }

@@ -87,8 +87,8 @@ enum class DailyRepeat(val label: String) {
     EVERY_2_DAYS("Every 2 days"),
 }
 
-/** What a day is in the timetable. */
-enum class DayKind { TRAINING, REST, NONE }
+/** What a day is in the timetable. SKIPPED: it had blocks, all skipped for that date (item 20). */
+enum class DayKind { TRAINING, REST, SKIPPED, NONE }
 
 /**
  * The timetable (FIXES.md item 5). An empty one (no blocks) plans nothing and has no rest days,
@@ -103,9 +103,33 @@ data class Timetable(
     val repeat: DailyRepeat = DailyRepeat.EVERY_DAY,
     /** First day of the daily repeat (day A). Null means the epoch, so the pattern is still fixed. */
     val startEpochDay: Long? = null,
+    /**
+     * Skipped dates (item 20): epoch day to the block ids skipped that day, [WHOLE_DAY] for all
+     * of them. Only that date changes; the repeat pattern doesn't move.
+     */
+    val skips: Map<Long, Set<String>> = emptyMap(),
 ) {
-    /** Blocks on [date], in timetable order. */
-    fun blocksOn(date: LocalDate): List<TimetableBlock> = when (mode) {
+    /** Blocks on [date] that aren't skipped, in timetable order. */
+    fun blocksOn(date: LocalDate): List<TimetableBlock> = scheduledOn(date).filterNot { isSkipped(date, it.id) }
+
+    fun isSkipped(date: LocalDate, blockId: String): Boolean =
+        skips[date.toEpochDay()]?.let { WHOLE_DAY in it || blockId in it } == true
+
+    /** Skips one block ([blockId]) or, with null, the whole day. */
+    fun skip(date: LocalDate, blockId: String? = null): Timetable {
+        val d = date.toEpochDay()
+        return copy(skips = skips + (d to ((skips[d] ?: emptySet()) + (blockId ?: WHOLE_DAY))))
+    }
+
+    /** Takes a skip back (Undo): one block, or with null, everything skipped that day. */
+    fun unskip(date: LocalDate, blockId: String? = null): Timetable {
+        val d = date.toEpochDay()
+        val left = if (blockId == null) emptySet() else (skips[d] ?: emptySet()) - blockId
+        return copy(skips = if (left.isEmpty()) skips - d else skips + (d to left))
+    }
+
+    /** Blocks the pattern puts on [date], skipped or not. */
+    fun scheduledOn(date: LocalDate): List<TimetableBlock> = when (mode) {
         TimetableMode.WEEKLY -> blocks.filter { date.dayOfWeek.value in it.weekdays }
         TimetableMode.DAILY -> when (repeat) {
             DailyRepeat.EVERY_DAY -> blocks
@@ -125,11 +149,16 @@ data class Timetable(
 
     fun dayKind(date: LocalDate): DayKind = when {
         blocks.isEmpty() -> DayKind.NONE
-        blocksOn(date).isEmpty() -> DayKind.REST
+        scheduledOn(date).isEmpty() -> DayKind.REST
+        blocksOn(date).isEmpty() -> DayKind.SKIPPED
         else -> DayKind.TRAINING
     }
 
-    fun isRest(date: LocalDate): Boolean = dayKind(date) == DayKind.REST
+    /**
+     * A day off: a rest day or a skipped one. Neither breaks nor adds to the streak, sends no
+     * workout reminders and has no percent box. Logging anyway still counts.
+     */
+    fun isRest(date: LocalDate): Boolean = dayKind(date).let { it == DayKind.REST || it == DayKind.SKIPPED }
 
     /** The next day after [from] (within 14) that has blocks. */
     fun nextTrainingDay(from: LocalDate): LocalDate? =
@@ -147,6 +176,7 @@ data class Timetable(
         )
 
         val weekdayLetters = DayOfWeek.entries.map { it.name.first().toString() }
+        const val WHOLE_DAY = "*"
     }
 }
 

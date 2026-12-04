@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -153,6 +154,7 @@ fun TimetableScreen(onBack: () -> Unit) {
             if (t.blocks.isNotEmpty()) {
                 Heading("Next 14 days")
                 Preview(t, today)
+                SkipDay(t, today, change = ::change)
             }
         }
     }
@@ -203,12 +205,26 @@ private fun BlockCard(
             Column(Modifier.weight(1f).clickable(role = Role.Button, onClick = onEdit)) {
                 Text(block.title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
                 val time = block.minuteOfDay?.let { "${timeText(it, is24)} · ${block.minutes} min" } ?: "Any time"
-                val targets = block.items.mapNotNull { i -> i.targetText()?.let { "${i.label} $it" } }
-                Text((listOf(time) + targets).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                Text(time, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
             }
             SmallButton("↑", "Move up", canUp, onUp)
             SmallButton("↓", "Move down", canDown, onDown)
             SmallButton("Edit", "Edit ${block.title}", true, onEdit)
+        }
+        // Item 20: every activity's reps, seconds or distance, right on the card.
+        block.items.forEachIndexed { idx, item ->
+            val (step, first) = targetStep(item)
+            fun set(v: Int?) = onChange(block.copy(items = block.items.mapIndexed { i, it -> if (i == idx) it.copy(target = v) else it }))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(item.label, style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                SmallButton("−", "Less ${item.label}", item.target != null) { item.target?.let { set(if (it - step < step) null else it - step) } }
+                Text(
+                    item.targetText() ?: "no target",
+                    style = MaterialTheme.typography.titleSmall, color = if (item.target != null) TsuyokuColors.Lime else TsuyokuColors.Muted,
+                    textAlign = TextAlign.Center, modifier = Modifier.width(92.dp),
+                )
+                SmallButton("+", "More ${item.label}", true) { set(((item.target ?: (first - step)) + step).coerceAtMost(targetMax(item))) }
+            }
         }
         when {
             t.mode == TimetableMode.WEEKLY -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -259,6 +275,7 @@ private fun Preview(t: Timetable, today: LocalDate) {
                     val blocks = t.blocksOn(d)
                     val tag = when {
                         kind == DayKind.REST -> "Rest"
+                        kind == DayKind.SKIPPED -> "Skip"
                         t.mode == TimetableMode.DAILY && t.repeat == DailyRepeat.ALTERNATE -> t.setOn(d).name
                         else -> "${blocks.size}"
                     }
@@ -269,7 +286,7 @@ private fun Preview(t: Timetable, today: LocalDate) {
                             .then(if (i == 0) Modifier.border(1.5.dp, TsuyokuColors.Lime, Corners.Chip) else Modifier)
                             .padding(vertical = 6.dp)
                             .semantics(mergeDescendants = true) {
-                                contentDescription = "${dayLabel(d, today)}: " + if (training) blocks.joinToString(", ") { it.title } else "rest day"
+                                contentDescription = "${dayLabel(d, today)}: " + if (training) blocks.joinToString(", ") { it.title } else if (kind == DayKind.SKIPPED) "skipped" else "rest day"
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -338,7 +355,7 @@ private fun BlockEditor(block: TimetableBlock, is24: Boolean, onDismiss: () -> U
                 Choices.filter { c -> draft.items.none { it.kind == c.kind && it.exercise == c.exercise } }.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { c ->
-                            SecondaryButton(c.label, onClick = { draft = draft.copy(items = draft.items + c); picking = false }, height = 44.dp, modifier = Modifier.weight(1f))
+                            SecondaryButton(c.label, onClick = { draft = draft.copy(items = draft.items + c.copy(target = c.target ?: targetStep(c).second.takeIf { c.kind != ItemKind.WALK })); picking = false }, height = 44.dp, modifier = Modifier.weight(1f))
                         }
                         if (pair.size == 1) Box(Modifier.weight(1f))
                     }
@@ -384,4 +401,53 @@ fun Timetable.summary(): String = when {
         }
     }"
     else -> "Daily, ${repeat.label.lowercase()} · ${blocks.size} block${if (blocks.size == 1) "" else "s"}"
+}
+
+/**
+ * Item 20: skip a block or the whole day on a chosen date (today up to 8 weeks ahead), with
+ * Undo. Only that date is skipped; the repeat pattern doesn't move.
+ */
+@Composable
+private fun SkipDay(t: Timetable, today: LocalDate, change: ((Timetable) -> Timetable) -> Unit) {
+    var offset by rememberSaveable { mutableStateOf(0) }
+    val d = today.plusDays(offset.toLong())
+    Heading("Skip a day")
+    GlassCard(spacing = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(dayLabel(d, today), style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+            SmallButton("−", "Earlier day", offset > 0) { offset-- }
+            SmallButton("+", "Later day", offset < 56) { offset++ }
+        }
+        val scheduled = t.scheduledOn(d)
+        if (scheduled.isEmpty()) {
+            Text("Rest day, nothing to skip.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        } else {
+            val whole = t.blocksOn(d).isEmpty()
+            SecondaryButton(
+                if (whole) "Unskip the whole day" else "Skip the whole day",
+                onClick = {
+                    if (whole) change { it.unskip(d) } else {
+                        val before = t.skips[d.toEpochDay()]
+                        change { it.skip(d) }
+                        com.tsuyoku.ui.components.Notices.undo("Skipped ${dayLabel(d, today)}") {
+                            change { cur -> cur.copy(skips = if (before == null) cur.skips - d.toEpochDay() else cur.skips + (d.toEpochDay() to before)) }
+                        }
+                    }
+                },
+                height = 44.dp, modifier = Modifier.fillMaxWidth(),
+            )
+            scheduled.forEach { b ->
+                val skipped = t.isSkipped(d, b.id)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(b.title, style = MaterialTheme.typography.bodyMedium, color = if (skipped) TsuyokuColors.Muted else TsuyokuColors.White, modifier = Modifier.weight(1f))
+                    SmallButton(if (skipped) "Unskip" else "Skip", "${if (skipped) "Unskip" else "Skip"} ${b.title}", !(skipped && t.skips[d.toEpochDay()]?.contains(Timetable.WHOLE_DAY) == true)) {
+                        if (skipped) change { it.unskip(d, b.id) } else {
+                            change { it.skip(d, b.id) }
+                            com.tsuyoku.ui.components.Notices.undo("Skipped ${b.title}") { change { it.unskip(d, b.id) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

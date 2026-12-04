@@ -41,6 +41,7 @@ data class WidgetData(
     val place: String? = null,
     /** Today is a timetable rest day. */
     val restToday: Boolean = false,
+    val skippedToday: Boolean = false,
     /** Today's next unfinished timetable block, if any. */
     val nextBlock: String? = null,
 ) {
@@ -96,6 +97,7 @@ data class WidgetData(
                 activityKind = s.lastActivityKind,
                 place = s.weatherPlace?.name ?: weather?.city,
                 restToday = timetable.isRest(today),
+                skippedToday = timetable.dayKind(today) == com.tsuyoku.data.DayKind.SKIPPED,
                 nextBlock = next?.title,
             )
         }

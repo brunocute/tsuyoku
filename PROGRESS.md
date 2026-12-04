@@ -36,6 +36,14 @@ Resume from the first item that isn't done.
 - [x] 19. Camera auto-detect hidden: the Workout tab link is gone; the old `counter/AUTO` route
   now opens the Workout tab. No shortcut, widget, notification, timetable or favourite pointed at
   it. Detector code and tests kept; walk/run noticing unchanged.
+- [x] 20. Timetable reps and skips: each block card lists its activities with − value + right on
+  the card (reps/seconds for exercises, km for walks/runs, ml, steps); new activities start with a
+  sensible target. `Timetable.skips` (epoch day to block ids or the whole day): "Skip today" on
+  Home's block card, "Skipped today. Undo" card on Home, and "Skip a day" in the timetable (today
+  to 8 weeks ahead, whole day or one block), all with Undo. A skipped day is a day off
+  (`DayKind.SKIPPED`): no percent box, no reminders, "Skip" in the 14-day preview, "Skipped
+  today" on the streak widget, streak neither breaks nor grows; logging still counts. Pattern
+  never moves. Tests: every day, alternate, every 2 days, weekly, rest day, future date, streak.
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
