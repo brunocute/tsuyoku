@@ -72,7 +72,7 @@ object CoachPrompt {
  * installs don't include asset packs.
  */
 class AiCoach(private val context: Context) {
-    companion object { const val PACK = "gemma_pack"; const val SIZE_MB = 530 }
+    companion object { const val PACK = "gemma_pack"; const val SIZE_MB = 690 }
     private val packs by lazy { runCatching { AssetPackManagerFactory.getInstance(context) }.getOrNull() }
 
     /** The Gemma model from Play, once downloaded. */
