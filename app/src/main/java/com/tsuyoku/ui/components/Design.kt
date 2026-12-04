@@ -1,5 +1,7 @@
 package com.tsuyoku.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Brush
@@ -93,34 +95,44 @@ object Corners {
 fun Modifier.glass(shape: Shape = Corners.Card, fill: Color = TsuyokuColors.Glass): Modifier =
     clip(shape).background(fill, shape).border(1.dp, TsuyokuColors.GlassBorder, shape)
 
-private const val DIGIT_MS = 130
-/** Each changed place starts this much after the next-higher changed place. */
-private const val DIGIT_STAGGER_MS = 35
+/** One character's part in a number change (FIXES.md item 24). */
+internal data class CharMotion(val delayMs: Int, val durationMs: Int, val moves: Boolean, val zeroSlide: Boolean)
 
 /**
- * For each character of [text], how long to wait before it rolls: changed digits go from the
- * highest place to the lowest, each trailing the one before. Unchanged digits don't move.
- * Places are matched from the right.
+ * How each character of a number change moves. Leftmost place first, [STAGGER_MS] apart, each
+ * [DIGIT_MS] long. Same length: unchanged characters stay still. Different length: everything
+ * moves (old and new are each centred for their own length). A units 0 inside a larger number
+ * slides sideways from the leftmost place instead ([ZERO_MS]); a lone 0 changes like any digit.
  */
-internal fun digitDelays(previous: String, text: String): List<Int?> {
-    val shift = text.length - previous.length
-    var rank = 0
-    return text.mapIndexed { i, c ->
-        val before = previous.getOrNull(i - shift)
-        if (before == c) null else (rank++ * DIGIT_STAGGER_MS)
+internal object NumberMotion {
+    const val DIGIT_MS = 400
+    const val STAGGER_MS = 80
+    const val ZERO_MS = 550
+
+    private fun slidingZero(s: String, i: Int) = i == s.lastIndex && s[i] == '0' && s.count { it.isDigit() } > 1
+
+    /** For each character of [mine], compared with [other] (the number it replaces or is replaced by). */
+    fun plan(mine: String, other: String): List<CharMotion> {
+        val same = mine.length == other.length
+        return mine.mapIndexed { i, c ->
+            val moves = !same || other[i] != c
+            val zero = moves && slidingZero(mine, i)
+            CharMotion(i * STAGGER_MS, if (zero) ZERO_MS else DIGIT_MS, moves, zero)
+        }
     }
+
+    /** Total time for a change, so a newer change can tell whether this one is still running. */
+    fun totalMs(old: String, new: String): Int =
+        (plan(old, new) + plan(new, old)).filter { it.moves }.maxOfOrNull { it.delayMs + it.durationMs } ?: 0
 }
 
-/** Smooth in-and-out: both digits glide together, no snap at either end. */
-private val DigitGlide = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
-
-/** Units roll quickly; each higher place takes longer, so thousands roll slowest. */
-internal fun digitDurationMs(placeFromRight: Int): Int = 170 + 110 * placeFromRight.coerceAtMost(5)
+private val NumberEase = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
 /**
- * A number that rolls like a digital clock: the new digit glides in from below while the old
- * one glides out the top, in step. Units move fast and higher places progressively slower.
- * Unchanged digits stay still. Digits are matched from the right.
+ * A number that changes digit by digit (FIXES.md item 24): leftmost place first, the old digit
+ * moves down and fades out as the new one comes down from above and fades in. A units 0 inside
+ * a larger number slides in sideways from the leftmost place. Centred, tabular digits, never
+ * clipped. A change during a change starts from what's on screen, quicker, never queued.
  */
 @Composable
 fun RollingNumber(
@@ -130,87 +142,62 @@ fun RollingNumber(
     color: Color = Color.Unspecified,
 ) {
     val reduce = rememberReduceMotion()
-    val digitStyle = style.copy(lineHeight = TextUnit.Unspecified)
-    Row(modifier.semantics(mergeDescendants = true) { contentDescription = text }) {
-        val chars = text.toList()
-        chars.forEachIndexed { i, c ->
-            val place = chars.size - 1 - i
-            key(place) {
-                if (reduce) {
-                    Text(c.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false)
-                } else {
-                    val ms = digitDurationMs(place)
-                    // The text box is taller than the digits (font ascent and descent), so mask to
-                    // the digits' own band with short soft edges: the old digit fades out as it
-                    // leaves the top and the new one fades in as it rises from the bottom.
-                    var baseline by remember { mutableFloatStateOf(0f) }
-                    Box(
-                        Modifier
-                            .graphicsLayer { clip = true; compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                val h = size.height
-                                if (baseline <= 0f || h <= 0f) return@drawWithContent
-                                val em = digitStyle.fontSize.toPx()
-                                // Fully visible from just above cap height to just below the
-                                // baseline; the fades sit outside that, so resting digits are whole.
-                                val fade = em * 0.12f
-                                val top = (baseline - em * 0.80f - fade).coerceIn(0f, h)
-                                val bottom = (baseline + em * 0.03f + fade).coerceIn(top + 2 * fade, h)
-                                drawRect(
-                                    Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        top / h to Color.Transparent,
-                                        (top + fade) / h to Color.Black,
-                                        (bottom - fade) / h to Color.Black,
-                                        bottom / h to Color.Transparent,
-                                        1f to Color.Transparent,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            },
-                    ) {
-                        AnimatedContent(
-                            targetState = c,
-                            transitionSpec = {
-                                // Travel one digit height (about 70% of the text box), so the new
-                                // digit follows right behind the old one.
-                                (slideInVertically(tween(ms, easing = DigitGlide)) { (it * 0.7f).toInt() } togetherWith
-                                    slideOutVertically(tween(ms, easing = DigitGlide)) { -(it * 0.7f).toInt() })
-                                    .using(SizeTransform(clip = false))
-                            },
-                            label = "digit",
-                        ) { ch ->
-                            Text(ch.toString(), style = digitStyle, color = color, maxLines = 1, softWrap = false, onTextLayout = { baseline = it.firstBaseline })
-                        }
-                    }
-                }
-            }
+    val digitStyle = style.copy(lineHeight = TextUnit.Unspecified, fontFeatureSettings = "tnum")
+    if (reduce) {
+        Text(text, style = digitStyle, color = color, maxLines = 1, softWrap = false, modifier = modifier.semantics { contentDescription = text })
+        return
+    }
+    var shown by remember { mutableStateOf(text) }
+    var old by remember { mutableStateOf<String?>(null) }
+    val clock = remember { Animatable(0f) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(text) {
+        if (text == shown) return@LaunchedEffect
+        // Retarget: still mid-change means start from the newer number, and quicker.
+        speed = if (clock.isRunning) 0.6f else 1f
+        old = shown
+        shown = text
+        clock.snapTo(0f)
+        val total = NumberMotion.totalMs(old!!, text) * speed
+        clock.animateTo(total, tween(total.toInt(), easing = LinearEasing))
+        old = null
+    }
+    Box(modifier.semantics(mergeDescendants = true) { contentDescription = text }, contentAlignment = Alignment.Center) {
+        old?.let { o -> NumberRow(o, NumberMotion.plan(o, shown), leaving = true, clock, speed, digitStyle, color) }
+        NumberRow(shown, old?.let { NumberMotion.plan(shown, it) }, leaving = false, clock, speed, digitStyle, color)
+    }
+}
+
+@Composable
+private fun NumberRow(text: String, plan: List<CharMotion>?, leaving: Boolean, clock: Animatable<Float, *>, speed: Float, style: TextStyle, color: Color) {
+    var rowWidth by remember { mutableIntStateOf(0) }
+    Row(Modifier.onSizeChanged { rowWidth = it.width }) {
+        text.forEachIndexed { i, c ->
+            val m = plan?.getOrNull(i)
+            var w by remember { mutableIntStateOf(0) }
+            Text(
+                c.toString(), style = style, color = color, maxLines = 1, softWrap = false,
+                modifier = Modifier.onSizeChanged { w = it.width }.graphicsLayer {
+                    if (m == null) return@graphicsLayer
+                    if (!m.moves) { alpha = if (leaving) 0f else 1f; return@graphicsLayer }
+                    val raw = ((clock.value - m.delayMs * speed) / (m.durationMs * speed)).coerceIn(0f, 1f)
+                    val p = NumberEase.transform(raw)
+                    val away = if (leaving) p else 1f - p // 0 = in place, 1 = fully gone
+                    alpha = 1f - away
+                    if (m.zeroSlide) translationX = -(rowWidth - w) * away
+                    else translationY = size.height * 0.45f * (if (leaving) away else -away)
+                },
+            )
         }
     }
 }
 
 /**
- * The value to show for [target]: when it goes up, counts towards it in about ten steps so the
- * digits visibly roll; when it goes down, jumps straight there.
+ * The value to show for [target]. It used to count up in steps; now [RollingNumber] animates
+ * each change digit by digit (item 24), so this passes the value straight through.
  */
 @Composable
-fun rememberSteppedCount(target: Int, stepMs: Long = 140): Int {
-    val reduce = rememberReduceMotion()
-    var shown by remember { mutableIntStateOf(target) }
-    LaunchedEffect(target) {
-        if (reduce || target <= shown) {
-            shown = target
-            return@LaunchedEffect
-        }
-        val step = max(1, (target - shown + 9) / 10)
-        while (shown < target) {
-            delay(stepMs)
-            shown = min(target, shown + step)
-        }
-    }
-    return shown
-}
+fun rememberSteppedCount(target: Int, @Suppress("UNUSED_PARAMETER") stepMs: Long = 140): Int = target
 
 /** Glass card that groups a screen's numbers. */
 @Composable

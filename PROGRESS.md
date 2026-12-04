@@ -70,6 +70,14 @@ Resume from the first item that isn't done.
   Retest (history stays as it is). After 4 weeks and 10 sets, the setup sheet suggests a retest.
   Tests: offer order, normal, can't, skipped, retest timing, old history loads. Trainer plans
   will leave can't-yet exercises out (item 22). **Not tested on the phone yet.**
+- [x] 24. Number changes (`RollingNumber`, used for steps, counts, water, run stats, percent,
+  times): digit by digit from the leftmost place, 80 ms apart, 400 ms each; the old digit moves
+  down and fades out while the new one comes down from above and fades in. A units 0 inside a
+  larger number (6,910) slides sideways from the leftmost place in 550 ms; a lone 0 changes like
+  any digit. Centred, tabular digits, no clipping; unchanged places stay still when the length
+  is the same. A change during a change starts from the newer number, quicker, never queued.
+  Counts no longer tick up in steps first. Off with "remove animations". Tests: 0, 10, 430,
+  6,910, changing lengths, stagger. **Not checked on screen yet.**
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
