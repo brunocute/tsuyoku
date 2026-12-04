@@ -1,5 +1,7 @@
 package com.tsuyoku.water
 
+import com.tsuyoku.ui.components.dragBlur
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
@@ -104,6 +106,7 @@ fun WaterScreen() {
     var amount by rememberSaveable { mutableIntStateOf(settings.waterAmountMl) }
     // Remember the last amount, saved once the finger settles (not on every step).
     val saveAmount = remember { mutableStateOf<Int?>(null) }
+    var amountDragging by remember { mutableStateOf(false) }
     val settingsRepo = LocalContext.current.appContainer.settings
     LaunchedEffect(saveAmount.value) { saveAmount.value?.let { kotlinx.coroutines.delay(600); settingsRepo.setWaterAmount(it) } }
     var showDetails by rememberSaveable { mutableStateOf(false) }
@@ -154,12 +157,14 @@ fun WaterScreen() {
         WaveSlider(
             value = amount,
             onChange = { amount = it; saveAmount.value = it },
+            onDragging = { amountDragging = it },
             min = 50, max = 1000, step = 50,
             label = "Amount to add",
             valueText = { com.tsuyoku.data.Units.water(it) },
         )
         PrimaryButton(
             "Add ${com.tsuyoku.data.Units.water(amount)}",
+            textModifier = Modifier.dragBlur(amount, amountDragging),
             onClick = {
                 pourKey++
                 val entry = com.tsuyoku.data.WaterEntry(atMs = System.currentTimeMillis(), ml = amount)
@@ -192,12 +197,13 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
     TsuDialog(title = "Water", onDismiss = onDismiss) {
         // Goal: big centred number and the wave slider (item 25). Saved once the finger settles.
         var goal by remember(log.goalMl) { mutableIntStateOf(log.goalMl) }
+        var goalDragging by remember { mutableStateOf(false) }
         LaunchedEffect(goal) { if (goal != log.goalMl) { kotlinx.coroutines.delay(500); repo.setGoal(goal) } }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            RollingNumber(com.tsuyoku.data.Units.waterText(goal), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
+            RollingNumber(com.tsuyoku.data.Units.waterText(goal), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White, modifier = Modifier.dragBlur(goal, goalDragging))
             Text("${com.tsuyoku.data.Units.waterUnit} daily goal", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
         }
-        WaveSlider(value = goal.coerceIn(500, 5000), onChange = { goal = it }, min = 500, max = 5000, step = 250, label = "Daily water goal", valueText = { com.tsuyoku.data.Units.water(it) })
+        WaveSlider(value = goal.coerceIn(500, 5000), onChange = { goal = it }, onDragging = { goalDragging = it }, min = 500, max = 5000, step = 250, label = "Daily water goal", valueText = { com.tsuyoku.data.Units.water(it) })
         if (streak > 0) {
             Text("Goal met $streak ${if (streak == 1) "day" else "days"} in a row", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle)
         }

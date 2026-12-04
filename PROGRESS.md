@@ -11,7 +11,15 @@
   ring and TARGET text, I'm done to the break. SetAdjustTest. Weaknesses found and fixed: done
   cards showed the new target (0/1 instead of 0/19); "1 reps". Left: three buttons may be tight
   with very large fonts (checked in item 21).
-- [ ] 2. Item 28: blur only on slider-driven numbers
+- [x] 2. Item 28: RollingNumber never blurs or dims. A change mid-roll retargets with a quicker
+  roll (half the time); changes under 90 ms apart mid-roll swap cleanly, always sharp.
+  `Modifier.dragBlur(value, dragging)` (ui/components/DragBlur.kt) is used only on the water
+  amount ("Add 250 ml") and the water goal number, only while the wave slider is touched. Strength
+  follows the smoothed rate of value steps: sharp up to 6 steps/s, full at 24/s, max 4 dp, ramps in
+  over 120 ms, eases back to sharp over 200 ms after 90 ms without a new value or on lift; off with
+  "remove animations". WaveSlider reports touch via a non-consuming pointer watcher (a first try
+  with onPress broke dragging; caught on the emulator and fixed). Checked on the emulator: blur
+  visible mid-drag on "Add 650 ml", sharp at rest. DragBlurTest.
 - [ ] 3. Item 29: tiny Tsuyo
 - [ ] 4. Item 31: Goals tab (no quiz, no Learn tab)
 - [ ] 5. Local AI only (Gemini Nano removed), THIRD_PARTY_LICENSES.md, Licences screen

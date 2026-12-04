@@ -56,8 +56,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -114,9 +112,6 @@ internal data class CharMotion(
  * moves (old and new are each centred for their own length). A units 0 inside a larger number
  * slides sideways from the leftmost place instead ([ZERO_MS]); a lone 0 changes like any digit.
  */
-/** A change arriving mid-change blurs into focus over this long instead of rolling. */
-private const val BLUR_MS = 160
-
 internal object NumberMotion {
     const val DIGIT_MS = 260
     const val STAGGER_MS = 50
@@ -125,6 +120,8 @@ internal object NumberMotion {
     private fun slidingZero(s: String, i: Int) = i == s.lastIndex && s[i] == '0' && s.count { it.isDigit() } > 1
 
     const val CARRY_MS = 330
+    /** Changes closer together than this, mid-roll, swap cleanly instead of stacking rolls. */
+    const val SWAP_MS = 90L
 
     /**
      * Between a lone 0 and a number with a zero (1,110 to 0, or 0 to 1,110), the number's
@@ -181,33 +178,33 @@ fun RollingNumber(
     var old by remember { mutableStateOf<String?>(null) }
     val clock = remember { Animatable(0f) }
     var speed by remember { mutableFloatStateOf(1f) }
-    // When the last change will be over (wall clock), and a blur for changes too quick to roll.
+    // Item 28: never blurred or dimmed here (slider-driven numbers add Modifier.dragBlur).
+    // A change mid-change retargets with a quicker roll; changes arriving very fast swap cleanly.
     val busyUntil = remember { longArrayOf(0L) }
-    val blur = remember { Animatable(0f) }
+    val lastAt = remember { longArrayOf(0L) }
     LaunchedEffect(text) {
         if (text == shown) return@LaunchedEffect
-        if (System.currentTimeMillis() < busyUntil[0]) {
-            // So fast the digits would overlap: no roll, the new number just comes into focus.
+        val now = android.os.SystemClock.uptimeMillis()
+        val busy = now < busyUntil[0]
+        val rapid = now - lastAt[0] < NumberMotion.SWAP_MS
+        lastAt[0] = now
+        if (busy && rapid) {
             old = null
             shown = text
-            busyUntil[0] = System.currentTimeMillis() + BLUR_MS
-            blur.snapTo(1f)
-            blur.animateTo(0f, tween(BLUR_MS, easing = LinearEasing))
+            busyUntil[0] = now + NumberMotion.SWAP_MS
             return@LaunchedEffect
         }
-        blur.snapTo(0f)
-        speed = 1f
+        speed = if (busy) 0.5f else 1f
         old = shown
         shown = text
         clock.snapTo(0f)
         val total = NumberMotion.totalMs(old!!, text) * speed
-        busyUntil[0] = System.currentTimeMillis() + total.toLong()
+        busyUntil[0] = now + total.toLong()
         clock.animateTo(total, tween(total.toInt(), easing = LinearEasing))
         old = null
     }
     Box(
-        modifier.semantics(mergeDescendants = true) { contentDescription = text }
-            .then(if (blur.value > 0f) Modifier.blur((6 * blur.value).dp, BlurredEdgeTreatment.Unbounded).graphicsLayer { alpha = 1f - 0.5f * blur.value } else Modifier),
+        modifier.semantics(mergeDescendants = true) { contentDescription = text },
         contentAlignment = Alignment.Center,
     ) {
         // Where each digit sits on screen, so a carried zero can slide from its old place.
@@ -296,6 +293,8 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     height: Dp = 54.dp,
+    /** For the label only (for example [dragBlur] when a slider drives the number in it). */
+    textModifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     PressHaptic(interaction)
@@ -311,7 +310,7 @@ fun PrimaryButton(
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = TsuyokuColors.Ink, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = TsuyokuColors.Ink, textAlign = TextAlign.Center, modifier = textModifier)
     }
 }
 

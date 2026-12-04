@@ -24,6 +24,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -55,11 +58,22 @@ fun WaveSlider(
     label: String,
     valueText: (Int) -> String,
     modifier: Modifier = Modifier,
+    /** True while a finger is on the slider (for [dragBlur] on the number it drives). */
+    onDragging: (Boolean) -> Unit = {},
 ) {
     val view = LocalView.current
     val reduce = rememberReduceMotion()
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
+    val report by rememberUpdatedState(onDragging)
+    // A press and a drag are separate gestures (a drag cancels the press), so track both.
+    val touch = remember { booleanArrayOf(false, false) }
+    fun touching(press: Boolean? = null, drag: Boolean? = null) {
+        val before = touch[0] || touch[1]
+        press?.let { touch[0] = it }; drag?.let { touch[1] = it }
+        val now = touch[0] || touch[1]
+        if (now != before) report(now)
+    }
     val bars = 33
     val target = (value - min).toFloat() / (max - min) * (bars - 1)
     val pos by animateFloatAsState(target, if (reduce) spring(stiffness = 100_000f) else spring(dampingRatio = 0.8f, stiffness = 900f), label = "wave")
@@ -77,9 +91,22 @@ fun WaveSlider(
     Canvas(
         modifier.fillMaxWidth().height(72.dp)
             .graphicsLayer { translationX = shake.value * density }
+            // Finger down / up, watched without consuming anything (taps and drags still work).
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touching(press = true)
+                    do { val e = awaitPointerEvent(PointerEventPass.Initial) } while (e.changes.any { it.pressed })
+                    touching(press = false)
+                }
+            }
             .pointerInput(Unit) { detectTapGestures { pick(it.x) } }
             // Horizontal drags are consumed here, so a pager behind never swipes while dragging.
-            .pointerInput(Unit) { detectHorizontalDragGestures { ch, _ -> ch.consume(); pick(ch.position.x) } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { touching(drag = true) }, onDragEnd = { touching(drag = false) }, onDragCancel = { touching(drag = false) },
+                ) { ch, _ -> ch.consume(); pick(ch.position.x) }
+            }
             .semantics {
                 contentDescription = label
                 stateDescription = valueText(value)
