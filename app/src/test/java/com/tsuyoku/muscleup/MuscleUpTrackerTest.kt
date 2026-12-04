@@ -46,7 +46,7 @@ class MuscleUpTrackerTest {
     @Test
     fun countsHangToTopToHang() {
         val h = Harness()
-        h.feed(pose(0.0), 20)
+        h.feed(pose(0.0), 60)
         repeat(3) {
             h.move(0.0, 1.0, 20); h.feed(pose(1.0), 6); h.move(1.0, 0.0, 20); h.feed(pose(0.0), 8)
         }
@@ -56,7 +56,7 @@ class MuscleUpTrackerTest {
     @Test
     fun pullUpWithoutTurnoverDoesNotCount() {
         val h = Harness()
-        h.feed(pose(0.0), 20)
+        h.feed(pose(0.0), 60)
         repeat(3) { h.move(0.0, 0.5, 15); h.move(0.5, 0.0, 15); h.feed(pose(0.0), 6) }
         assertEquals(0, h.tracker.count)
     }
@@ -64,7 +64,7 @@ class MuscleUpTrackerTest {
     @Test
     fun noLockoutOnTopDoesNotCount() {
         val h = Harness()
-        h.feed(pose(0.0), 20)
+        h.feed(pose(0.0), 60)
         // Reach the top region but stay bent (t = 0.8 keeps the elbows out).
         repeat(2) { h.move(0.0, 0.8, 20); h.feed(pose(0.8), 6); h.move(0.8, 0.0, 20); h.feed(pose(0.0), 6) }
         assertEquals(0, h.tracker.count)
@@ -107,7 +107,7 @@ class MuscleUpTrackerTest {
     fun sideViewWithOneArmCounts() {
         val h = Harness()
         fun side(t: Double) = pose(t).filterKeys { it in setOf(Landmarks.LEFT_SHOULDER, Landmarks.LEFT_ELBOW, Landmarks.LEFT_WRIST) }
-        h.feed(side(0.0), 20)
+        h.feed(side(0.0), 60)
         repeat(2) { for (i in 1..20) h.feed(side(i / 20.0)); h.feed(side(1.0), 6); for (i in 19 downTo 0) h.feed(side(i / 20.0)); h.feed(side(0.0), 8) }
         assertEquals(2, h.tracker.count)
     }
@@ -115,7 +115,7 @@ class MuscleUpTrackerTest {
     @Test
     fun jointsHiddenByTheBarMidRepStillCount() {
         val h = Harness()
-        h.feed(pose(0.0), 20)
+        h.feed(pose(0.0), 60)
         h.move(0.0, 0.45, 9)
         h.feed(emptyMap(), 12) // ~400 ms with nothing visible during the turnover
         h.move(0.6, 1.0, 8); h.feed(pose(1.0), 6); h.move(1.0, 0.0, 20); h.feed(pose(0.0), 8)
@@ -133,7 +133,7 @@ class MuscleUpTrackerTest {
     @Test
     fun swingingWhileHangingNeverCounts() {
         val h = Harness()
-        h.feed(pose(0.0), 20)
+        h.feed(pose(0.0), 60)
         repeat(6) { for (i in 0..30) h.feed(pose(0.08 + 0.08 * kotlin.math.sin(i / 30.0 * 2 * Math.PI))) }
         assertEquals(0, h.tracker.count)
     }
@@ -143,7 +143,7 @@ class MuscleUpTrackerTest {
         // Standing under the bar holding it, jump straight to support, then let go and land.
         val h = Harness()
         repeat(3) {
-            h.feed(pose(0.0), 20)
+            h.feed(pose(0.0), 60)
             h.move(0.0, 1.0, 5); h.feed(pose(1.0), 10)
             h.feed(standing(false), 20) // hands off the bar, down by the sides
         }
@@ -171,7 +171,7 @@ class MuscleUpTrackerTest {
         val events = mutableListOf<com.tsuyoku.exercise.TrackerEvent>()
         var t = 0L
         fun f(p: Map<Int, Keypoint>) { h.tracker.onFrame(PoseFrame(600, 900, p, t, PoseModel.ACCURATE, null)).event?.let(events::add); t += 33 }
-        repeat(20) { f(pose(0.0)) }
+        repeat(60) { f(pose(0.0)) }
         // Reach the bar but drop back without locking out on top.
         for (i in 1..20) f(pose(0.62 * i / 20)); repeat(6) { f(pose(0.62)) }; for (i in 19 downTo 0) f(pose(0.62 * i / 20)); repeat(8) { f(pose(0.0)) }
         assertEquals(0, h.tracker.count)

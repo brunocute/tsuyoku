@@ -33,7 +33,7 @@ class BodyweightTrackersTest {
     }
 
     private fun reps(r: Run, top: Double, bottom: Double, n: Int, pose: (Double) -> Map<Int, Keypoint>) {
-        r.feed(pose(top), 10)
+        r.feed(pose(top), 40)
         repeat(n) { r.sweep(top, bottom, 18, pose); r.feed(pose(bottom), 4); r.sweep(bottom, top, 18, pose); r.feed(pose(top), 6) }
     }
 

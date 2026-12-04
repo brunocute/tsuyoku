@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * Shared plumbing for bodyweight exercises defined by two positions (start → target → start):
  * subclasses turn a pose into a [Reading]; this runs the [CycleCounter] and builds the update.
  */
-abstract class TwoPositionTracker(cycle: CycleConfig) : ExerciseTracker {
+abstract class TwoPositionTracker(cycle: CycleConfig, steadyBand: Double = 8.0) : ExerciseTracker {
     /** What one frame shows. [blocker] explains why the target can't count right now (e.g. "bend your knees"). */
     protected data class Reading(
         val atStart: Boolean,
@@ -29,9 +29,17 @@ abstract class TwoPositionTracker(cycle: CycleConfig) : ExerciseTracker {
         val anchor: Int,
         val debug: List<String>,
         val blocker: String? = null,
+        /** Lenient start check for the first, held start (null = same as [atStart]). */
+        val startPose: Boolean? = null,
+        /** The value calibrated while the start is held (null = [value]). */
+        val startValue: Double? = null,
     )
 
-    private val counter = CycleCounter(cycle)
+    private val counter = CycleCounter(cycle, steadyBand)
+    /** This person's start value, measured while they held the start (null until then). */
+    protected val calibration: Double? get() = counter.hold.calibration
+    /** Joint sets, any one of which is enough, for saying exactly what is out of frame. */
+    protected open val requiredJoints: List<List<Int>> = emptyList()
     override val count get() = counter.count
     override val betaNote: String? = "BETA counter: confirm it counts right on your phone"
 
@@ -52,7 +60,8 @@ abstract class TwoPositionTracker(cycle: CycleConfig) : ExerciseTracker {
     override fun onFrame(frame: PoseFrame): TrackerUpdate {
         val r = read(frame)
         val before = counter.phase
-        val event = when (val e = counter.update(r?.atStart, r?.atTarget, frame.timestampMs)) {
+        val event = when (val e = counter.update(r?.atStart, r?.atTarget, frame.timestampMs, r?.startPose ?: r?.atStart, r?.startValue ?: r?.value)) {
+            CycleEvent.Ready -> TrackerEvent.ready()
             is CycleEvent.Counted -> { onCounted(); TrackerEvent.Counted(e.count, countedMessage(e.count), e.durationMs) }
             CycleEvent.Incomplete -> TrackerEvent.Feedback(incompleteMessage(), rejected = true)
             CycleEvent.TrackingLost -> { resetSignals(); TrackerEvent.Feedback("Tracking lost, rep in progress discarded") }
@@ -67,10 +76,10 @@ abstract class TwoPositionTracker(cycle: CycleConfig) : ExerciseTracker {
         }
         val status = when {
             frame.keypoints.isEmpty() -> "No person detected"
-            r == null -> notVisibleStatus
+            r == null -> com.tsuyoku.exercise.FrameCheck.describe(frame, requiredJoints, 0.5f) ?: notVisibleStatus
             r.blocker != null && counter.phase == CyclePhase.READY -> r.blocker
             else -> extraStatus() ?: when (counter.phase) {
-                CyclePhase.WAITING_FOR_START -> startStatus
+                CyclePhase.WAITING_FOR_START -> if ((counter.startProgress ?: 0f) > 0f) "Good, hold that position" else startStatus
                 CyclePhase.READY -> goStatus
                 CyclePhase.TARGET_REACHED -> returnStatus
             }
@@ -78,7 +87,7 @@ abstract class TwoPositionTracker(cycle: CycleConfig) : ExerciseTracker {
         return TrackerUpdate(
             count = counter.count,
             phaseLabel = when (counter.phase) {
-                CyclePhase.WAITING_FOR_START -> "READY?"
+                CyclePhase.WAITING_FOR_START -> if (counter.startProgress != null) "HOLD STILL" else "READY?"
                 CyclePhase.READY -> "GO"
                 CyclePhase.TARGET_REACHED -> "BACK UP"
             },
@@ -91,10 +100,13 @@ abstract class TwoPositionTracker(cycle: CycleConfig) : ExerciseTracker {
             event = event,
             highlight = r?.let { Highlight(it.chains, tone, "${it.value.roundToInt()}°", it.anchor) },
             gauge = r?.let { Gauge(it.value, it.raw, 180.0, it.marks, tone) },
-            debugLines = r?.debug.orEmpty(),
+            debugLines = r?.debug.orEmpty() + listOfNotNull(calibration?.let { "your start ${it.roundToInt()}" }),
+            startProgress = counter.startProgress,
             trace = "value=${r?.value?.roundToInt()} start=${r?.atStart} target=${r?.atTarget} phase=${counter.phase} n=${counter.count}",
         )
     }
+
+    override fun skipStartHold() = counter.hold.skip()
 
     override fun reset() {
         counter.reset()

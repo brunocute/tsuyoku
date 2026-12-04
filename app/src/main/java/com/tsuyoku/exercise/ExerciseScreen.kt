@@ -182,6 +182,7 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
     val pop = remember { Animatable(1f) }
     val flash = remember { Animatable(0f) }
     val shake = remember { Animatable(0f) }
+    val ready = remember { Animatable(0f) }
     LaunchedEffect(viewModel) {
         viewModel.signals.collect { signal ->
             when (signal) {
@@ -204,6 +205,10 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
                     })
                 }
                 is CounterSignal.Saved -> if (signal.reps > 0) Haptics.confirm(view)
+                CounterSignal.Ready -> {
+                    if (!state.muted) ReadyChime.play()
+                    launch { ready.snapTo(1f); ready.animateTo(0f, tween(1100)) }
+                }
             }
         }
     }
@@ -259,6 +264,14 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
             previewTransform = { previewView?.outputTransform },
             modifier = Modifier.fillMaxSize(),
         )
+        // Setup step: the start pose's outline until it has been held, then "Ready".
+        StartGuide(
+            type = state.type,
+            progress = if (update == null) 0f else update.startProgress,
+            mirrored = lensFacing == CameraSelector.LENS_FACING_FRONT,
+            modifier = Modifier.safeDrawingPadding(),
+        )
+        ReadyFlash(ready.value)
 
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
             Column(Modifier.align(Alignment.TopStart)) {

@@ -166,6 +166,8 @@ class AutoTracker(private val strictness: Strictness, private val confirmMs: Lon
         val c = candidate
         if (c != null && frame.timestampMs - candidateSince >= confirmMs) {
             val tracker = trackerFor(c, strictness)
+            // The detector has watched you exercise for a while: no extra hold before counting.
+            tracker.skipStartHold()
             var last: TrackerUpdate? = null
             val frames = buffer.toList()
             buffer.clear()

@@ -111,12 +111,16 @@ class PushUpFeatureExtractor(
 
         // Prefer the torso on the tracked side, fall back to the other side.
         val sides = listOfNotNull(side, side?.opposite()).ifEmpty { BodySide.entries }
-        val tilt = sides.firstNotNullOfOrNull { s ->
-            val shoulder = points[Landmarks.shoulder(s)]
-            val hip = points[Landmarks.hip(s)]
-            if (shoulder != null && hip != null &&
-                shoulder.likelihood >= minLikelihood && hip.likelihood >= minLikelihood
-            ) torsoTiltDegrees(shoulder, hip) else null
+        // Shoulder→hip first. When the hips are hidden (close to the phone, or cut off by the
+        // picture edge), the shoulder→knee or shoulder→ankle line tells push-up position from
+        // standing just as well, so the start isn't blocked by a hidden hip.
+        fun ok(id: Int) = points[id]?.takeIf { it.likelihood >= minLikelihood }
+        val tilt = listOf(Landmarks::hip, Landmarks::knee, Landmarks::ankle).firstNotNullOfOrNull { lower ->
+            sides.firstNotNullOfOrNull { s ->
+                val shoulder = ok(Landmarks.shoulder(s))
+                val other = ok(lower(s))
+                if (shoulder != null && other != null) torsoTiltDegrees(shoulder, other) else null
+            }
         }
 
         return FrameFeatures(arm, tilt, tilt?.let { it <= maxTorsoTiltDeg })

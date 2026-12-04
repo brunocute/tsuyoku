@@ -52,6 +52,8 @@ data class ExerciseUiState(
 sealed interface CounterSignal {
     data class Rep(val count: Int) : CounterSignal
     data object NotCounted : CounterSignal
+    /** The start position was held: the screen flashes "Ready" and chimes. */
+    data object Ready : CounterSignal
     data class Saved(val reps: Int) : CounterSignal
 }
 
@@ -239,6 +241,10 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
             is TrackerEvent.Feedback -> {
                 lastFeedback = event.message
                 if (event.rejected) _signals.tryEmit(CounterSignal.NotCounted)
+                if (event.ready) {
+                    if (!muted) speaker.speak("Ready")
+                    _signals.tryEmit(CounterSignal.Ready)
+                }
             }
             null -> Unit
         }

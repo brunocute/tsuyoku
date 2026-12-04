@@ -8,6 +8,7 @@ import com.tsuyoku.exercise.Gauge
 import com.tsuyoku.exercise.Highlight
 import com.tsuyoku.exercise.PoseFrame
 import com.tsuyoku.exercise.PoseSignals
+import com.tsuyoku.exercise.StartHold
 import com.tsuyoku.exercise.Tone
 import com.tsuyoku.exercise.TrackerEvent
 import com.tsuyoku.exercise.TrackerUpdate
@@ -26,13 +27,20 @@ data class MuscleUpConfig(
     val smoothingTimeConstantMs: Double = 80.0,
     /** Frames to confirm a phase, tracking gap allowed (the bar hides joints mid-rep), minimum rep time. */
     val cycle: CycleConfig = CycleConfig(minRepDurationMs = 700),
+    /**
+     * Lowest elbow accepted as a straight-arm hang to start. The angle held during that hang
+     * calibrates "straight" for the rest of the set (hang and lockout on top), within this floor
+     * and [extendedDeg], so Strict's 155 doesn't block the start when this camera reads less.
+     */
+    val hangFloorDeg: Double = 130.0,
+    val startToleranceDeg: Double = 10.0,
 ) {
     companion object {
         /** Lockout and shoulders-above-bar per strictness (NEXT.md). */
         fun forLevel(level: Strictness): MuscleUpConfig = when (level) {
-            Strictness.RELAXED -> MuscleUpConfig(extendedDeg = 135.0, topShouldersAbove = 0.2)
+            Strictness.RELAXED -> MuscleUpConfig(extendedDeg = 135.0, topShouldersAbove = 0.2, startToleranceDeg = StartHold.toleranceDeg(level))
             Strictness.STANDARD -> MuscleUpConfig()
-            Strictness.STRICT -> MuscleUpConfig(extendedDeg = 155.0, topShouldersAbove = 0.4)
+            Strictness.STRICT -> MuscleUpConfig(extendedDeg = 155.0, topShouldersAbove = 0.4, startToleranceDeg = StartHold.toleranceDeg(level))
         }
     }
 }
@@ -71,6 +79,7 @@ class MuscleUpTracker(internal val config: MuscleUpConfig = MuscleUpConfig()) : 
     private val elbowSmoother = AngleSmoother(config.smoothingTimeConstantMs)
     private val shoulderSmoother = AngleSmoother(config.smoothingTimeConstantMs)
     private val barLock = BarLock()
+    private val hold = StartHold(steadyBand = 8.0)
 
     override var count = 0
         private set
@@ -124,14 +133,24 @@ class MuscleUpTracker(internal val config: MuscleUpConfig = MuscleUpConfig()) : 
         }
 
         // Elbow unknown (hidden) counts as not straight, so a lockout must be seen.
-        val straight = elbow != null && elbow >= config.extendedDeg
-        if (rel != null) {
+        val straightDeg = StartHold.calibrateHigh(config.extendedDeg, hold.calibration, config.startToleranceDeg, config.hangFloorDeg)
+        val straight = elbow != null && elbow >= straightDeg
+        var justReady = false
+        if (rel != null && elbow != null) {
+            justReady = hold.update(elbow >= config.hangFloorDeg && rel >= config.hangHandsAbove, elbow, t)
+        } else hold.unseen(t)
+        if (justReady && phase == MuscleUpPhase.NO_BAR) {
+            toPhase(MuscleUpPhase.HANG)
+            candidate = null; candidateFrames = 0
+            event = TrackerEvent.ready()
+        } else if (rel != null) {
             peak = minOf(peak, rel)
             val hanging = straight && rel >= config.hangHandsAbove
             val atBar = rel <= TRANSITION_AT
             val inSupport = straight && rel <= -config.topShouldersAbove
             val next: MuscleUpPhase? = when (phase) {
-                MuscleUpPhase.NO_BAR -> if (hanging) MuscleUpPhase.HANG else null
+                // The first hang needs the one-second hold above; after brief tracking loss it's remembered.
+                MuscleUpPhase.NO_BAR -> if (hanging && hold.accepted) MuscleUpPhase.HANG else null
                 MuscleUpPhase.HANG -> if (rel < config.hangHandsAbove - PULL_START) MuscleUpPhase.PULL else null
                 MuscleUpPhase.PULL -> when {
                     atBar -> MuscleUpPhase.TRANSITION
@@ -165,7 +184,9 @@ class MuscleUpTracker(internal val config: MuscleUpConfig = MuscleUpConfig()) : 
         }
         val status = when {
             p.isEmpty() -> "No person detected"
-            !measurable -> "Shoulders and hands must be in frame"
+            !measurable -> com.tsuyoku.exercise.FrameCheck.describe(frame, PoseSignals.bothArms, lk)
+                ?: "Shoulders and hands must be in frame"
+            phase == MuscleUpPhase.NO_BAR && hold.progress > 0f -> "Good, keep hanging still"
             phase == MuscleUpPhase.NO_BAR -> "Hang still from the bar with straight arms to start"
             phase == MuscleUpPhase.HANG -> "Pull, turn over, lock out on top"
             phase == MuscleUpPhase.PULL -> "Pull higher, get your chest to the bar"
@@ -177,12 +198,13 @@ class MuscleUpTracker(internal val config: MuscleUpConfig = MuscleUpConfig()) : 
         fun num(v: Double?) = v?.let { "%.2f".format(it) } ?: "–"
         return TrackerUpdate(
             count = count,
-            phaseLabel = phase.label,
+            phaseLabel = if (phase == MuscleUpPhase.NO_BAR && hold.progress > 0f) "HOLD STILL" else phase.label,
+            startProgress = if (phase == MuscleUpPhase.NO_BAR && !hold.accepted) hold.progress else null,
             phaseTone = tone,
             status = status,
             event = event,
             highlight = Highlight(PoseSignals.bothArms, tone, elbow?.let { "${it.roundToInt()}°" }, Landmarks.LEFT_ELBOW),
-            gauge = Gauge(elbow, elbowRaw, 180.0, listOf(config.extendedDeg), tone),
+            gauge = Gauge(elbow, elbowRaw, 180.0, listOf(straightDeg), tone),
             debugLines = listOf(
                 "phase       $phase  bar ${if (barLock.locked) "locked" else "–"}",
                 "elbow smth  ${deg(elbow)} (≥ ${deg(config.extendedDeg)})",
@@ -224,12 +246,15 @@ class MuscleUpTracker(internal val config: MuscleUpConfig = MuscleUpConfig()) : 
         phase = next
     }
 
+    override fun skipStartHold() = hold.skip()
+
     override fun reset() {
         count = 0
         resetTracking()
     }
 
     override fun resetTracking() {
+        hold.reset()
         barLock.release()
         elbowSmoother.reset()
         shoulderSmoother.reset()

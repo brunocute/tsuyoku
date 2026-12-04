@@ -1,5 +1,99 @@
 # Progress
 
+## Fixes after the overnight build (design/FIXES.md)
+Resume from the first item that isn't done.
+
+- [x] 1. Camera trackers: start position
+- [ ] 2. Walk, brisk walk and run with the map
+- [ ] 3. Lock screen during a run or walk, and the finish animation
+- [ ] 4. Daybreak ending: "Tap to continue"
+- [ ] 5. Timetable with blocks
+- [ ] 6. Weather: manual location
+- [ ] 7. Icons: refresh and cog
+- [ ] MORNING.md
+
+### 1. Start position (camera trackers)
+**Research (summary).** Nothing was copied from any project; only common ideas are used.
+- Google's [ML Kit pose classification guide](https://developers.google.com/ml-kit/vision/pose-detection/classifying-poses)
+  and [MediaPipe pose classification](https://chuoling.github.io/mediapipe/solutions/pose_classification.html):
+  count reps from per-pose class scores, smooth them over time (EMA) and use separate enter and exit
+  thresholds (hysteresis). Their classifier needs about 100 labelled samples per pose class. We
+  don't have that from your phone, so the counters keep joint-angle rules with the same
+  smoothing, hysteresis and debouncing ideas.
+- Camera workout apps: [Form Coach](https://apps.apple.com/app/id6770110788) shows a framing box
+  and an "I can see you" meter, turns its framing dots green when you're in frame, and starts
+  the set when you hold still. [RepSquad](https://apps.apple.com/us/app/-/id6756504196) asks for
+  a side view and counts down before starting. [Reptivity](https://apps.apple.com/us/app/reptivity/id6443751070)
+  starts after a delay. A [home fitness guide](https://pressbooks.cuny.edu/homefitness/chapter/camera-based-fitness-workouts/)
+  says to keep your head and feet in frame through the whole movement and not to stand in front of
+  a bright window.
+- Open-source counters, e.g. [FormCheck](https://github.com/ctsc/FormCheck) (a state machine with
+  hysteresis) and others on GitHub. Several have no licence stated, so no code was reused from any
+  of them. The ideas used here (hysteresis, smoothing, hold to start) are standard practice.
+
+**Audit: causes found, each with a test that failed on the old code (exercise/StartPoseTest,
+StrictnessTest):**
+1. **Strictness also gated the start.** Strict push-ups needed 150° just to start, pull-ups a 145°
+   hang, muscle-ups 155°, dips 160°. From a phone on the floor, a real lockout reads lower (your
+   phone's earlier log showed 145-165°), so Strict could never start.
+2. **Start accepted after 2 frames.** There was no steadiness check, and after 1.5-2 s of tracking
+   loss the start was forgotten.
+3. **Push-up position check used only shoulder→hip.** With the hips hidden or cut off by the
+   picture edge (common close to the phone), the start was never accepted.
+4. **Leg/arm side picked per frame by likelihood** (squats, sit-ups, bridges, wall sit, dips,
+   plank). ML Kit guesses the hidden far limb and often scores it as high, so the angle flipped to
+   the ghost limb.
+5. **Timers paused on one bad frame** (plank, wall sit) and said "Timer paused".
+6. **Vague framing messages** ("Turn side-on…") that didn't say which part was out of frame.
+7. **High knees counted a lift from a single frame**, so one landmark glitch could count.
+
+**What changed (all camera exercises):**
+- **Hold to start.** The start position must be held steadily for about 1 s. Short glitches
+  (up to 0.3 s) don't restart the hold, but moving through the pose does. Then a big "Ready"
+  shows on screen, a chime plays and "Ready" is spoken (all silent when muted).
+- **Calibrated to you, within safe limits.** The start pose is judged by a lenient floor (push-ups
+  130°, pull-up hang 115° and a shoulder gap clear of the top, muscle-up hang 130°, dips 135°,
+  standing knee 150°, sit-up torso 35°, bridge hips 142°). The angle you held becomes your own
+  "back at the start" mark, lowered from the level's threshold to just under your start (Relaxed
+  15°, Standard 10°, Strict 6° below), never below that floor. With a full lockout the level's
+  threshold applies unchanged. Strictness still judges depth, height and the lockout between
+  reps relative to your start.
+- **Kept through tracking loss.** After a short loss the rep in progress is still dropped
+  (1.5-2 s, as before), but your start is remembered for 5 s, so you carry on without another
+  hold.
+- **Setup step on the camera screen:** an outline of the start pose for that exercise (push-up,
+  plank, lying, hanging, dip support, wall sit, side or front standing) in a dashed frame that
+  fills with lime as you hold. The status line says exactly what's wrong, for example "Your
+  feet are out of frame. Move the phone back or tilt it down". Joints on the very edge of the
+  picture count as cut off. The guide fades away once counting starts.
+- **Push-ups:** if the hips are hidden, the shoulder→knee or shoulder→ankle line decides
+  push-up position instead.
+- **Sides:** the limb facing the camera (nearer by ML Kit's depth) is kept. It only switches when
+  the other side has been clearly nearer for 8 frames, or when the current side disappears.
+- **Timers** (plank, wall sit) start after the 1 s hold, and that second is counted. They only
+  say "Timer paused" after 0.4 s of broken form.
+- **High knees:** a lift needs 2 frames, and counting starts after standing still for 1 s.
+- **Auto-detect** skips the hold, since the camera has already watched you exercise for 1.5 s,
+  and keeps the early reps. If you pick an exercise by hand, the hold applies.
+- The debug panel shows "your top" (the calibrated angle).
+- Tests: 203 unit tests pass. Existing tests now hold the start for over a second. New
+  must-not-count cases: reps started without ever pausing at the top count 0, and a 6 s absence
+  needs a new hold. The strictness tests now check the return-to-top threshold after a full start,
+  plus the new "camera reads less than a textbook lockout" cases.
+
+**Not tested on your phone or on real footage.** I have no licensed footage, so none was added.
+To check these fixes, please record and send:
+1. **Push-ups at Strict**, phone on the floor 2 m to your side, landscape. Hold the top for 2 s,
+   then do 5 reps. Make a second clip with the phone closer (about 1.2 m) so your hips are at the
+   edge of the picture.
+2. **Pull-ups at Strict**, phone 2-3 m in front of the bar, angled up. Hang still for 2 s, then
+   do 5 reps.
+3. **Clips that must count 0:** walking past the phone, and push-ups started with no pause at
+   the top.
+Run each through "Test with a video" and use "Export pose trace". Name the files
+`push_up__count5__strict_floor.csv` and so on, and put them in `app/src/test/resources/posetraces/`.
+They then run as tests automatically.
+
 ## Overnight checklist (design/OVERNIGHT.md)
 Resume from the first item that isn't done.
 

@@ -77,7 +77,7 @@ class PullUpTrackerTest {
     @Test
     fun countsFullPullUps() {
         val h = Harness()
-        h.feed(hangPose(0.0), 20)
+        h.feed(hangPose(0.0), 60)
         repeat(3) { h.rep() }
         assertEquals(3, h.tracker.count)
     }
@@ -85,7 +85,7 @@ class PullUpTrackerTest {
     @Test
     fun headBelowHandsIsNotARep() {
         val h = Harness()
-        h.feed(hangPose(0.0), 20)
+        h.feed(hangPose(0.0), 60)
         repeat(2) { h.rep(top = 0.4) } // nose stays below the wrists
         assertEquals(0, h.tracker.count)
         assertTrue(h.events.any { it is TrackerEvent.Feedback && it.message.startsWith("Not counted") })
@@ -94,7 +94,7 @@ class PullUpTrackerTest {
     @Test
     fun notLockingOutAtTheBottomDoesNotCount() {
         val h = Harness()
-        h.feed(hangPose(0.0), 20)
+        h.feed(hangPose(0.0), 60)
         h.move(0.0, 1.0, 20); h.move(1.0, 0.5, 20); h.move(0.5, 1.0, 20) // never back to straight arms
         assertEquals(0, h.tracker.count)
         h.move(1.0, 0.0, 20); h.feed(hangPose(0.0), 8)
@@ -129,7 +129,7 @@ class PullUpTrackerTest {
         h.move(0.0, 1.0, 8); h.move(1.0, 0.0, 8)
         assertEquals(0, h.tracker.count)
         // ...but once hanging, reps count.
-        h.feed(hangPose(0.0), 20)
+        h.feed(hangPose(0.0), 60)
         h.rep()
         assertEquals(1, h.tracker.count)
     }
@@ -137,7 +137,7 @@ class PullUpTrackerTest {
     @Test
     fun chinAtBarAndSoftLockoutCount() {
         val h = Harness()
-        h.feed(hangPose(0.2), 20)
+        h.feed(hangPose(0.2), 60)
         // Nose stops 0.1 shoulder-widths below the hands; elbows only open to ~144° at the bottom.
         repeat(3) { h.rep(top = 0.69, bottom = 0.2) }
         assertEquals(3, h.tracker.count)
@@ -148,7 +148,7 @@ class PullUpTrackerTest {
         val h = Harness()
         var k = 0
         fun jittered(lift: Double) = hangPose(lift, wristJitter = if (k++ % 2 == 0) 8.0 else -8.0)
-        repeat(20) { h.feed(jittered(0.0)) }
+        repeat(60) { h.feed(jittered(0.0)) }
         repeat(3) {
             for (i in 1..20) h.feed(jittered(i / 20.0))
             repeat(5) { h.feed(jittered(1.0)) }

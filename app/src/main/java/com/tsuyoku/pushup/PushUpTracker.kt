@@ -38,18 +38,25 @@ class PushUpTracker(
                 rejected = true,
             )
             RepEvent.TrackingLost -> TrackerEvent.Feedback("Tracking lost, rep in progress discarded")
+            RepEvent.Ready -> TrackerEvent.ready()
             null -> null
         }
 
         val smoothed = counter.smoothedAngleDeg
         val tone = toneFor(smoothed)
         val side = features.arm?.side
+        val up = counter.upThresholdDeg
         val status = when {
             frame.keypoints.isEmpty() -> "No person detected"
-            features.arm == null -> "Turn side-on so your near arm is visible"
-            requireHorizontalBody && !inPosition && features.bodyHorizontal == null -> "Move back so your hips are in view"
-            requireHorizontalBody && !inPosition -> "Get into push-up position"
-            counter.phase == RepPhase.WAITING_FOR_TOP -> "Straighten your arms to start"
+            features.arm == null -> com.tsuyoku.exercise.FrameCheck.describe(frame, com.tsuyoku.exercise.FrameCheck.bothSides { com.tsuyoku.exercise.FrameCheck.arm(it) }, 0.5f)
+                ?: "Turn side-on so your near arm is visible"
+            requireHorizontalBody && !inPosition && features.bodyHorizontal == null ->
+                com.tsuyoku.exercise.FrameCheck.describe(frame, com.tsuyoku.exercise.FrameCheck.bothSides { listOf(Landmarks.shoulder(it), Landmarks.hip(it)) }, 0.5f)
+                    ?: "Move back so your hips are in view"
+            requireHorizontalBody && !inPosition -> "Get into push-up position: body level, side-on to the phone"
+            counter.phase == RepPhase.WAITING_FOR_TOP && (counter.startProgress ?: 0f) > 0f -> "Good, hold the top position"
+            counter.phase == RepPhase.WAITING_FOR_TOP && (smoothed ?: 0.0) < config.startFloorDeg -> "Straighten your arms to start"
+            counter.phase == RepPhase.WAITING_FOR_TOP -> "Hold still at the top to start"
             counter.phase == RepPhase.DOWN -> "Good depth, push up"
             else -> "Go down"
         }
@@ -58,7 +65,7 @@ class PushUpTracker(
         return TrackerUpdate(
             count = counter.count,
             phaseLabel = when (counter.phase) {
-                RepPhase.WAITING_FOR_TOP -> "READY?"
+                RepPhase.WAITING_FOR_TOP -> if (counter.startProgress != null && counter.startProgress!! > 0f) "HOLD STILL" else "READY?"
                 RepPhase.UP -> "UP"
                 RepPhase.DOWN -> "DOWN"
             },
@@ -77,12 +84,14 @@ class PushUpTracker(
                     labelAt = Landmarks.elbow(it),
                 )
             },
-            gauge = Gauge(smoothed, features.arm?.elbowAngleDeg, 180.0, listOf(config.downThresholdDeg, config.upThresholdDeg), tone),
+            gauge = Gauge(smoothed, features.arm?.elbowAngleDeg, 180.0, listOf(config.downThresholdDeg, up), tone),
+            startProgress = counter.startProgress,
             debugLines = listOf(
                 "angle raw   ${deg(features.arm?.elbowAngleDeg)}",
                 "angle smth  ${deg(smoothed)}",
                 "rep bottom  ${deg(counter.currentRepBottomDeg)}",
-                "up ≥ ${deg(config.upThresholdDeg)}  down ≤ ${deg(config.downThresholdDeg)}",
+                "up ≥ ${deg(up)}  down ≤ ${deg(config.downThresholdDeg)}",
+                "your top    ${deg(counter.hold.calibration)}",
                 "arm         ${side?.name?.lowercase() ?: "–"}",
                 "torso tilt  ${deg(features.torsoTiltDeg)} ${if (inPosition) "✓" else "✗"}",
             ),
@@ -94,10 +103,12 @@ class PushUpTracker(
 
     private fun toneFor(angle: Double?) = when {
         angle == null -> Tone.NEUTRAL
-        angle >= config.upThresholdDeg -> Tone.START
+        angle >= counter.upThresholdDeg -> Tone.START
         angle <= config.downThresholdDeg -> Tone.TARGET
         else -> Tone.BETWEEN
     }
+
+    override fun skipStartHold() = counter.hold.skip()
 
     override fun reset() {
         counter.reset()

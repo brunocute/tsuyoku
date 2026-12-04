@@ -60,12 +60,13 @@ class StrictnessTest {
     fun onlyThresholdsDifferBetweenLevels() {
         // Smoothing, timing and tracking-gap rules are shared, so a level only changes what counts.
         for (l in Strictness.entries) {
-            assertEquals(PushUpConfig().copy(upThresholdDeg = 0.0, downThresholdDeg = -1.0),
-                PushUpConfig.forLevel(l).copy(upThresholdDeg = 0.0, downThresholdDeg = -1.0))
-            assertEquals(PullUpConfig().copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0),
-                PullUpConfig.forLevel(l).copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0))
-            assertEquals(MuscleUpConfig().copy(extendedDeg = 0.0, topShouldersAbove = 0.0),
-                MuscleUpConfig.forLevel(l).copy(extendedDeg = 0.0, topShouldersAbove = 0.0))
+            // (The start tolerance is part of the level too: how close to your own start counts as back at the start.)
+            assertEquals(PushUpConfig().copy(upThresholdDeg = 0.0, downThresholdDeg = -1.0, startToleranceDeg = 0.0),
+                PushUpConfig.forLevel(l).copy(upThresholdDeg = 0.0, downThresholdDeg = -1.0, startToleranceDeg = 0.0))
+            assertEquals(PullUpConfig().copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0, startToleranceDeg = 0.0),
+                PullUpConfig.forLevel(l).copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0, startToleranceDeg = 0.0))
+            assertEquals(MuscleUpConfig().copy(extendedDeg = 0.0, topShouldersAbove = 0.0, startToleranceDeg = 0.0),
+                MuscleUpConfig.forLevel(l).copy(extendedDeg = 0.0, topShouldersAbove = 0.0, startToleranceDeg = 0.0))
         }
     }
 
@@ -84,10 +85,11 @@ class StrictnessTest {
     private fun hold(a: Double, n: Int) = List(n) { a }
     private fun move(from: Double, to: Double, n: Int) = List(n) { i -> from + (to - from) * (1 - cos(PI * (i + 1) / n)) / 2 }
 
-    private fun pushUps(level: Strictness, top: Double, bottom: Double, reps: Int = 3): Int {
+    /** [start] is the lockout held for the start (defaults to [top], the lockout between reps). */
+    private fun pushUps(level: Strictness, top: Double, bottom: Double, reps: Int = 3, start: Double = top): Int {
         val c = PushUpCounter(PushUpConfig.forLevel(level))
         var t = 0L
-        val angles = hold(top, 10) + List(reps) { move(top, bottom, 18) + hold(bottom, 4) + move(bottom, top, 18) + hold(top, 6) }.flatten()
+        val angles = hold(start, 40) + move(start, top, 6) + List(reps) { move(top, bottom, 18) + hold(bottom, 4) + move(bottom, top, 18) + hold(top, 6) }.flatten()
         for (a in angles) { c.update(a, t); t += 33 }
         return c.count
     }
@@ -102,9 +104,21 @@ class StrictnessTest {
 
     @Test
     fun pushUpLockoutPerLevel() {
-        // Arms only to 145°: Strict (≥ 150) never sees the top. 138°: only Relaxed (≥ 135).
-        assertEquals(listOf(3, 3, 0), Strictness.entries.map { pushUps(it, top = 145.0, bottom = 70.0) })
-        assertEquals(listOf(3, 0, 0), Strictness.entries.map { pushUps(it, top = 138.0, bottom = 70.0) })
+        // Full lockout (170°) held at the start, then reps that only come back to 145°: Strict
+        // (≥ 150) doesn't count them. Back to 138°: only Relaxed (≥ 135).
+        assertEquals(listOf(3, 3, 0), Strictness.entries.map { pushUps(it, top = 145.0, bottom = 70.0, start = 170.0) })
+        assertEquals(listOf(3, 0, 0), Strictness.entries.map { pushUps(it, top = 138.0, bottom = 70.0, start = 170.0) })
+    }
+
+    @Test
+    fun strictStartsWhenThisCameraReadsLessThanATextbookLockout() {
+        // FIXES.md 1, cause: Strict needed 150° to see the start. From the phone's angle a real
+        // lockout read 145-148°, so Strict never started (old result [3, 3, 0]). Your held lockout
+        // now calibrates the top, so all levels start and count, and strictness still judges depth.
+        assertEquals(listOf(3, 3, 3), Strictness.entries.map { pushUps(it, top = 146.0, bottom = 70.0) })
+        assertEquals(listOf(3, 3, 0), Strictness.entries.map { pushUps(it, top = 146.0, bottom = 88.0) })
+        // Safe limit: a bent-arm "start" (125°, below the 130° floor) never arms the counter.
+        assertEquals(listOf(0, 0, 0), Strictness.entries.map { pushUps(it, top = 125.0, bottom = 70.0) })
     }
 
     // ---- Pull-ups: synthetic front view, bar (hands) at y = 100, shoulders 100 px apart ----
@@ -131,12 +145,12 @@ class StrictnessTest {
         )
     }
 
-    private fun pullUps(level: Strictness, top: Double, hangElbowOut: Double = 10.0, reps: Int = 3): Int {
+    private fun pullUps(level: Strictness, top: Double, hangElbowOut: Double = 10.0, reps: Int = 3, startElbowOut: Double = hangElbowOut): Int {
         val tracker = PullUpTracker(PullUpConfig.forLevel(level))
         var t = 0L
         fun feed(p: Map<Int, Keypoint>) { tracker.onFrame(PoseFrame(600, 800, p, t, PoseModel.ACCURATE, null)); t += 33 }
         fun go(from: Double, to: Double, n: Int) { for (i in 1..n) feed(hangPose(from + (to - from) * i / n, hangElbowOut)) }
-        repeat(20) { feed(hangPose(0.0, hangElbowOut)) }
+        repeat(60) { feed(hangPose(0.0, startElbowOut)) }
         repeat(reps) { go(0.0, top, 20); repeat(5) { feed(hangPose(top, hangElbowOut)) }; go(top, 0.0, 20); repeat(8) { feed(hangPose(0.0, hangElbowOut)) } }
         return tracker.count
     }
@@ -152,10 +166,17 @@ class StrictnessTest {
 
     @Test
     fun pullUpBottomLockoutPerLevel() {
-        // Bottom elbow about 135°: Relaxed (120) and Standard (130) count, Strict (145) doesn't.
-        assertEquals(listOf(3, 3, 0), Strictness.entries.map { pullUps(it, top = 1.0, hangElbowOut = 33.0) })
-        // About 125°: only Relaxed.
-        assertEquals(listOf(3, 0, 0), Strictness.entries.map { pullUps(it, top = 1.0, hangElbowOut = 42.0) })
+        // Straight hang (~166°) held at the start, then reps lowering only to about 135°: Relaxed
+        // (120) and Standard (130) count, Strict (145) doesn't. About 125°: only Relaxed.
+        assertEquals(listOf(3, 3, 0), Strictness.entries.map { pullUps(it, top = 1.0, hangElbowOut = 33.0, startElbowOut = 10.0) })
+        assertEquals(listOf(3, 0, 0), Strictness.entries.map { pullUps(it, top = 1.0, hangElbowOut = 42.0, startElbowOut = 10.0) })
+    }
+
+    @Test
+    fun strictPullUpsStartWhenYourHangReadsBent() {
+        // FIXES.md 1, cause: Strict needed a 145° hang to start; a camera below the bar can read a
+        // straight hang as ~135° (old result [3, 3, 0]). Your held hang now calibrates the bottom.
+        assertEquals(listOf(3, 3, 3), Strictness.entries.map { pullUps(it, top = 1.0, hangElbowOut = 33.0) })
     }
 
     // ---- Muscle-ups: bar at y = 300 ----
@@ -191,7 +212,7 @@ class StrictnessTest {
             }
             return muPose(above, bend)
         }
-        repeat(20) { feed(at(0.0)) } // hang still first so the bar lock takes
+        repeat(60) { feed(at(0.0)) } // hang still first so the bar lock and the start hold take
         repeat(reps) {
             for (i in 1..20) feed(at(i / 20.0))
             repeat(6) { feed(at(1.0)) }

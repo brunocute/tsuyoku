@@ -10,6 +10,7 @@ import com.tsuyoku.exercise.Gauge
 import com.tsuyoku.exercise.Highlight
 import com.tsuyoku.exercise.PoseFrame
 import com.tsuyoku.exercise.PoseSignals
+import com.tsuyoku.exercise.StartHold
 import com.tsuyoku.exercise.Tone
 import com.tsuyoku.exercise.TrackerEvent
 import com.tsuyoku.exercise.TrackerUpdate
@@ -35,13 +36,19 @@ data class PullUpConfig(
     val minLikelihood: Float = 0.4f,
     val smoothingTimeConstantMs: Double = 80.0,
     val cycle: CycleConfig = CycleConfig(maxTrackingGapMs = 2_000),
+    /** Lowest elbow accepted as a straight-arm hang to start; your own hang can lower [extendedDeg] to this. */
+    val extendedFloorDeg: Double = 115.0,
+    val startToleranceDeg: Double = 10.0,
 ) {
+    /** Lowest shoulder-to-bar gap accepted as the hang; kept clear of the top so jitter can't flip between them. */
+    val bottomGapFloor: Double get() = maxOf(0.5, topShoulderGap + 0.2)
+
     companion object {
         /** Bottom elbow, nose vs bar and the shoulders-near-bar alternative per strictness (NEXT.md). */
         fun forLevel(level: Strictness): PullUpConfig = when (level) {
-            Strictness.RELAXED -> PullUpConfig(extendedDeg = 120.0, headAboveHandsMargin = -0.25, topShoulderGap = 0.55)
+            Strictness.RELAXED -> PullUpConfig(extendedDeg = 120.0, headAboveHandsMargin = -0.25, topShoulderGap = 0.55, startToleranceDeg = StartHold.toleranceDeg(level))
             Strictness.STANDARD -> PullUpConfig()
-            Strictness.STRICT -> PullUpConfig(extendedDeg = 145.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.35)
+            Strictness.STRICT -> PullUpConfig(extendedDeg = 145.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.35, startToleranceDeg = StartHold.toleranceDeg(level))
         }
     }
 }
@@ -62,6 +69,9 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
     private val elbowSmoother = AngleSmoother(config.smoothingTimeConstantMs)
     private val gapSmoother = AngleSmoother(config.smoothingTimeConstantMs)
     private val headSmoother = AngleSmoother(config.smoothingTimeConstantMs)
+    /** Shoulder-to-bar gaps seen while the start hang is held; their median calibrates the bottom. */
+    private val gapSamples = ArrayList<Double>()
+    private var gapCalibration: Double? = null
 
     override val count get() = counter.count
 
@@ -82,6 +92,9 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
         var released = false
         var atStart: Boolean? = null
         var atTarget: Boolean? = null
+        var startPose: Boolean? = null
+        val extendedNeeded = StartHold.calibrateHigh(config.extendedDeg, counter.hold.calibration, config.startToleranceDeg, config.extendedFloorDeg)
+        val gapNeeded = StartHold.calibrateHigh(config.bottomShoulderGap, gapCalibration, 0.15, config.bottomGapFloor)
         if (measurable) {
             val wasLocked = barLock.locked
             val handsUp = wristY!! < shoulderY!! - config.handsAboveShoulders * scale!!
@@ -97,11 +110,14 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
                 headSmoother.reset()
                 atStart = false
                 atTarget = false
+                startPose = false
             } else {
                 // Measured against the remembered bar, not the current wrists: only body travel counts.
                 shoulderGap = gapSmoother.add((shoulderY - bar) / scale, t)
                 headMargin = noseY?.let { headSmoother.add((bar - it) / scale, t) }
-                val bottom = elbow >= config.extendedDeg && shoulderGap >= config.bottomShoulderGap
+                val bottom = elbow >= extendedNeeded && shoulderGap >= gapNeeded
+                startPose = elbow >= config.extendedFloorDeg && shoulderGap >= config.bottomGapFloor
+                if (startPose && counter.startProgress != null) gapSamples += shoulderGap
                 val top = (headMargin != null && headMargin >= config.headAboveHandsMargin) ||
                     shoulderGap <= config.topShoulderGap
                 atStart = bottom
@@ -110,7 +126,12 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
         }
         val hanging = barLock.locked
 
-        val event = when (val e = counter.update(atStart, atTarget, t)) {
+        val event = when (val e = counter.update(atStart, atTarget, t, startPose, elbow)) {
+            CycleEvent.Ready -> {
+                gapCalibration = gapSamples.sorted().getOrNull(gapSamples.size / 2)
+                gapSamples.clear()
+                TrackerEvent.ready()
+            }
             is CycleEvent.Counted -> TrackerEvent.Counted(e.count, "Rep ${e.count}")
             CycleEvent.Incomplete -> TrackerEvent.Feedback("Not counted: pull until your chin reaches the bar")
             CycleEvent.TrackingLost -> {
@@ -131,8 +152,10 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
         }
         val status = when {
             p.isEmpty() -> "No person detected"
-            !measurable -> "Face the camera: hands, elbows and shoulders must be in frame"
+            !measurable -> com.tsuyoku.exercise.FrameCheck.describe(frame, PoseSignals.bothArms, lk)
+                ?: "Face the camera: hands, elbows and shoulders must be in frame"
             !hanging -> "Grab the bar and hang still for a moment"
+            counter.phase == CyclePhase.WAITING_FOR_START && (counter.startProgress ?: 0f) > 0f -> "Good, keep hanging still"
             counter.phase == CyclePhase.WAITING_FOR_START -> "Hang with straight arms to start"
             counter.phase == CyclePhase.READY -> "Pull until your chin reaches the bar"
             else -> "Lower all the way to straight arms"
@@ -143,7 +166,7 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
         return TrackerUpdate(
             count = counter.count,
             phaseLabel = when (counter.phase) {
-                CyclePhase.WAITING_FOR_START -> "READY?"
+                CyclePhase.WAITING_FOR_START -> if ((counter.startProgress ?: 0f) > 0f) "HOLD STILL" else "READY?"
                 CyclePhase.READY -> "PULL"
                 CyclePhase.TARGET_REACHED -> "LOWER"
             },
@@ -160,19 +183,22 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
                 label = elbow?.let { "${it.roundToInt()}°" },
                 labelAt = Landmarks.LEFT_ELBOW,
             ),
-            gauge = Gauge(elbow, elbowRaw, 180.0, listOf(config.extendedDeg), tone),
+            gauge = Gauge(elbow, elbowRaw, 180.0, listOf(extendedNeeded), tone),
+            startProgress = if (hanging) counter.startProgress else counter.startProgress?.let { 0f },
             debugLines = listOf(
                 "elbow raw   ${deg(elbowRaw)}",
                 "elbow smth  ${deg(elbow)}",
-                "extended ≥  ${deg(config.extendedDeg)}",
+                "extended ≥  ${deg(extendedNeeded)} (your hang ${deg(counter.hold.calibration)})",
                 "head-bar    ${num(headMargin)} (≥ ${num(config.headAboveHandsMargin)})",
-                "shldr-bar   ${num(shoulderGap)} (≥ ${num(config.bottomShoulderGap)} / ≤ ${num(config.topShoulderGap)})",
+                "shldr-bar   ${num(shoulderGap)} (≥ ${num(gapNeeded)} / ≤ ${num(config.topShoulderGap)})",
                 "on bar      ${if (hanging) "yes" else "no"}",
             ),
             trace = "elbow=${deg(elbow)} head=${num(headMargin)} gap=${num(shoulderGap)} onBar=$hanging start=$atStart " +
                 "target=$atTarget phase=${counter.phase} n=${counter.count}",
         )
     }
+
+    override fun skipStartHold() = counter.hold.skip()
 
     override fun reset() {
         counter.reset()
@@ -185,6 +211,8 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
     }
 
     private fun resetSignals() {
+        gapSamples.clear()
+        gapCalibration = null
         barLock.release()
         elbowSmoother.reset()
         gapSmoother.reset()

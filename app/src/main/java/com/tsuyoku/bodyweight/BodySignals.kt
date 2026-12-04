@@ -17,6 +17,30 @@ object BodySignals {
         .filter { p.v(Landmarks.hip(it), lk) != null && p.v(Landmarks.knee(it), lk) != null && p.v(Landmarks.ankle(it), lk) != null }
         .maxByOrNull { s -> listOf(Landmarks.hip(s), Landmarks.knee(s), Landmarks.ankle(s)).sumOf { (p[it]?.likelihood ?: 0f).toDouble() } }
 
+    /**
+     * The leg side facing the camera, kept steady by [lock] (see [com.tsuyoku.exercise.SideLock]):
+     * the hidden far leg is only ML Kit's guess, so it must not take over for single frames.
+     */
+    fun lockedLegSide(lock: com.tsuyoku.exercise.SideLock, p: Map<Int, Keypoint>, lk: Float): BodySide? = lock.choose(
+        visible = { s -> p.v(Landmarks.hip(s), lk) != null && p.v(Landmarks.knee(s), lk) != null && p.v(Landmarks.ankle(s), lk) != null },
+        depth = { s -> leg(s).map { (p[it]?.z ?: 0f).toDouble() }.average() },
+        scale = thigh(p, BodySide.LEFT, lk) ?: thigh(p, BodySide.RIGHT, lk) ?: 0.0,
+    )
+
+    /** The arm side facing the camera, kept steady by [lock]. */
+    fun lockedArmSide(lock: com.tsuyoku.exercise.SideLock, p: Map<Int, Keypoint>, lk: Float): BodySide? = lock.choose(
+        visible = { s -> elbow(p, s, lk) != null },
+        depth = { s -> arm(s).map { (p[it]?.z ?: 0f).toDouble() }.average() },
+        scale = upperArm(p, BodySide.LEFT, lk) ?: upperArm(p, BodySide.RIGHT, lk) ?: 0.0,
+    )
+
+    /** The side whose shoulder, hip and ankle line faces the camera, kept steady by [lock]. */
+    fun lockedLineSide(lock: com.tsuyoku.exercise.SideLock, p: Map<Int, Keypoint>, lk: Float): BodySide? = lock.choose(
+        visible = { s -> bodyLine(p, s, lk) != null },
+        depth = { s -> line(s).map { (p[it]?.z ?: 0f).toDouble() }.average() },
+        scale = thigh(p, BodySide.LEFT, lk) ?: thigh(p, BodySide.RIGHT, lk) ?: 0.0,
+    )
+
     /** Hip-knee-ankle angle (180 = straight leg). */
     fun knee(p: Map<Int, Keypoint>, side: BodySide, lk: Float): Double? {
         val h = p.v(Landmarks.hip(side), lk) ?: return null

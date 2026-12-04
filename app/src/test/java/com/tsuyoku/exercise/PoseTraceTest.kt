@@ -28,7 +28,7 @@ class PoseTraceTest {
     }
 
     private fun syntheticTrace(reps: Int): List<PoseFrame> {
-        val ts = List(20) { 0.0 } + List(reps) { (1..20).map { it / 20.0 } + List(6) { 1.0 } + (19 downTo 0).map { it / 20.0 } + List(8) { 0.0 } }.flatten()
+        val ts = List(60) { 0.0 } + List(reps) { (1..20).map { it / 20.0 } + List(6) { 1.0 } + (19 downTo 0).map { it / 20.0 } + List(8) { 0.0 } }.flatten()
         return ts.mapIndexed { i, t -> PoseFrame(600, 900, muscleUpPose(t), i * 33L, PoseModel.ACCURATE, null) }
     }
 

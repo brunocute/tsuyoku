@@ -1,6 +1,7 @@
 package com.tsuyoku.pushup
 
 import com.tsuyoku.data.Strictness
+import com.tsuyoku.exercise.StartHold
 import kotlin.math.exp
 import kotlin.math.min
 
@@ -22,6 +23,15 @@ data class PushUpConfig(
     val minRepDurationMs: Long = 300,
     /** Dipping this far below the up threshold without reaching the bottom reports a shallow rep. */
     val shallowRepDipDeg: Double = 30.0,
+    /**
+     * Lowest elbow angle accepted as the start position (held for [startHoldMs]). Your own
+     * calibrated lockout can lower [upThresholdDeg] down to this, so a camera angle that never
+     * shows a textbook lockout doesn't block the start at Strict.
+     */
+    val startFloorDeg: Double = 130.0,
+    /** How far below your own held lockout still counts as back at the top. */
+    val startToleranceDeg: Double = 10.0,
+    val startHoldMs: Long = 1_000,
 ) {
     init {
         require(downThresholdDeg < upThresholdDeg) { "down threshold must be below up threshold" }
@@ -31,9 +41,9 @@ data class PushUpConfig(
     companion object {
         /** Lockout / depth per strictness (NEXT.md). Standard is the default config, unchanged. */
         fun forLevel(level: Strictness): PushUpConfig = when (level) {
-            Strictness.RELAXED -> PushUpConfig(upThresholdDeg = 135.0, downThresholdDeg = 100.0)
+            Strictness.RELAXED -> PushUpConfig(upThresholdDeg = 135.0, downThresholdDeg = 100.0, startToleranceDeg = StartHold.toleranceDeg(level))
             Strictness.STANDARD -> PushUpConfig()
-            Strictness.STRICT -> PushUpConfig(upThresholdDeg = 150.0, downThresholdDeg = 85.0)
+            Strictness.STRICT -> PushUpConfig(upThresholdDeg = 150.0, downThresholdDeg = 85.0, startToleranceDeg = StartHold.toleranceDeg(level))
         }
     }
 }
@@ -48,6 +58,8 @@ enum class RepPhase {
 }
 
 sealed interface RepEvent {
+    /** The start position was held: counting is armed. */
+    data object Ready : RepEvent
     data class Counted(val count: Int, val bottomAngleDeg: Double, val durationMs: Long) : RepEvent
     data class TooShallow(val bottomAngleDeg: Double) : RepEvent
     data object TrackingLost : RepEvent
@@ -112,10 +124,21 @@ class PushUpCounter(val config: PushUpConfig = PushUpConfig()) {
 
     /** Lowest smoothed angle since arms were last locked out, while a rep is in progress. */
     val currentRepBottomDeg: Double?
-        get() = minSinceTop.takeIf { phase != RepPhase.WAITING_FOR_TOP && it < config.upThresholdDeg }
+        get() = minSinceTop.takeIf { phase != RepPhase.WAITING_FOR_TOP && it < upThresholdDeg }
 
     private val smoother = AngleSmoother(config.smoothingTimeConstantMs)
+    /** The held start and this person's calibrated lockout (see [StartHold]). */
+    val hold = StartHold(steadyBand = 8.0, holdMs = config.startHoldMs)
+
+    /** Top-of-rep threshold in use: the level's, lowered to your own lockout within safe limits. */
+    val upThresholdDeg: Double
+        get() = StartHold.calibrateHigh(config.upThresholdDeg, hold.calibration, config.startToleranceDeg, config.startFloorDeg)
+
+    /** Hold progress while waiting for the first start, null once armed. */
+    val startProgress: Float? get() = if (phase == RepPhase.WAITING_FOR_TOP && !hold.accepted) hold.progress else null
+
     private var upStreak = 0
+    private var poseStreak = 0
     private var downStreak = 0
     private var lastValidMs: Long? = null
     private var lastTopMs = 0L
@@ -130,6 +153,7 @@ class PushUpCounter(val config: PushUpConfig = PushUpConfig()) {
         val gapExpired = last != null && timestampMs - last > config.maxTrackingGapMs
 
         if (angleDeg == null || !angleDeg.isFinite()) {
+            hold.unseen(timestampMs)
             if (gapExpired) return loseTracking()
             return null
         }
@@ -139,16 +163,24 @@ class PushUpCounter(val config: PushUpConfig = PushUpConfig()) {
 
         val angle = smoother.add(angleDeg, timestampMs)
         smoothedAngleDeg = angle
-        upStreak = if (angle >= config.upThresholdDeg) upStreak + 1 else 0
+        val inStartPose = angle >= config.startFloorDeg
+        val justReady = hold.update(inStartPose, angle, timestampMs)
+        val up = upThresholdDeg
+        upStreak = if (angle >= up) upStreak + 1 else 0
+        poseStreak = if (inStartPose) poseStreak + 1 else 0
         downStreak = if (angle <= config.downThresholdDeg) downStreak + 1 else 0
         val atTop = upStreak >= config.framesToConfirm
         val atBottom = downStreak >= config.framesToConfirm
 
         when (phase) {
-            RepPhase.WAITING_FOR_TOP -> if (atTop) enterTop(timestampMs, angle)
+            RepPhase.WAITING_FOR_TOP -> when {
+                justReady -> { enterTop(timestampMs, angle); event = RepEvent.Ready }
+                // Back after brief tracking loss: the start is remembered, no new hold.
+                hold.accepted && (atTop || poseStreak >= config.framesToConfirm) -> enterTop(timestampMs, angle)
+            }
 
             RepPhase.UP -> if (atTop) {
-                if (minSinceTop < config.upThresholdDeg - config.shallowRepDipDeg) {
+                if (minSinceTop < up - config.shallowRepDipDeg) {
                     event = RepEvent.TooShallow(minSinceTop)
                 }
                 enterTop(timestampMs, angle)
@@ -174,8 +206,8 @@ class PushUpCounter(val config: PushUpConfig = PushUpConfig()) {
 
     /** Resets after a long gap; only reports it when a rep was actually under way. */
     private fun loseTracking(): RepEvent? {
-        val repInProgress = phase == RepPhase.DOWN || (phase == RepPhase.UP && minSinceTop < config.upThresholdDeg)
-        resetTracking()
+        val repInProgress = phase == RepPhase.DOWN || (phase == RepPhase.UP && minSinceTop < upThresholdDeg)
+        dropRep()
         return if (repInProgress) RepEvent.TrackingLost else null
     }
 
@@ -185,8 +217,15 @@ class PushUpCounter(val config: PushUpConfig = PushUpConfig()) {
         count = 0
     }
 
-    /** Discards any in-progress rep and smoothing history but keeps the count. */
+    /** Discards any in-progress rep, smoothing history and the remembered start, but keeps the count. */
     fun resetTracking() {
+        dropRep()
+        hold.reset()
+    }
+
+    /** Discards the rep in progress and smoothing, keeping the remembered start. */
+    private fun dropRep() {
+        poseStreak = 0
         phase = RepPhase.WAITING_FOR_TOP
         smoother.reset()
         smoothedAngleDeg = null

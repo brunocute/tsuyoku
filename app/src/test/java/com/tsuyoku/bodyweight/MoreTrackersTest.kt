@@ -25,7 +25,7 @@ class MoreTrackersTest {
             tracker.onFrame(PoseFrame(800, 800, p, t, PoseModel.ACCURATE, null)).event?.let(events::add); t += 33
         }
         fun reps(n: Int, frames: Int = 12, pose: (Double) -> Map<Int, Keypoint>) {
-            feed(pose(0.0), 10)
+            feed(pose(0.0), 40)
             repeat(n) {
                 for (i in 1..frames) feed(pose((1 - cos(PI * i / frames)) / 2)); feed(pose(1.0), 3)
                 for (i in 1..frames) feed(pose(1 - (1 - cos(PI * i / frames)) / 2)); feed(pose(0.0), 4)
@@ -144,9 +144,10 @@ class MoreTrackersTest {
 
     private fun highKnees(level: Strictness, lift: Double, lifts: Int = 6): Int {
         val r = Run(HighKneesTracker(HighKneesConfig.forLevel(level)))
-        r.feed(knees(1.0, 1.0), 5)
+        r.feed(knees(1.0, 1.0), 40)
         repeat(lifts) { i ->
             for (s in 1..6) { val v = 1 - (1 - lift) * s / 6; r.feed(if (i % 2 == 0) knees(v, 1.0) else knees(1.0, v)) }
+            r.feed(if (i % 2 == 0) knees(lift, 1.0) else knees(1.0, lift)) // the top lasts at least two frames
             for (s in 1..6) { val v = lift + (1 - lift) * s / 6; r.feed(if (i % 2 == 0) knees(v, 1.0) else knees(1.0, v)) }
         }
         return r.tracker.count

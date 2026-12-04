@@ -6,7 +6,10 @@ import com.tsuyoku.exercise.CycleConfig
 import com.tsuyoku.exercise.ExerciseTracker
 import com.tsuyoku.exercise.Gauge
 import com.tsuyoku.exercise.Highlight
+import com.tsuyoku.exercise.FrameCheck
 import com.tsuyoku.exercise.PoseFrame
+import com.tsuyoku.exercise.SideLock
+import com.tsuyoku.exercise.StartHold
 import com.tsuyoku.exercise.PoseSignals
 import com.tsuyoku.exercise.Tone
 import com.tsuyoku.exercise.TrackerEvent
@@ -38,13 +41,16 @@ data class JumpingJackConfig(val handsAbove: Double = 0.6, val openFeet: Double 
     }
 }
 
-class JumpingJackTracker(internal val config: JumpingJackConfig = JumpingJackConfig()) : TwoPositionTracker(config.cycle) {
+class JumpingJackTracker(internal val config: JumpingJackConfig = JumpingJackConfig()) : TwoPositionTracker(config.cycle, steadyBand = 0.15) {
     override val type = ExerciseType.JUMPING_JACK
     override val setupHint = "Face the phone from 2-3 m away so your whole body, hands and feet, is in frame."
     private val hands = AngleSmoother(60.0)
     private val feet = AngleSmoother(60.0)
     private var bestHands = -9.0
     private var bestFeet = 0.0
+    override val requiredJoints = listOf(
+        listOf(Landmarks.LEFT_SHOULDER, Landmarks.RIGHT_SHOULDER, Landmarks.LEFT_WRIST, Landmarks.RIGHT_WRIST, Landmarks.LEFT_ANKLE, Landmarks.RIGHT_ANKLE),
+    )
 
     override fun read(frame: PoseFrame): Reading? {
         val p = frame.keypoints
@@ -58,8 +64,13 @@ class JumpingJackTracker(internal val config: JumpingJackConfig = JumpingJackCon
         val h = hands.add((sy - wy) / width, frame.timestampMs)
         val f = feet.add(abs(la - ra) / width, frame.timestampMs)
         bestHands = maxOf(bestHands, h); bestFeet = maxOf(bestFeet, f)
+        // Your own closed stance (calibrated while you stood still) may be a little wider than the default.
+        val closedCeiling = minOf(1.25, config.openFeet - 0.25)
+        val closed = StartHold.calibrateLow(config.closedFeet, calibration, 0.2, closedCeiling)
         return Reading(
-            atStart = h < 0 && f <= config.closedFeet,
+            atStart = h < 0 && f <= closed,
+            startPose = h < 0 && f <= closedCeiling,
+            startValue = f,
             atTarget = h >= config.handsAbove && f >= config.openFeet,
             value = (h.coerceIn(-1.0, 2.0) + 1) * 60, raw = null, marks = listOf((config.handsAbove + 1) * 60),
             chains = PoseSignals.bothArms + listOf(BodySignals.leg(BodySide.LEFT), BodySignals.leg(BodySide.RIGHT)), anchor = Landmarks.LEFT_WRIST,
@@ -80,12 +91,20 @@ class JumpingJackTracker(internal val config: JumpingJackConfig = JumpingJackCon
 // ---------------- Glute bridges (side view, lying) ----------------
 
 /** Down: hip (shoulder-hip-knee) at [downDeg] or less. Up: at [upDeg]+ with knees bent and shoulders on the floor. */
-data class GluteBridgeConfig(val downDeg: Double = 135.0, val upDeg: Double = 165.0, val kneeMaxDeg: Double = 120.0, val cycle: CycleConfig = CycleConfig()) {
+data class GluteBridgeConfig(
+    val downDeg: Double = 135.0,
+    val upDeg: Double = 165.0,
+    val kneeMaxDeg: Double = 120.0,
+    /** Highest hip angle accepted as hips down at the start (your own calibration can raise [downDeg] to this). */
+    val downCeilingDeg: Double = 142.0,
+    val startToleranceDeg: Double = 10.0,
+    val cycle: CycleConfig = CycleConfig(),
+) {
     companion object {
         fun forLevel(l: Strictness) = when (l) {
-            Strictness.RELAXED -> GluteBridgeConfig(upDeg = 158.0)
+            Strictness.RELAXED -> GluteBridgeConfig(upDeg = 158.0, startToleranceDeg = StartHold.toleranceDeg(l))
             Strictness.STANDARD -> GluteBridgeConfig()
-            Strictness.STRICT -> GluteBridgeConfig(upDeg = 172.0)
+            Strictness.STRICT -> GluteBridgeConfig(upDeg = 172.0, startToleranceDeg = StartHold.toleranceDeg(l))
         }
     }
 }
@@ -95,10 +114,12 @@ class GluteBridgeTracker(internal val config: GluteBridgeConfig = GluteBridgeCon
     override val setupHint = "Lie on your back with the phone on the floor 2 m to your side; shoulders, hips and knees in frame."
     private val smoother = AngleSmoother(80.0)
     private var highest = 0.0
+    private val sides = SideLock()
+    override val requiredJoints = FrameCheck.bothSides { FrameCheck.arm(it).take(1) + FrameCheck.leg(it) }
 
     override fun read(frame: PoseFrame): Reading? {
         val p = frame.keypoints
-        val side = BodySignals.legSide(p, LK) ?: return null
+        val side = BodySignals.lockedLegSide(sides, p, LK) ?: return null
         val s = p[Landmarks.shoulder(side)]?.takeIf { it.likelihood >= LK } ?: return null
         val h = p[Landmarks.hip(side)]?.takeIf { it.likelihood >= LK } ?: return null
         val k = p[Landmarks.knee(side)]?.takeIf { it.likelihood >= LK } ?: return null
@@ -109,8 +130,10 @@ class GluteBridgeTracker(internal val config: GluteBridgeConfig = GluteBridgeCon
         // Lying: shoulders at about knee height or below, not standing or sitting up.
         val lying = s.y >= k.y - 0.6 * abs(h.x - k.x).coerceAtLeast(1f)
         val bent = knee <= config.kneeMaxDeg
+        val down = StartHold.calibrateLow(config.downDeg, calibration, config.startToleranceDeg, config.downCeilingDeg)
         return Reading(
-            atStart = lying && bent && hip <= config.downDeg,
+            atStart = lying && bent && hip <= down,
+            startPose = lying && bent && hip <= config.downCeilingDeg,
             atTarget = lying && bent && hip >= config.upDeg,
             value = hip, raw = raw, marks = listOf(config.downDeg, config.upDeg),
             chains = listOf(listOf(Landmarks.shoulder(side), Landmarks.hip(side), Landmarks.knee(side))), anchor = Landmarks.hip(side),
@@ -125,7 +148,7 @@ class GluteBridgeTracker(internal val config: GluteBridgeConfig = GluteBridgeCon
     override val returnStatus = "Good, lower your hips"
     override fun incompleteMessage() = "Not counted: hips reached ${highest.roundToInt()}°, lift to ${config.upDeg.roundToInt()}°".also { highest = 0.0 }
     override fun countedMessage(n: Int) = "Bridge $n".also { highest = 0.0 }
-    override fun resetSignals() { smoother.reset(); highest = 0.0 }
+    override fun resetSignals() { smoother.reset(); highest = 0.0; sides.reset() }
 }
 
 // ---------------- Wall sit (side view timer) ----------------
@@ -146,6 +169,10 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
     override val setupHint = "Put the phone at knee height 2 m to your side so your hips, knees and ankles are in frame."
     override val betaNote: String = "BETA timer: confirm it times right on your phone"
     private val smoother = AngleSmoother(80.0)
+    private val sides = SideLock()
+    /** The timer starts once the position has been held for a second (that second is counted). */
+    private val hold = StartHold(steadyBand = 10.0)
+    private val brokenFor = FormGrace()
     private var heldMs = 0L
     private var lastMs: Long? = null
     private var holding = false
@@ -155,31 +182,37 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
     override fun onFrame(frame: PoseFrame): TrackerUpdate {
         val p = frame.keypoints
         val t = frame.timestampMs
-        val side = BodySignals.legSide(p, LK)
+        val side = BodySignals.lockedLegSide(sides, p, LK)
         val raw = side?.let { BodySignals.knee(p, it, LK) }
         val knee = raw?.let { smoother.add(it, t) }
         val torso = side?.let { BodySignals.torsoRaise(p, it, LK) }
-        val ok = knee != null && torso != null && knee in config.minKneeDeg..config.maxKneeDeg && torso >= config.minTorsoDeg
+        val form = knee != null && torso != null && knee in config.minKneeDeg..config.maxKneeDeg && torso >= config.minTorsoDeg
+        var event: TrackerEvent? = null
+        if (knee != null) {
+            if (hold.update(form, knee, t)) { heldMs += hold.holdMs; event = TrackerEvent.ready("Ready, timing your wall sit") }
+        } else hold.unseen(t)
+        val ok = form && hold.accepted
         val prev = lastMs
         if (ok && holding && prev != null) heldMs += (t - prev).coerceIn(0, 500)
-        val was = holding
         holding = ok; lastMs = t
         val why = when {
             p.isEmpty() -> "No person detected"
-            knee == null || torso == null -> "Turn side-on so your hip, knee and ankle are in frame"
+            knee == null || torso == null -> FrameCheck.describe(frame, FrameCheck.bothSides { FrameCheck.arm(it).take(1) + FrameCheck.leg(it) }, LK)
+                ?: "Turn side-on so your hip, knee and ankle are in frame"
             knee > config.maxKneeDeg -> "Slide lower, thighs level with the floor"
             knee < config.minKneeDeg -> "Too low, come up to thighs level"
             torso < config.minTorsoDeg -> "Keep your back flat against the wall"
             else -> null
         }
-        var event: TrackerEvent? = if (was && !ok && why != null && count > 0) TrackerEvent.Feedback("Timer paused: $why") else null
+        if (brokenFor.update(hold.accepted && !form, t) && why != null && count > 0) event = TrackerEvent.Feedback("Timer paused: $why")
         if (count >= announced + 10) { announced = count - count % 10; event = TrackerEvent.Counted(count, "$count seconds", 10_000) }
         val tone = if (ok) Tone.TARGET else if (knee != null) Tone.BETWEEN else Tone.NEUTRAL
         return TrackerUpdate(
             count = count,
-            phaseLabel = if (ok) "HOLD" else "PAUSED",
+            phaseLabel = if (!hold.accepted) "HOLD STILL" else if (ok) "HOLD" else "PAUSED",
             phaseTone = if (ok) Tone.TARGET else Tone.NEUTRAL,
-            status = why ?: "Holding, keep your back on the wall",
+            status = why ?: if (hold.accepted) "Holding, keep your back on the wall" else "Good, hold it for a second to start",
+            startProgress = if (hold.accepted) null else hold.progress,
             event = event,
             highlight = side?.let { Highlight(listOf(BodySignals.leg(it)), tone, knee?.let { k -> "${k.roundToInt()}°" }, Landmarks.knee(it)) },
             gauge = Gauge(knee, raw, 180.0, listOf(config.maxKneeDeg), tone),
@@ -188,8 +221,9 @@ class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : Exe
         )
     }
 
+    override fun skipStartHold() = hold.skip()
     override fun reset() { heldMs = 0; announced = 0; resetTracking() }
-    override fun resetTracking() { smoother.reset(); lastMs = null; holding = false }
+    override fun resetTracking() { smoother.reset(); lastMs = null; holding = false; hold.reset(); sides.reset(); brokenFor.reset() }
 }
 
 // ---------------- High knees ----------------
@@ -220,6 +254,10 @@ class HighKneesTracker(internal val config: HighKneesConfig = HighKneesConfig())
      * looks shorter, so the yardstick is the longest recent thigh, slowly decaying.
      */
     private val refThigh = DoubleArray(2)
+    /** Consecutive frames each knee has been up: one glitchy frame mustn't count a lift. */
+    private val upFrames = IntArray(2)
+    /** Counting starts once you've stood still, both knees down, for a second. */
+    private val hold = StartHold(steadyBand = 0.15)
     override var count = 0
         private set
 
@@ -228,6 +266,7 @@ class HighKneesTracker(internal val config: HighKneesConfig = HighKneesConfig())
         var event: TrackerEvent? = null
         var shown: Double? = null
         var visible = false
+        var allDownUpright = true
         for ((i, side) in BodySide.entries.withIndex()) {
             val hy = BodySignals.y(p, Landmarks.hip(side), LK) ?: continue
             val ky = BodySignals.y(p, Landmarks.knee(side), LK) ?: continue
@@ -239,6 +278,8 @@ class HighKneesTracker(internal val config: HighKneesConfig = HighKneesConfig())
             val below = (ky - hy) / thigh // ~1 standing, 0 at hip height
             val upright = sy < hy - 0.8 * thigh
             shown = minOf(shown ?: 9.0, below)
+            if (!upright || below < config.downBelow) allDownUpright = false
+            if (!hold.accepted) continue
             if (!upright) { armed[i] = false; up[i] = false; continue }
             if (below >= config.downBelow) {
                 if (up[i]) {
@@ -250,15 +291,27 @@ class HighKneesTracker(internal val config: HighKneesConfig = HighKneesConfig())
                 up[i] = false; armed[i] = true; best = 9.0
             } else if (armed[i]) {
                 best = minOf(best, below)
-                if (below <= config.liftBelow) up[i] = true
+                upFrames[i] = if (below <= config.liftBelow) upFrames[i] + 1 else 0
+                if (upFrames[i] >= 2) up[i] = true
             }
+            if (below >= config.downBelow) upFrames[i] = 0
         }
+        val t = frame.timestampMs
+        if (visible && shown != null) {
+            if (hold.update(allDownUpright, shown, t)) event = TrackerEvent.ready()
+        } else hold.unseen(t)
         val tone = if (up.any { it }) Tone.TARGET else if (visible) Tone.START else Tone.NEUTRAL
         return TrackerUpdate(
             count = count,
-            phaseLabel = if (up.any { it }) "DOWN" else "LIFT",
+            phaseLabel = if (!hold.accepted) "HOLD STILL" else if (up.any { it }) "DOWN" else "LIFT",
             phaseTone = tone,
-            status = if (!visible) "Hips, knees and shoulders must be in frame" else "Drive each knee up to hip height",
+            status = when {
+                !visible -> FrameCheck.describe(frame, FrameCheck.bothSides { FrameCheck.arm(it).take(1) + FrameCheck.leg(it).take(2) }, LK)
+                    ?: "Hips, knees and shoulders must be in frame"
+                !hold.accepted -> if (hold.progress > 0f) "Good, hold still" else "Stand tall, both feet down, to start"
+                else -> "Drive each knee up to hip height"
+            },
+            startProgress = if (hold.accepted) null else hold.progress,
             event = event,
             highlight = Highlight(listOf(BodySignals.leg(BodySide.LEFT), BodySignals.leg(BodySide.RIGHT)), tone),
             gauge = shown?.let { Gauge((1.2 - it).coerceIn(0.0, 1.5) * 120, null, 180.0, listOf((1.2 - config.liftBelow) * 120), tone) },
@@ -267,6 +320,7 @@ class HighKneesTracker(internal val config: HighKneesConfig = HighKneesConfig())
         )
     }
 
+    override fun skipStartHold() = hold.skip()
     override fun reset() { count = 0; resetTracking() }
-    override fun resetTracking() { up.fill(false); armed.fill(false); best = 9.0; refThigh.fill(0.0) }
+    override fun resetTracking() { up.fill(false); armed.fill(false); best = 9.0; refThigh.fill(0.0); upFrames.fill(0); hold.reset() }
 }
