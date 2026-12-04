@@ -124,12 +124,21 @@ object WorkoutStats {
     fun totalReps(sessions: List<WorkoutSession>, type: ExerciseType): Int =
         sessions.filter { it.type == type }.sumOf { it.reps }
 
-    /** Consecutive days with at least one activity, ending today (or yesterday, if today is empty). */
-    fun streakDays(activeDays: Set<LocalDate>, today: LocalDate): Int {
+    /**
+     * Consecutive days with at least one activity, ending today (or yesterday, if today is
+     * empty). Timetable rest days ([isRest]) don't break it: an empty rest day is skipped, and
+     * activity on a rest day still counts.
+     */
+    fun streakDays(activeDays: Set<LocalDate>, today: LocalDate, isRest: (LocalDate) -> Boolean = { false }): Int {
+        val earliest = activeDays.minOrNull() ?: return 0
         var day = if (today in activeDays) today else today.minusDays(1)
         var streak = 0
-        while (day in activeDays) {
-            streak++
+        while (!day.isBefore(earliest)) {
+            when {
+                day in activeDays -> streak++
+                isRest(day) -> Unit
+                else -> break
+            }
             day = day.minusDays(1)
         }
         return streak

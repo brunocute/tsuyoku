@@ -1,7 +1,6 @@
 package com.tsuyoku.notify
 
 import com.tsuyoku.data.ReminderSettings
-import com.tsuyoku.data.SlotActivity
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -12,16 +11,29 @@ data class ReminderState(
     val settings: ReminderSettings,
     val waterMl: Int,
     val waterGoalMl: Int,
-    /** Start of each activity's daily slot (minutes after midnight), only for slots that are set. */
-    val slots: Map<SlotActivity, Int>,
-    /** Activities already done today (reps logged, run recorded...). */
-    val doneToday: Set<SlotActivity>,
+    /** Today's timetable blocks that have a time (none on a rest day). */
+    val blocks: List<BlockDue>,
     val steps: Int?,
     val stepGoal: Int,
     val streakDays: Int,
     val loggedToday: Boolean,
     /** The last 7 days, for the weekly summary (null when it isn't due). */
     val week: WeekSummary? = null,
+    /** Today is a timetable rest day: no workout or streak nudges. */
+    val restToday: Boolean = false,
+)
+
+/** A timed block today, as the planner sees it. */
+data class BlockDue(
+    val id: String,
+    /** Minutes after midnight. */
+    val minute: Int,
+    val title: String,
+    val minutes: Int,
+    /** Screen for its first unfinished item. */
+    val route: String,
+    /** Every item in it is done today. */
+    val done: Boolean,
 )
 
 data class WeekSummary(val workoutSets: Int, val reps: Int, val runKm: Double, val waterGoalDays: Int, val steps: Int?)
@@ -36,7 +48,8 @@ data class Reminder(
     val text: String,
     /** Screen to open on tap (a route understood by MainActivity). */
     val route: String,
-    val activity: SlotActivity? = null,
+    /** Request code offset for the Start action, so two blocks' actions don't collide. */
+    val actionCode: Int = 0,
 )
 
 /**
@@ -45,9 +58,11 @@ data class Reminder(
  * - Nothing in quiet hours (default 22:00-07:30).
  * - Water: within its hours, only when behind the even pace towards the goal by more than a
  *   glass, at most every 2 hours, and never once the goal is met.
- * - Workouts: at each set timetable slot (within 15 minutes after it), only if not done today.
+ * - Workouts: at each timed block in today's timetable (within 15 minutes after it), only if
+ *   something in it isn't done yet. Rest days have no blocks, so no reminders.
  * - Step goal: once a day when reached.
- * - Streak: at the evening time, only if there's a streak and nothing is logged today.
+ * - Streak: at the evening time, only if there's a streak, nothing is logged today and it isn't
+ *   a rest day.
  * - Weekly summary: on the chosen day and time, once a week.
  */
 object ReminderPlanner {
@@ -75,16 +90,9 @@ object ReminderPlanner {
             }
         }
 
-        if (s.workouts) for ((activity, at) in state.slots) {
-            if (activity in state.doneToday) continue
-            if (minute in at until at + WINDOW_MIN) {
-                val route = when (activity) {
-                    SlotActivity.WALK -> "tab/STEPS"
-                    SlotActivity.RUN -> "run"
-                    SlotActivity.PUSH_UPS -> "pushups"
-                    SlotActivity.PULL_UPS -> "pullups"
-                }
-                add(Reminder("slot-${activity.name}-$day", ReminderKind.WORKOUT, "Your ${activity.word} slot", "${activity.label} for ${activity.minutes} minutes. Tap Start when you're ready.", route, activity))
+        if (s.workouts) state.blocks.forEachIndexed { i, b ->
+            if (!b.done && minute in b.minute until b.minute + WINDOW_MIN) {
+                add(Reminder("block-${b.id}-$day", ReminderKind.WORKOUT, b.title, "${b.minutes} minutes in your timetable. Tap Start when you're ready.", b.route, i))
             }
         }
 
@@ -92,7 +100,7 @@ object ReminderPlanner {
             add(Reminder("steps-$day", ReminderKind.STEP_GOAL, "Step goal reached", "%,d steps today. Nice work.".format(state.steps), "tab/STEPS"))
         }
 
-        if (s.streak && state.streakDays > 0 && !state.loggedToday && minute in s.streakAt until s.quietFrom.let { if (it > s.streakAt) it else 24 * 60 }) {
+        if (s.streak && state.streakDays > 0 && !state.loggedToday && !state.restToday && minute in s.streakAt until s.quietFrom.let { if (it > s.streakAt) it else 24 * 60 }) {
             add(Reminder("streak-$day", ReminderKind.STREAK, "Keep your ${state.streakDays} day streak", "Nothing logged today yet. A quick set keeps it going.", "tab/WORKOUT"))
         }
 

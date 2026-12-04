@@ -1,7 +1,6 @@
 package com.tsuyoku.notify
 
 import com.tsuyoku.data.ReminderSettings
-import com.tsuyoku.data.SlotActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,9 +9,9 @@ import java.time.LocalDateTime
 class ReminderPlannerTest {
     private val allOn = ReminderSettings(water = true, workouts = true, stepGoal = true, streak = true, weekly = true)
     private fun state(
-        s: ReminderSettings = allOn, water: Int = 0, goal: Int = 2000, slots: Map<SlotActivity, Int> = emptyMap(),
-        done: Set<SlotActivity> = emptySet(), steps: Int? = 0, streak: Int = 0, logged: Boolean = false, week: WeekSummary? = null,
-    ) = ReminderState(s, water, goal, slots, done, steps, 10_000, streak, logged, week)
+        s: ReminderSettings = allOn, water: Int = 0, goal: Int = 2000, blocks: List<BlockDue> = emptyList(),
+        steps: Int? = 0, streak: Int = 0, logged: Boolean = false, week: WeekSummary? = null, rest: Boolean = false,
+    ) = ReminderState(s, water, goal, blocks, steps, 10_000, streak, logged, week, rest)
 
     // Thursday 3 Dec 2026.
     private fun at(h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, 3, h, m)
@@ -41,15 +40,23 @@ class ReminderPlannerTest {
     }
 
     @Test
-    fun workoutAtItsSlotOnlyIfNotDone() {
-        val slots = mapOf(SlotActivity.PUSH_UPS to 18 * 60, SlotActivity.RUN to 7 * 60 + 45)
-        val due = ReminderPlanner.plan(at(18, 5), state(slots = slots), emptySet()).single { it.kind == ReminderKind.WORKOUT }
-        assertEquals(SlotActivity.PUSH_UPS, due.activity)
+    fun workoutAtItsBlockOnlyIfNotDone() {
+        val push = BlockDue("b1", 18 * 60, "Push-ups + Pull-ups", 20, "pushups", done = false)
+        val run = BlockDue("b2", 7 * 60 + 45, "Run", 25, "running", done = false)
+        val blocks = listOf(push, run)
+        val due = ReminderPlanner.plan(at(18, 5), state(blocks = blocks), emptySet()).single { it.kind == ReminderKind.WORKOUT }
+        assertEquals("Push-ups + Pull-ups", due.title)
         assertEquals("pushups", due.route)
-        assertTrue(ReminderPlanner.plan(at(18, 16), state(slots = slots), emptySet()).none { it.kind == ReminderKind.WORKOUT }) // window passed
-        assertTrue(ReminderPlanner.plan(at(18, 5), state(slots = slots, done = setOf(SlotActivity.PUSH_UPS)), emptySet()).none { it.kind == ReminderKind.WORKOUT })
-        assertTrue(ReminderPlanner.plan(at(18, 10), state(slots = slots), setOf(due.key)).none { it.kind == ReminderKind.WORKOUT }) // never twice
-        assertTrue(ReminderPlanner.plan(at(17, 59), state(slots = slots), emptySet()).none { it.kind == ReminderKind.WORKOUT })
+        assertTrue(ReminderPlanner.plan(at(18, 16), state(blocks = blocks), emptySet()).none { it.kind == ReminderKind.WORKOUT }) // window passed
+        assertTrue(ReminderPlanner.plan(at(18, 5), state(blocks = listOf(push.copy(done = true), run)), emptySet()).none { it.kind == ReminderKind.WORKOUT })
+        assertTrue(ReminderPlanner.plan(at(18, 10), state(blocks = blocks), setOf(due.key)).none { it.kind == ReminderKind.WORKOUT }) // never twice
+        assertTrue(ReminderPlanner.plan(at(17, 59), state(blocks = blocks), emptySet()).none { it.kind == ReminderKind.WORKOUT })
+    }
+
+    @Test
+    fun restDayHasNoStreakNudge() {
+        assertTrue(ReminderPlanner.plan(at(20, 30), state(streak = 4), emptySet()).any { it.kind == ReminderKind.STREAK })
+        assertTrue(ReminderPlanner.plan(at(20, 30), state(streak = 4, rest = true), emptySet()).none { it.kind == ReminderKind.STREAK })
     }
 
     @Test
@@ -81,7 +88,7 @@ class ReminderPlannerTest {
 
     @Test
     fun offMeansNothing() {
-        val r = ReminderPlanner.plan(at(15), state(s = ReminderSettings(), water = 0, steps = 20_000, streak = 3, slots = mapOf(SlotActivity.WALK to 15 * 60)), emptySet())
+        val r = ReminderPlanner.plan(at(15), state(s = ReminderSettings(), water = 0, steps = 20_000, streak = 3, blocks = listOf(BlockDue("w", 15 * 60, "Walk", 45, "walk", false))), emptySet())
         assertTrue(r.isEmpty())
     }
 }

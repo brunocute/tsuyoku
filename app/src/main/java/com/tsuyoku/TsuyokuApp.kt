@@ -79,10 +79,10 @@ class AppContainer(private val context: Context) {
                 com.tsuyoku.notify.Reminders.schedule(app, it)
             }
         }
-        // Launcher shortcuts follow the first favourite workout.
+        // Launcher shortcuts follow the first favourite workout and the timetable.
         appScope.launch {
-            settings.state.map { it.favourites.firstOrNull() }.distinctUntilChanged().collect { fav ->
-                fav?.let { AppShortcuts.publish(app, it) }
+            settings.state.map { it.favourites.firstOrNull() to it.timetable }.distinctUntilChanged().collect {
+                AppShortcuts.publish(app)
             }
         }
         // Background step sampling runs only while "This phone" is the step source.

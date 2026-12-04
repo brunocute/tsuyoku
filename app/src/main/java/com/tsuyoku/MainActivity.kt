@@ -61,6 +61,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // The "next block" shortcut changes through the day.
+        runCatching { AppShortcuts.publish(this) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_ROUTE)?.let { requestedRoute.value = it }

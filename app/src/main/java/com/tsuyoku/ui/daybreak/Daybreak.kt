@@ -68,6 +68,7 @@ import com.tsuyoku.data.Calories
 import com.tsuyoku.data.Measure
 import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.WorkoutStats
+import com.tsuyoku.data.plan
 import com.tsuyoku.ui.components.LogoPaths
 import com.tsuyoku.ui.components.rememberReduceMotion
 import com.tsuyoku.ui.theme.TsuyokuColors
@@ -110,7 +111,7 @@ data class DaybreakStats(
                 waterMl = WaterStats.totalOn(container.water.log.value, today),
                 steps = stepsToday,
                 kcal = Calories.forDay(today, container.profile.value, runs, sessions, stepsToday)?.total?.roundToInt(),
-                streak = WorkoutStats.streakDays(active, today),
+                streak = WorkoutStats.streakDays(active, today, container.settings.value.plan::isRest),
             )
         }
     }

@@ -73,6 +73,7 @@ import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Goals
 import com.tsuyoku.data.Measure
 import com.tsuyoku.data.WorkoutStats
+import com.tsuyoku.data.plan
 import com.tsuyoku.muscleup.MuscleUpSteps
 import com.tsuyoku.trainer.TrainerPlan
 import com.tsuyoku.ui.components.ChartRange
@@ -154,13 +155,13 @@ fun WorkoutScreen(
     val setsInView = selected?.let { periods[it].sets } ?: periods.sumOf { it.sets }
     val sets = log.sessions.filter { it.type == type }
     val best = WorkoutStats.bestSet(log.sessions, type)
-    val streak = WorkoutStats.streakDays(sets.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet(), today)
+    val streak = WorkoutStats.streakDays(sets.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet(), today, settings.plan::isRest)
     val todayAmount = WorkoutStats.repsOn(log.sessions, type, today)
     val plan = progress.trainer.startedOnEpochDay?.let {
         val next = MuscleUpSteps.firstOrNull { s -> s.id !in progress.completedSteps }?.title
         TrainerPlan.weekPlan(progress.trainer, today, log.sessions, next).firstOrNull { p -> p.date == today }
     }
-    val goal = Goals.daily(type, settings, plan)
+    val goal = Goals.daily(type, settings, plan, today)
     val planned = Goals.plannedReps(plan, type) != null
 
     // Clear and fill: switching workout or range drops lit blocks and numbers to zero at once,

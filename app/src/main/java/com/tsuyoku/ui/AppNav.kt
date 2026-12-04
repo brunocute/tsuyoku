@@ -48,6 +48,7 @@ object Routes {
     const val RUN = "run"
     const val SETTINGS = "settings"
     const val CALORIES = "calories"
+    const val TIMETABLE = "timetable"
     const val VIDEO_TEST = "videotest/{type}"
     fun videoTest(type: ExerciseType) = "videotest/${type.name}"
     const val TRAINER = "trainer"
@@ -139,6 +140,17 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
                         onOpenRun = { nav.openFrom(entry, Routes.RUN) },
                         onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
+                        onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) },
+                        onOpenRoute = { route ->
+                            when {
+                                route.startsWith("tab/") -> runCatching { AppTab.valueOf(route.removePrefix("tab/")) }.getOrNull()?.let(select)
+                                route.startsWith("log/") -> {
+                                    pendingLog.value = runCatching { ExerciseType.valueOf(route.removePrefix("log/")) }.getOrNull()
+                                    select(AppTab.WORKOUT)
+                                }
+                                else -> nav.openFrom(entry, route)
+                            }
+                        },
                         onOpenCalories = { nav.openFrom(entry, Routes.CALORIES) },
                     )
                     AppTab.WORKOUT -> WorkoutScreen(
@@ -208,7 +220,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true, startKind = com.tsuyoku.data.ActivityKind.BRISK_WALK)
         }
         composable(Routes.SETTINGS) { entry ->
-            SettingsScreen(onBack = { nav.backFrom(entry) })
+            SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) })
+        }
+        composable(Routes.TIMETABLE) { entry ->
+            com.tsuyoku.ui.timetable.TimetableScreen(onBack = { nav.backFrom(entry) })
         }
         composable(Routes.CALORIES) { entry ->
             com.tsuyoku.ui.calories.CaloriesScreen(onBack = { nav.backFrom(entry) })

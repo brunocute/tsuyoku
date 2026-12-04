@@ -49,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.SlotActivity
+import com.tsuyoku.data.plan
+import com.tsuyoku.ui.timetable.summary
 import com.tsuyoku.data.StepSource
 import com.tsuyoku.steps.StepAccess
 import com.tsuyoku.ui.components.Corners
@@ -76,7 +78,7 @@ import java.time.format.DateTimeFormatter
  * again only reopens setup with your current choices; no history, goals or data are deleted.
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}) {
     val context = LocalContext.current
     val container = context.appContainer
     val settings by container.settings.state.collectAsStateWithLifecycle()
@@ -174,13 +176,16 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Section("Timetable")
-            SlotActivity.entries.forEachIndexed { index, activity ->
-                val minutes = settings.slotMinutes[activity]
-                TimeRow(activity, minutes, is24,
-                    onSet = { scope.launch { container.settings.setSlot(activity, it) } },
-                    onSuggest = { scope.launch { container.settings.setSlot(activity, SuggestedTimes[index]) } },
-                    onClear = { scope.launch { container.settings.clearSlot(activity) } },
-                )
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).glass(Corners.Card).clickable(role = Role.Button, onClick = onOpenTimetable)
+                    .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Blocks and rest days", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
+                    Text(settings.plan.summary(), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                }
+                SecondaryButton("Edit", onClick = onOpenTimetable, height = 44.dp)
             }
 
             Section("About you")
@@ -202,9 +207,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
             SwitchRow("Water", "Only when you're behind on your goal, at most every 2 hours, and never once it's met. +250 ml from the notification.", r.water) { on -> setReminder(on) { it.copy(water = on) } }
             if (r.water) TimeRangeRow("Between", r.waterFrom, r.waterUntil, is24, { m -> setReminder(false) { it.copy(waterFrom = m) } }, { m -> setReminder(false) { it.copy(waterUntil = m) } })
-            SwitchRow("Workouts", "At the times in your timetable, unless that workout is already done today.", r.workouts) { on -> setReminder(on) { it.copy(workouts = on) } }
+            SwitchRow("Workouts", "At the time of each block in your timetable, unless it's already done. None on rest days.", r.workouts) { on -> setReminder(on) { it.copy(workouts = on) } }
             SwitchRow("Step goal reached", "Once, when you pass your step goal.", r.stepGoal) { on -> setReminder(on) { it.copy(stepGoal = on) } }
-            SwitchRow("Streak", "In the evening, only if you have a streak and nothing is logged today.", r.streak) { on -> setReminder(on) { it.copy(streak = on) } }
+            SwitchRow("Streak", "In the evening, only if you have a streak, nothing is logged today and it isn't a rest day.", r.streak) { on -> setReminder(on) { it.copy(streak = on) } }
             if (r.streak) TimeRangeRow("At", r.streakAt, null, is24, { m -> setReminder(false) { it.copy(streakAt = m) } }, null)
             SwitchRow("Weekly summary", "Your week in one line, on ${java.time.DayOfWeek.of(r.weeklyDay).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())}s.", r.weekly) { on -> setReminder(on) { it.copy(weekly = on) } }
             if (r.weekly) TimeRangeRow("At", r.weeklyAt, null, is24, { m -> setReminder(false) { it.copy(weeklyAt = m) } }, null)
@@ -380,7 +385,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun Heading(text: String) {
+internal fun Heading(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
@@ -391,7 +396,7 @@ private fun Heading(text: String) {
 
 /** A 48 dp choice button: glass when off, white with ink text when on (Settings.dc.html sources). */
 @Composable
-private fun ToggleButton(text: String, selected: Boolean, modifier: Modifier = Modifier, description: String = text, onClick: () -> Unit) {
+internal fun ToggleButton(text: String, selected: Boolean, modifier: Modifier = Modifier, description: String = text, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) TsuyokuColors.White else Color.Transparent, tween(300), label = "toggleBg")
     val fg by animateColorAsState(if (selected) TsuyokuColors.Ink else TsuyokuColors.White, tween(300), label = "toggleFg")
     val interaction = remember { MutableInteractionSource() }

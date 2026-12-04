@@ -50,6 +50,11 @@ data class AppSettings(
     val lastActivityKind: ActivityKind = ActivityKind.RUN,
     /** The walk or run whose finish animation has played (each plays once). */
     val finishShownFor: String? = null,
+    /**
+     * Blocks, modes and repeats (FIXES.md item 5). Null in older files: [plan] then migrates
+     * [slotMinutes], which is kept as it was.
+     */
+    val timetable: Timetable? = null,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
@@ -89,6 +94,8 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
 
     suspend fun setStepSource(source: StepSource) = update { it.copy(stepSource = source) }
 
+    suspend fun setTimetable(transform: (Timetable) -> Timetable) = update { it.copy(timetable = transform(it.plan)) }
+
     suspend fun setSlot(activity: SlotActivity, minuteOfDay: Int) = update {
         it.copy(slotMinutes = it.slotMinutes + (activity to Math.floorMod(minuteOfDay, 24 * 60)))
     }
@@ -111,11 +118,11 @@ object Favourites {
 
 object Goals {
     /**
-     * Today's goal for [type]: the trainer's plan when it covers this workout, otherwise the
-     * user's own goal, otherwise the default.
+     * Today's goal for [type]: the trainer's plan when it covers this workout, then a target set
+     * in [day]'s timetable blocks, then the user's own goal, then the default.
      */
-    fun daily(type: ExerciseType, settings: AppSettings, plan: DayPlan?): Int =
-        plannedReps(plan, type) ?: settings.goals[type] ?: type.defaultGoal
+    fun daily(type: ExerciseType, settings: AppSettings, plan: DayPlan?, day: java.time.LocalDate? = null): Int =
+        plannedReps(plan, type) ?: day?.let { TimetableProgress.targetFor(type, settings.plan, it) } ?: settings.goals[type] ?: type.defaultGoal
 
     /** Reps of [type] in today's trainer plan, or null when it isn't planned today. */
     fun plannedReps(plan: DayPlan?, type: ExerciseType): Int? =

@@ -86,7 +86,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Goals
-import com.tsuyoku.data.SlotActivity
+import com.tsuyoku.data.BlockItem
+import com.tsuyoku.data.DayProgressData
+import com.tsuyoku.data.ItemKind
+import com.tsuyoku.data.TimetableBlock
+import com.tsuyoku.data.TimetableProgress
+import com.tsuyoku.data.plan
+import com.tsuyoku.ui.counterRoute
 import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.Calories
 import com.tsuyoku.data.WeatherParse
@@ -164,7 +170,15 @@ private val Orbit = CubicBezierEasing(0.3f, 1.2f, 0.4f, 1f)
  * sun and moon dial, today's overall score, a seven-day strip and "Start next set".
  */
 @Composable
-fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: () -> Unit, onOpenSettings: () -> Unit = {}, onOpenCalories: () -> Unit = {}) {
+fun HomeScreen(
+    onTab: (AppTab) -> Unit,
+    onOpenTrainer: () -> Unit,
+    onOpenRun: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onOpenTimetable: () -> Unit = {},
+    onOpenRoute: (String) -> Unit = {},
+    onOpenCalories: () -> Unit = {},
+) {
     val context = LocalContext.current
     val container = context.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
@@ -226,21 +240,27 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
         }
     }
 
-    var activity by rememberSaveable { mutableStateOf(SlotActivity.WALK) }
+    val timetable = settings.plan
+    // Today's blocks: timed ones by time, then "any time" ones in timetable order.
+    val todays = timetable.blocksOn(today).sortedBy { it.minuteOfDay ?: Int.MAX_VALUE }
+    var pickedBlock by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedDay by rememberSaveable { mutableIntStateOf(6) }
-    var editingSlot by remember { mutableStateOf(false) }
+    var editingSlot by remember { mutableStateOf<TimetableBlock?>(null) }
 
-    // Real activity streak: days with counted or logged reps, or a run.
+    // Real activity streak: days with counted or logged reps, or a run. Rest days don't break it.
     val activeDays = log.sessions.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet() +
         runs.runs.map { WorkoutStats.localDate(it.startedAtMs) }
-    val streak = WorkoutStats.streakDays(activeDays, today)
+    val streak = WorkoutStats.streakDays(activeDays, today, timetable::isRest)
 
     fun planFor(day: LocalDate) = progress.trainer.startedOnEpochDay?.let {
         val next = MuscleUpSteps.firstOrNull { s -> s.id !in progress.completedSteps }?.title
         TrainerPlan.dayPlan(progress.trainer, day, log.sessions, next)
     }
     val favourite = settings.favourites.first()
-    fun workoutPart(day: LocalDate) = WorkoutStats.repsOn(log.sessions, favourite, day).toDouble() / max(1, Goals.daily(favourite, settings, planFor(day)))
+    // A rest day leaves the workout out of the day's score (it isn't a missed workout).
+    fun workoutPart(day: LocalDate): Double? =
+        if (timetable.isRest(day) && WorkoutStats.repsOn(log.sessions, favourite, day) == 0) null
+        else WorkoutStats.repsOn(log.sessions, favourite, day).toDouble() / max(1, Goals.daily(favourite, settings, planFor(day), day))
     fun waterPart(day: LocalDate) = WaterStats.totalOn(water, day).toDouble() / max(1, water.goalMl)
     fun stepPart(day: LocalDate) = steps?.let { it.on(day).toDouble() / max(1, settings.stepGoal) }
     val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
@@ -248,9 +268,10 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
     val shownDay = week[pickedDay.coerceIn(0, 6)]
 
     // Daybreak: the first time each day the planned workout, water and steps are all met. Steps
-    // count only once they've loaded; without a working step source they're left out.
+    // count only once they've loaded; without a working step source they're left out. On a
+    // timetable rest day the workout is left out.
     val stepsReady = stepState != null
-    val goalsMet = stepsReady && workoutPart(today) >= 1.0 && waterPart(today) >= 1.0 && (stepPart(today)?.let { it >= 1.0 } ?: true)
+    val goalsMet = stepsReady && (workoutPart(today)?.let { it >= 1.0 } ?: true) && waterPart(today) >= 1.0 && (stepPart(today)?.let { it >= 1.0 } ?: true)
     LaunchedEffect(goalsMet, today) {
         if (goalsMet && container.settings.value.daybreakDay != today.toEpochDay()) {
             container.settings.update { it.copy(daybreakDay = today.toEpochDay()) }
@@ -281,91 +302,112 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
                 .padding(bottom = NavClearance),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Greeting, the next slot and the plan target swipe together between activities.
+            // Greeting, then today's timetable blocks (swipe between them) with their targets.
             Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
-            AnimatedContent(
-                targetState = activity,
-                transitionSpec = {
-                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    (slideInHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { dir * it / 3 } + fadeIn(tween(300))) togetherWith
-                        (slideOutHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { -dir * it / 3 } + fadeOut(tween(200)))
-                },
-                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
-                    var dragged = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragged = 0f },
-                        onDragEnd = {
-                            val step = if (dragged < -60) 1 else if (dragged > 60) -1 else 0
-                            val i = (activity.ordinal + step).coerceIn(0, SlotActivity.entries.lastIndex)
-                            activity = SlotActivity.entries[i]
-                        },
-                    ) { _, amount -> dragged += amount }
-                },
-                label = "slot",
-            ) { shown ->
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val timeSet = settings.slotMinutes[shown] != null
-                Column {
-                    Text(if (timeSet) "Your next ${shown.word} slot is" else "Set your timetable.", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = TsuyokuColors.White)
-                }
-                // Until a time is set, the tiles show the current time; tap one to set it.
-                val start = settings.slotMinutes[shown]?.let { LocalTime.of(it / 60, it % 60) } ?: minuteNow.toLocalTime()
-                val end = start.plusMinutes(shown.minutes.toLong())
-                Box(Modifier.fillMaxWidth()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TimeTile(start, is24, Modifier.weight(1f)) { editingSlot = true }
-                        TimeTile(end, is24, Modifier.weight(1f)) { editingSlot = true }
-                    }
-                    Box(
-                        Modifier.align(Alignment.Center).size(34.dp).background(TsuyokuColors.Lime, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(Modifier.size(18.dp)) {
-                            val s = size.width / 18f
-                            val p = LogoPaths.path("M3 9H15M10 4L15 9L10 14")
-                            scale(s, pivot = Offset.Zero) { drawPath(p, TsuyokuColors.Ink, style = Stroke(2.4f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
-                        }
-                    }
-                }
-
-                // Plan target for the chosen shown, from real data.
-                val target = planTarget(shown, steps, settings.stepGoal, runs.runs, log.sessions, settings, planFor(today), today)
-                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Plan target", style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
-                    SecondaryButton(
-                        target.action,
-                        height = 44.dp,
-                        shape = RoundedCornerShape(22.dp),
-                        onClick = {
-                            when (shown) {
-                                SlotActivity.WALK -> onTab(AppTab.STEPS)
-                                SlotActivity.RUN -> onOpenRun()
-                                else -> onOpenTrainer()
-                            }
-                        },
+            val dayData = DayProgressData(
+                day = today, sessions = log.sessions, runs = runs.runs,
+                waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
+                steps = steps?.on(today), stepGoal = settings.stepGoal,
+                goalFor = { Goals.daily(it, settings, planFor(today), today) },
+            )
+            when {
+                timetable.blocks.isEmpty() -> PlanNote("Set your timetable.", "Blocks of activities, daily or weekly, with rest days if you like.", "Set up", onOpenTimetable)
+                todays.isEmpty() -> {
+                    val next = timetable.nextTrainingDay(today)
+                    PlanNote(
+                        "Rest day today.",
+                        next?.let { "Next: ${it.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, ${timetable.blocksOn(it).joinToString(", ") { b -> b.title }}." } ?: "Your streak is safe.",
+                        "Timetable",
+                        onOpenTimetable,
                     )
                 }
-                Column {
-                    Text(target.name, style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
-                    Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        target.facts.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E2FF)) }
+                else -> {
+                    val minuteOfDay = minuteNow.hour * 60 + minuteNow.minute
+                    // Unless you've picked one: the first block not done whose time hasn't passed, then any not done.
+                    val auto = todays.firstOrNull { b -> TimetableProgress.block(b, dayData) < 1f && (b.minuteOfDay ?: Int.MAX_VALUE) + b.minutes > minuteOfDay }
+                        ?: todays.firstOrNull { TimetableProgress.block(it, dayData) < 1f } ?: todays.first()
+                    val shownBlock = todays.firstOrNull { it.id == pickedBlock } ?: auto
+                    AnimatedContent(
+                        targetState = shownBlock,
+                        contentKey = { it.id },
+                        transitionSpec = {
+                            val dir = if (todays.indexOfFirst { it.id == targetState.id } > todays.indexOfFirst { it.id == initialState.id }) 1 else -1
+                            (slideInHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { dir * it / 3 } + fadeIn(tween(300))) togetherWith
+                                (slideOutHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { -dir * it / 3 } + fadeOut(tween(200)))
+                        },
+                        modifier = Modifier.fillMaxWidth().pointerInput(todays.map { it.id }) {
+                            var dragged = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragged = 0f },
+                                onDragEnd = {
+                                    val step = if (dragged < -60) 1 else if (dragged > 60) -1 else 0
+                                    val cur = todays.indexOfFirst { it.id == (pickedBlock ?: auto.id) }.coerceAtLeast(0)
+                                    pickedBlock = todays[(cur + step).coerceIn(0, todays.lastIndex)].id
+                                },
+                            ) { _, amount -> dragged += amount }
+                        },
+                        label = "block",
+                    ) { shown ->
+                        val blockProgress = TimetableProgress.block(shown, dayData)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                when {
+                                    blockProgress >= 1f -> "Done today: ${shown.title}"
+                                    shown.minuteOfDay == null -> "Any time today: ${shown.title}"
+                                    else -> "Your next block: ${shown.title}"
+                                },
+                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                                color = TsuyokuColors.White,
+                            )
+                            // Tap a time to change it; a block with no time shows the current time.
+                            val start = shown.minuteOfDay?.let { LocalTime.of(it / 60, it % 60) } ?: minuteNow.toLocalTime()
+                            val end = start.plusMinutes(shown.minutes.toLong())
+                            Box(Modifier.fillMaxWidth()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TimeTile(start, is24, Modifier.weight(1f)) { editingSlot = shown }
+                                    TimeTile(end, is24, Modifier.weight(1f)) { editingSlot = shown }
+                                }
+                                Box(
+                                    Modifier.align(Alignment.Center).size(34.dp).background(TsuyokuColors.Lime, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Canvas(Modifier.size(18.dp)) {
+                                        val s = size.width / 18f
+                                        val p = LogoPaths.path("M3 9H15M10 4L15 9L10 14")
+                                        scale(s, pivot = Offset.Zero) { drawPath(p, TsuyokuColors.Ink, style = Stroke(2.4f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+                                    }
+                                }
+                            }
+                            val next = shown.items.firstOrNull { TimetableProgress.item(it, dayData) < 1f }
+                            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Plan target", style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                                SecondaryButton(
+                                    next?.let { "Start ${it.label.lowercase()}" } ?: "Timetable",
+                                    height = 44.dp,
+                                    shape = RoundedCornerShape(22.dp),
+                                    onClick = { if (next != null) onOpenRoute(next.route(::counterRoute)) else onOpenTimetable() },
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                shown.items.forEach { Text(itemFact(it, dayData), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E2FF)) }
+                            }
+                            StripedProgress(blockProgress, "${(blockProgress * 100).roundToInt()}%")
+                        }
                     }
-                }
-                StripedProgress(target.progress, "${(target.progress * 100).roundToInt()}%")
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.Center) {
-                SlotActivity.entries.forEach { a ->
-                    val on = a == activity
-                    val w by animateDpAsState(if (on) 28.dp else 6.dp, tsuSpring(), label = "dot")
-                    Box(
-                        Modifier
-                            .width(44.dp)
-                            .fillMaxHeight()
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { activity = a }
-                            .semantics { contentDescription = "${a.word} slot"; selected = on },
-                        contentAlignment = Alignment.Center,
-                    ) { Box(Modifier.width(w).height(6.dp).background(if (on) TsuyokuColors.White else TsuyokuColors.White.copy(alpha = 0.45f), RoundedCornerShape(3.dp))) }
+                    if (todays.size > 1) Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.Center) {
+                        todays.forEach { b ->
+                            val on = b.id == shownBlock.id
+                            val w by animateDpAsState(if (on) 28.dp else 6.dp, tsuSpring(), label = "dot")
+                            Box(
+                                Modifier
+                                    .width(44.dp)
+                                    .fillMaxHeight()
+                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { pickedBlock = b.id }
+                                    .semantics { contentDescription = b.title; selected = on },
+                                contentAlignment = Alignment.Center,
+                            ) { Box(Modifier.width(w).height(6.dp).background(if (on) TsuyokuColors.White else TsuyokuColors.White.copy(alpha = 0.45f), RoundedCornerShape(3.dp))) }
+                        }
+                    }
                 }
             }
 
@@ -383,8 +425,8 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
                 TickDial(scores[pickedDay.coerceIn(0, 6)], dayLabel, Modifier.size(150.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     val reps = WorkoutStats.repsOn(log.sessions, favourite, shownDay)
-                    val goal = Goals.daily(favourite, settings, planFor(shownDay))
-                    MiniCard(favourite.chip, "$reps/$goal", reps.toFloat() / max(1, goal)) { onTab(AppTab.WORKOUT) }
+                    val goal = Goals.daily(favourite, settings, planFor(shownDay), shownDay)
+                    MiniCard(favourite.chip, if (reps == 0 && timetable.isRest(shownDay)) "Rest day" else "$reps/$goal", reps.toFloat() / max(1, goal)) { onTab(AppTab.WORKOUT) }
                     val ml = WaterStats.totalOn(water, shownDay)
                     MiniCard("Water", "$ml ml", ml.toFloat() / max(1, water.goalMl)) { onTab(AppTab.WATER) }
                     val st = steps?.on(shownDay)
@@ -421,18 +463,18 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
 
     if (editingProfile) com.tsuyoku.ui.settings.ProfileDialog(onDismiss = { editingProfile = false })
 
-    if (editingSlot) {
-        val current = settings.slotMinutes[activity] ?: HomeMath.nextHalfHour(minuteNow.toLocalTime()).let { it.hour * 60 + it.minute }
-        var draft by remember(activity) { mutableIntStateOf(current) }
+    editingSlot?.let { block ->
+        val current = block.minuteOfDay ?: HomeMath.nextHalfHour(minuteNow.toLocalTime()).let { it.hour * 60 + it.minute }
+        var draft by remember(block.id) { mutableIntStateOf(current) }
         TsuDialog(
-            title = "Your ${activity.word} slot",
-            onDismiss = { editingSlot = false },
+            title = block.title,
+            onDismiss = { editingSlot = null },
             confirmText = "Save time",
             dismissText = "Cancel",
             onConfirm = {
-                scope.launch { container.settings.setSlot(activity, draft) }
+                scope.launch { container.settings.setTimetable { t -> t.copy(blocks = t.blocks.map { if (it.id == block.id) it.copy(minuteOfDay = draft) else it }) } }
                 Haptics.confirm(view)
-                editingSlot = false
+                editingSlot = null
             },
         ) {
             val t = LocalTime.of(draft / 60, draft % 60)
@@ -442,8 +484,42 @@ fun HomeScreen(onTab: (AppTab) -> Unit, onOpenTrainer: () -> Unit, onOpenRun: ()
                 onMinus = { draft = Math.floorMod(draft - 15, 24 * 60) },
                 onPlus = { draft = Math.floorMod(draft + 15, 24 * 60) },
             )
-            Text("Starts every day at this time and lasts ${activity.minutes} minutes.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            Text("Starts at this time on its days and lasts ${block.minutes} minutes. Change the rest in the timetable.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
         }
+    }
+}
+
+/** Home's line when there's nothing to swipe through: no timetable yet, or a rest day. */
+@Composable
+private fun PlanNote(title: String, text: String, action: String, onAction: () -> Unit) {
+    com.tsuyoku.ui.components.GlassCard(spacing = 8.dp) {
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = TsuyokuColors.White)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
+        SecondaryButton(action, onClick = onAction, height = 44.dp)
+    }
+}
+
+/** "Push-ups 20/40 reps", "Run 1.2/3 km", "Water 750/2,000 ml", from real data. */
+private fun itemFact(item: BlockItem, d: DayProgressData): String {
+    fun km(m: Double) = RunMath.formatKm(m)
+    fun gpsKm(kind: com.tsuyoku.data.ActivityKind) = d.runs.filter { it.kind == kind && WorkoutStats.localDate(it.startedAtMs) == d.day }.sumOf { it.distanceM }
+    val done = TimetableProgress.item(item, d) >= 1f
+    return when (item.kind) {
+        ItemKind.EXERCISE -> item.exercise?.let { e ->
+            "${e.label} ${WorkoutStats.repsOn(d.sessions, e, d.day)}/${item.target ?: d.goalFor(e)} ${e.measure.short}"
+        } ?: item.label
+        ItemKind.WALK -> when {
+            item.target != null -> "Walk ${km(gpsKm(com.tsuyoku.data.ActivityKind.WALK))}/${BlockItem.formatKm(item.target)} km"
+            d.steps != null -> "Walk · %,d/%,d steps".format(d.steps, d.stepGoal) + if (done) " · done" else ""
+            else -> if (done) "Walk · done" else "Walk · steps not set up"
+        }
+        ItemKind.BRISK_WALK, ItemKind.RUN -> {
+            val kind = if (item.kind == ItemKind.RUN) com.tsuyoku.data.ActivityKind.RUN else com.tsuyoku.data.ActivityKind.BRISK_WALK
+            if (item.target != null) "${item.label} ${km(gpsKm(kind))}/${BlockItem.formatKm(item.target)} km"
+            else "${item.label} · ${if (done) "done" else "not yet"}"
+        }
+        ItemKind.WATER -> "Water %,d/%,d ml".format(d.waterMl, item.target ?: d.waterGoalMl)
+        ItemKind.STEPS -> d.steps?.let { "Steps %,d/%,d".format(it, item.target ?: d.stepGoal) } ?: "Steps not set up"
     }
 }
 
@@ -467,60 +543,6 @@ private fun TimeTile(time: LocalTime, is24: Boolean, modifier: Modifier = Modifi
     ) {
         RollingNumber(formatTime(time, is24), MaterialTheme.typography.headlineLarge, color = TsuyokuColors.White)
         if (!is24) Text(" ${ampm(time)}", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White, modifier = Modifier.padding(top = 12.dp))
-    }
-}
-
-private data class PlanTarget(val name: String, val facts: List<String>, val progress: Float, val action: String)
-
-private fun planTarget(
-    activity: SlotActivity,
-    steps: com.tsuyoku.steps.StepHistory?,
-    stepGoal: Int,
-    runs: List<com.tsuyoku.data.SavedRun>,
-    sessions: List<com.tsuyoku.data.WorkoutSession>,
-    settings: com.tsuyoku.data.AppSettings,
-    plan: com.tsuyoku.trainer.DayPlan?,
-    today: LocalDate,
-): PlanTarget = when (activity) {
-    SlotActivity.WALK -> {
-        val n = steps?.on(today)
-        PlanTarget(
-            "Daily walk",
-            if (n == null) listOf("Steps not set up", "Goal ${"%,d".format(stepGoal)}")
-            else listOf("%,d steps".format(n), "goal %,d".format(stepGoal), "≈ %.1f km".format(StepMath.km(n))),
-            (n ?: 0).toFloat() / max(1, stepGoal),
-            "View steps",
-        )
-    }
-    SlotActivity.RUN -> {
-        val todayM = runs.filter { WorkoutStats.localDate(it.startedAtMs) == today }.sumOf { it.distanceM }
-        val last = runs.maxByOrNull { it.startedAtMs }
-        PlanTarget(
-            "3 km run",
-            listOfNotNull(
-                "${RunMath.formatKm(todayM)} km today",
-                last?.let { "last ${it.kind.noun} ${com.tsuyoku.ui.components.formatDuration(it.activeDurationMs)}" },
-                last?.let { "${RunMath.formatPace(RunMath.paceSecPerKm(it.distanceM, it.activeDurationMs))} /km" },
-            ).ifEmpty { listOf("Nothing recorded yet") },
-            (todayM / 3000.0).toFloat(),
-            "Start run",
-        )
-    }
-    else -> {
-        val type = if (activity == SlotActivity.PUSH_UPS) ExerciseType.PUSH_UP else ExerciseType.PULL_UP
-        val planned = plan?.takeIf { !it.isRest }?.items?.firstOrNull { it.exercise == type }
-        val goal = Goals.daily(type, settings, plan)
-        val done = WorkoutStats.repsOn(sessions, type, today)
-        PlanTarget(
-            if (planned != null) "${type.label} from today's plan" else "${type.label} goal",
-            listOfNotNull(
-                "$done/$goal reps",
-                planned?.let { "${it.sets} × ${it.reps}" },
-                "${activity.minutes} min",
-            ),
-            done.toFloat() / max(1, goal),
-            "View plan",
-        )
     }
 }
 

@@ -187,7 +187,16 @@ class StreakWidget : TsuWidget() {
                 Spacer(GlanceModifier.width(10.dp))
                 Column {
                     Text("day streak", style = style(14.sp), maxLines = 1)
-                    Text(if (d.streak == 0) "Log a set to start" else if (d.favReps > 0) "Done today" else "Keep it going", style = style(11.sp, Muted, bold = false), maxLines = 1)
+                    Text(
+                        when {
+                            d.restToday -> "Rest day"
+                            d.nextBlock != null -> "Next: ${d.nextBlock}"
+                            d.streak == 0 -> "Log a set to start"
+                            d.favReps > 0 -> "Done today"
+                            else -> "Keep it going"
+                        },
+                        style = style(11.sp, Muted, bold = false), maxLines = 1,
+                    )
                 }
             }
         }

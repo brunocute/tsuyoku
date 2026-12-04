@@ -3,6 +3,9 @@ package com.tsuyoku.widgets
 import android.content.Context
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.Calories
+import com.tsuyoku.data.DayProgressData
+import com.tsuyoku.data.TimetableProgress
+import com.tsuyoku.data.plan
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Goals
 import com.tsuyoku.data.WaterStats
@@ -33,6 +36,10 @@ data class WidgetData(
     val now: LocalTime,
     /** The kind last picked on the map (the widget's walk/run button opens that). */
     val activityKind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
+    /** Today is a timetable rest day. */
+    val restToday: Boolean = false,
+    /** Today's next unfinished timetable block, if any. */
+    val nextBlock: String? = null,
 ) {
     val waterFraction: Float get() = (waterMl.toFloat() / waterGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
     val stepFraction: Float get() = ((steps ?: 0).toFloat() / stepGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -49,6 +56,15 @@ data class WidgetData(
             val fav = s.favourites.firstOrNull() ?: ExerciseType.PUSH_UP
             val history = s.stepSource?.let { runCatching { c.steps.load(it, today).history }.getOrNull() }
             val activeDays = sessions.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet() + runs.map { WorkoutStats.localDate(it.startedAtMs) }
+            val timetable = s.plan
+            val progress = DayProgressData(
+                day = today, sessions = sessions, runs = runs,
+                waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
+                steps = history?.on(today), stepGoal = s.stepGoal,
+                goalFor = { Goals.daily(it, s, null, today) },
+            )
+            val next = timetable.blocksOn(today).sortedBy { it.minuteOfDay ?: Int.MAX_VALUE }
+                .firstOrNull { TimetableProgress.block(it, progress) < 1f }
             val weather = if (s.weatherOn) c.weather.cached() else null
             val astro = weather?.astro(today)
             return WidgetData(
@@ -56,11 +72,11 @@ data class WidgetData(
                 waterGoal = water.goalMl,
                 favourite = fav,
                 favReps = WorkoutStats.repsOn(sessions, fav, today),
-                favGoal = Goals.daily(fav, s, null),
+                favGoal = Goals.daily(fav, s, null, today),
                 steps = history?.on(today),
                 stepGoal = s.stepGoal,
                 stepsSetUp = s.stepSource != null && history != null,
-                streak = WorkoutStats.streakDays(activeDays, today),
+                streak = WorkoutStats.streakDays(activeDays, today, timetable::isRest),
                 kcal = Calories.forDay(today, c.profile.value, runs, sessions, history?.on(today)),
                 week = (6 downTo 0).map { today.minusDays(it.toLong()) }.map { it to WorkoutStats.repsOn(sessions, fav, it) },
                 weatherOn = s.weatherOn,
@@ -70,6 +86,8 @@ data class WidgetData(
                 sunset = WeatherParse.time(astro?.sunset),
                 now = LocalTime.now(),
                 activityKind = s.lastActivityKind,
+                restToday = timetable.isRest(today),
+                nextBlock = next?.title,
             )
         }
     }

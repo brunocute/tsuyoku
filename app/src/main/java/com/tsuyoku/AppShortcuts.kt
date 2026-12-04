@@ -6,16 +6,30 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.ItemKind
+import com.tsuyoku.data.TimetableBlock
+import com.tsuyoku.data.plan
 import com.tsuyoku.ui.counterRoute
 
 /**
- * Long-press shortcuts on the launcher icon: start your first favourite workout, start a run or a walk,
- * log water, steps. They open screens the same way widgets and notifications do (the route
+ * Long-press shortcuts on the launcher icon: today's next timetable block (if any), start your
+ * first favourite workout, start a run or a walk, log water, steps. They open screens the same way widgets and notifications do (the route
  * extra), skip the intro, show setup first if needed, and never end a run or set in progress.
- * Republished whenever the favourites change.
+ * Republished whenever the favourites or the timetable change, and each time the app comes to the front.
  */
 object AppShortcuts {
-    fun publish(context: Context, favourite: ExerciseType) {
+    /** Publishes for the current settings: the favourite, and today's next timetable block. */
+    fun publish(context: Context) {
+        val s = context.appContainer.settings.value
+        val fav = s.favourites.firstOrNull() ?: return
+        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        val blocks = s.plan.blocksOn(java.time.LocalDate.now()).filter { it.items.isNotEmpty() }.sortedBy { it.minuteOfDay ?: Int.MAX_VALUE }
+        val next = blocks.firstOrNull { (it.minuteOfDay ?: Int.MAX_VALUE) + it.minutes > now } ?: blocks.firstOrNull()
+        publish(context, fav, next)
+    }
+
+    /** [next]: today's next timetable block, shown first and opening its first activity (none on rest days). */
+    fun publish(context: Context, favourite: ExerciseType, next: TimetableBlock? = null) {
         fun intent(route: String) = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .putExtra(MainActivity.EXTRA_ROUTE, route)
@@ -31,7 +45,17 @@ object AppShortcuts {
         // Camera workouts open the counter; hand-logged ones open the Workout tab's log dialog.
         val workoutRoute = counterRoute(favourite) ?: "log/${favourite.name}"
         val name = favourite.label.lowercase()
-        val list = listOf(
+        val list = listOfNotNull(
+            next?.let { b ->
+                val first = b.items.first()
+                val icon = when (first.kind) {
+                    ItemKind.WATER -> R.drawable.ic_shortcut_water
+                    ItemKind.STEPS -> R.drawable.ic_shortcut_steps
+                    ItemKind.EXERCISE -> R.drawable.ic_shortcut_workout
+                    else -> R.drawable.ic_shortcut_run
+                }
+                shortcut("block", b.title.take(24), "Next in your timetable: ${b.title}", icon, first.route(::counterRoute), -1)
+            },
             shortcut("workout", "Start $name", "Start $name", R.drawable.ic_shortcut_workout, workoutRoute, 0),
             shortcut("run", "Start run", "Open the map ready for a run", R.drawable.ic_shortcut_run, "running", 1),
             shortcut("walk", "Start walk", "Open the map ready for a walk", R.drawable.ic_shortcut_run, "walk", 2),

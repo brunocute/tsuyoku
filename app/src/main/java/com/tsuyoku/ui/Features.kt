@@ -18,5 +18,5 @@ object Features {
         route in visibleRoutes || (Routes.REPLAY in visibleRoutes && route.startsWith("replay/")) || route.startsWith("videotest/") || route.startsWith("counter/") || route in activityRoutes
 
     /** The map screen opened ready for a walk or brisk walk, or started straight away. */
-    private val activityRoutes = setOf("runstart", "running", "walk", "walkstart", "briskwalk", "briskwalkstart")
+    private val activityRoutes = setOf("timetable", "runstart", "running", "walk", "walkstart", "briskwalk", "briskwalkstart")
 }

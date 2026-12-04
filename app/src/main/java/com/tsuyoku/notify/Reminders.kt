@@ -21,7 +21,11 @@ import com.tsuyoku.MainActivity
 import com.tsuyoku.R
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
-import com.tsuyoku.data.SlotActivity
+import com.tsuyoku.data.DayProgressData
+import com.tsuyoku.data.Goals
+import com.tsuyoku.data.TimetableProgress
+import com.tsuyoku.data.plan
+import com.tsuyoku.ui.counterRoute
 import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.detect.ActivityDetection
@@ -83,7 +87,7 @@ object Reminders {
                 b.setTimeoutAfter(2 * 60 * 60_000L)
             }
             ReminderKind.WORKOUT -> {
-                b.addAction(0, "Start", open(r.route, 210 + (r.activity?.ordinal ?: 0)))
+                b.addAction(0, "Start", open(r.route, 210 + r.actionCode.coerceIn(0, 49)))
                 b.setTimeoutAfter(60 * 60_000L)
             }
             ReminderKind.STREAK -> b.setTimeoutAfter(4 * 60 * 60_000L)
@@ -103,12 +107,17 @@ object Reminders {
         val sessions = c.workouts.log.value.sessions
         val runs = c.runs.log.value.runs
         val history = settings.stepSource?.let { runCatching { c.steps.load(it, today).history }.getOrNull() }
-        val doneToday = buildSet {
-            fun repsOn(t: ExerciseType) = WorkoutStats.repsOn(sessions, t, today) > 0
-            if (repsOn(ExerciseType.PUSH_UP)) add(SlotActivity.PUSH_UPS)
-            if (repsOn(ExerciseType.PULL_UP)) add(SlotActivity.PULL_UPS)
-            if (runs.any { WorkoutStats.localDate(it.startedAtMs) == today } || repsOn(ExerciseType.RUNNING)) add(SlotActivity.RUN)
-            if (repsOn(ExerciseType.BRISK_WALK) || (history?.on(today) ?: 0) >= settings.stepGoal) add(SlotActivity.WALK)
+        val timetable = settings.plan
+        val progress = DayProgressData(
+            day = today, sessions = sessions, runs = runs,
+            waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
+            steps = history?.on(today), stepGoal = settings.stepGoal,
+            goalFor = { Goals.daily(it, settings, null, today) },
+        )
+        val blocks = timetable.blocksOn(today).mapNotNull { b ->
+            val at = b.minuteOfDay ?: return@mapNotNull null
+            val next = b.items.firstOrNull { TimetableProgress.item(it, progress) < 1f }
+            BlockDue(b.id, at, b.title, b.minutes, (next ?: b.items.firstOrNull())?.route(::counterRoute) ?: "home", next == null)
         }
         val activeDays = sessions.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet() + runs.map { WorkoutStats.localDate(it.startedAtMs) }
         val week = if (ReminderPlanner.weeklyDue(now, rs)) {
@@ -126,12 +135,12 @@ object Reminders {
             settings = rs,
             waterMl = WaterStats.totalOn(water, today),
             waterGoalMl = water.goalMl,
-            slots = settings.slotMinutes,
-            doneToday = doneToday,
+            blocks = blocks,
+            restToday = timetable.isRest(today),
             steps = history?.on(today),
             stepGoal = settings.stepGoal,
             // Same streak as Home: days with counted or logged reps, or a run.
-            streakDays = WorkoutStats.streakDays(activeDays, today),
+            streakDays = WorkoutStats.streakDays(activeDays, today, timetable::isRest),
             loggedToday = today in activeDays,
             week = week,
         )

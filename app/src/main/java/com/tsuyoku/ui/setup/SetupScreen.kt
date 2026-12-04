@@ -55,6 +55,8 @@ import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.StepSource
 import com.tsuyoku.data.Strictness
 import com.tsuyoku.data.SlotActivity
+import com.tsuyoku.data.Timetable
+import com.tsuyoku.ui.timetable.summary
 import com.tsuyoku.ui.components.RollingNumber
 import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.components.glass
@@ -99,10 +101,15 @@ fun SetupScreen(onDone: () -> Unit) {
         mutableStateOf(SlotActivity.entries.mapIndexed { i, a -> saved.slotMinutes[a] ?: SuggestedTimes[i] })
     }
 
+    val customTimetable = saved.timetable?.let { it.blocks.isNotEmpty() && it != Timetable.fromSlots(saved.slotMinutes) } == true
     fun finish(saveTimes: Boolean) {
         scope.launch {
             settings.completeSetup(picks, source, strictness)
-            if (saveTimes) SlotActivity.entries.forEachIndexed { i, a -> settings.setSlot(a, times[i]) }
+            // The times become one daily block per activity. A timetable made in the editor is kept.
+            if (saveTimes && !customTimetable) {
+                val slots = SlotActivity.entries.mapIndexed { i, a -> a to times[i] }.toMap()
+                settings.update { it.copy(slotMinutes = slots, timetable = Timetable.fromSlots(slots)) }
+            }
             onDone()
         }
     }
@@ -166,7 +173,10 @@ fun SetupScreen(onDone: () -> Unit) {
             Page(1) { StrictnessPage(strictness) { strictness = it } }
             Page(2) { SourcePage(source, hcProblem) { source = it } }
             Page(3) { AboutYouPage() }
-            Page(4) { TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } } }
+            Page(4) {
+                if (customTimetable) KeptTimetablePage(saved.timetable!!)
+                else TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } }
+            }
         }
 
         if (page > 0) {
@@ -248,14 +258,23 @@ private fun AboutYouPage() {
     }
 }
 
-/** Page 5: a daily time for each activity, or "Later" to set them on Home. */
+/** Page 5 when you've already built a timetable of blocks: it's kept as it is. */
+@Composable
+private fun KeptTimetablePage(t: Timetable) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Your timetable stays.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+        Text(t.summary() + ". Change it any time in Settings > Timetable.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+    }
+}
+
+/** Page 5: a daily time for each activity (saved as one daily block each), or "Later". */
 @Composable
 private fun TimetablePage(times: List<Int>, onChange: (Int, Int) -> Unit) {
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column {
             Text("Set your timetable.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
-            Text("When you'd like to walk, run and train each day. You can change these on Home or in Settings.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            Text("When you'd like to walk, run and train each day. Later, in Settings > Timetable, you can group them into blocks, add targets and rest days.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
         }
         SlotActivity.entries.forEachIndexed { i, a ->
             val t = java.time.LocalTime.of(times[i] / 60, times[i] % 60)

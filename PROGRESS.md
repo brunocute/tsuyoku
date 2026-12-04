@@ -7,7 +7,7 @@ Resume from the first item that isn't done.
 - [x] 2. Walk, brisk walk and run with the map
 - [x] 3. Lock screen during a run or walk, and the finish animation
 - [x] 4. Daybreak ending: "Tap to continue"
-- [ ] 5. Timetable with blocks
+- [x] 5. Timetable with blocks
 - [ ] 6. Weather: manual location
 - [ ] 7. Icons: refresh and cog
 - [ ] MORNING.md
@@ -215,6 +215,54 @@ that Home and the Daybreak/nav-pill shaders run fine (they did on earlier days).
 - Checked on the emulator with Settings > Preview Daybreak: an early tap jumped to the final stats,
   the hint appeared after about 2 s, and a tap zoomed back to Settings. Reduce-motion wasn't tried
   on the emulator.
+
+### 5. Timetable with blocks
+- **Model** (`data/Timetable.kt`): a block holds one or more activities (any exercise, walk, brisk
+  walk, run, water, steps), an optional start time and length, and an optional target per
+  activity: reps or seconds, km, ml or steps. With no target it uses the usual daily goal; a walk,
+  brisk walk or run with no target counts as done once you've done one.
+- **Daily** mode repeats: every day; alternate (each block in set A or B, A on the start date, then
+  B, then A); every 2 days (all blocks, then a rest day). The start date is picked with −/Today/+.
+- **Weekly** mode: each block has its weekdays. A day with no blocks is a rest day. An empty
+  timetable has no rest days, so nothing changes until you build one.
+- Repeat dates count whole calendar days from the start date (epoch days, not milliseconds), so
+  month and year ends, leap days, daylight saving and time zone moves can't shift them. Each day
+  follows the phone's local date. Before the start the pattern carries on backwards, so past
+  streak days see the same pattern.
+- **Rest days**: the streak skips them (an empty rest day neither breaks nor adds; activity on one
+  still counts). Home leaves the workout out of that day's score and shows "Rest day" with the
+  next training day. No workout or streak reminder. Daybreak doesn't need the workout part that day.
+- **Editor**: Settings > Timetable > Edit (and "Set up"/"Timetable" on Home) opens a screen with
+  Daily/Weekly, repeat, start date, the blocks (↑/↓ to reorder, Edit, weekday chips or A/B), Add
+  block, and the next 14 days (A/B, the number of blocks, or Rest). The block editor adds and
+  removes activities, sets targets, time (or "Any time"), length and Delete. Changes save at once.
+- **Home**: swipes between today's blocks (timed first, by time). It shows the next unfinished one,
+  each activity's progress from real data, and "Start <activity>", which opens the counter, the
+  map with that kind, the log dialog, Water or Steps. Tap a time to change it. No blocks: "Set your
+  timetable." Rest day: "Rest day today. Next: ...".
+- **Reminders**: one per timed block at its time, unless every activity in it is done
+  (`block-<id>-<date>`, so never twice). Start opens its first unfinished activity.
+- **Widgets**: the streak follows rest days; the streak widget says "Rest day" or "Next: <block>".
+  Exercise goals use a block target when there is one.
+- **Shortcuts**: today's next block is the first long-press shortcut, opening its first activity.
+  None on rest days. Republished when the timetable changes and each time the app opens.
+- **Migration**: older settings have no `timetable`. Then `AppSettings.plan` turns the old daily
+  times into one Daily, every-day block per activity, with the same times and lengths and ids
+  `slot-<ACTIVITY>`. The old `slotMinutes` stay in the file untouched. The first edit saves the
+  new timetable. Setup's timetable page still sets four times (saved as those blocks). If you've
+  built your own timetable, setup keeps it and says so.
+- Tests (`data/TimetableTest`, `notify/ReminderPlannerTest`): every repeat across month/year ends
+  and leap years, before the start, a time zone change (same instant in London and Tokyo), DST in
+  three zones over 9 months, weekly rest days, the empty timetable, migration and old JSON, streaks
+  over rest days and missed training days, progress and targets, block reminders, no streak
+  reminder on a rest day.
+- Checked on the emulator: the migrated four blocks; Every 2 days and Alternate in the 14-day
+  preview; A/B chips; adding a target and Water to a block; Home showing the next block with
+  "Start run"; and, with a weekly test timetable pushed to the emulator only, Home's rest-day card
+  and "Rest day" on the workout card. Two fixes came from this: picking a repeat now sets the start
+  date to today (it had counted from 1970 while showing "today"), and "No target" no longer
+  overflows. The emulator then crashed twice more while drawing Home (same renderer problem as in
+  item 3), so the Settings summary row, the widgets and the shortcut weren't seen on screen.
 
 ## Overnight checklist (design/OVERNIGHT.md)
 Resume from the first item that isn't done.
