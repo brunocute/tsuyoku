@@ -86,7 +86,7 @@ object ReminderPlanner {
             val slot = (minute - s.waterFrom) / 120 // at most one reminder per 2 hours
             if (expected - state.waterMl > 250) {
                 val left = state.waterGoalMl - state.waterMl
-                add(Reminder("water-$day-$slot", ReminderKind.WATER, "Time for some water", "$left ml to go today. Tap +250 ml to log a glass.", "tab/WATER"))
+                add(Reminder("water-$day-$slot", ReminderKind.WATER, "Time for some water", "${com.tsuyoku.data.Units.water(left)} to go today. Tap +${com.tsuyoku.data.Units.water(250)} to log a glass.", "tab/WATER"))
             }
         }
 
@@ -109,7 +109,7 @@ object ReminderPlanner {
             val week = "${day.get(IsoFields.WEEK_BASED_YEAR)}-${day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
             val text = buildString {
                 append("${w.workoutSets} sets, ${w.reps} reps")
-                if (w.runKm > 0) append(", ${"%.1f".format(w.runKm)} km walked and run")
+                if (w.runKm > 0) append(", ${com.tsuyoku.data.Units.distText(w.runKm * 1000, 1)} ${com.tsuyoku.data.Units.distUnit} walked and run")
                 append(", water goal met on ${w.waterGoalDays} of 7 days")
                 w.steps?.let { append(", %,d steps".format(it)) }
                 append(".")

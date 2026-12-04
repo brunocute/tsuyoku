@@ -469,11 +469,11 @@ private class DaybreakScene(
         litAny = lit.any { it > 0 }
 
         val fmt = { n: Int -> String.format(Locale.getDefault(), "%,d", n) }
-        values = listOf(fmt(stats.reps), fmt(stats.waterMl), stats.steps?.let(fmt) ?: "–", stats.kcal?.let(fmt) ?: "–", fmt(stats.streak))
+        values = listOf(fmt(stats.reps), com.tsuyoku.data.Units.waterText(stats.waterMl), stats.steps?.let(fmt) ?: "–", stats.kcal?.let(fmt) ?: "–", fmt(stats.streak))
         glyphs = values.joinToString("").toSet().filter { !it.isDigit() }.associateWith { measurer.measure(it.toString(), this.digitStyle) }
         val ls = labelStyle.copy(color = TsuyokuColors.Muted)
         labels = listOf(
-            if (stats.reps == 1) "rep" else "reps", "ml water", "steps", "kcal burned", "day streak",
+            if (stats.reps == 1) "rep" else "reps", "${com.tsuyoku.data.Units.waterUnit} water", "steps", "kcal burned", "day streak",
         ).map { measurer.measure(it, ls) }
         heading = measurer.measure(if (preview) "Today so far" else "All goals met today", labelStyle.copy(color = TsuyokuColors.White, fontSize = 18.sp, fontWeight = FontWeight.Bold))
 

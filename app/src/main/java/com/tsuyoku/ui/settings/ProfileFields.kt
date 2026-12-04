@@ -42,6 +42,7 @@ fun ProfileFields(modifier: Modifier = Modifier) {
     val repo = context.appContainer.profile
     val profile by repo.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val settingsUnits = context.appContainer.settings.state.collectAsStateWithLifecycle().value.units
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val today = java.time.LocalDate.now()
@@ -51,15 +52,19 @@ fun ProfileFields(modifier: Modifier = Modifier) {
                 onSelect = { scope.launch { repo.setAge(it) } },
             )
         }
-        WheelField("Height", profile.heightCm?.let { "$it cm" }) {
+        val imp = settingsUnits == com.tsuyoku.data.UnitSystem.IMPERIAL
+        // Imperial wheels list whole inches and pounds; the values stay metric (item 25).
+        val heights = if (imp) HeightsImp else Heights
+        val weights = if (imp) WeightsImp else Weights
+        WheelField("Height", profile.heightCm?.let { com.tsuyoku.data.Units.height(it) }) {
             WheelPicker(
-                values = Heights, selected = profile.heightCm ?: 170, label = { "$it" }, unit = "cm", description = "Height", itemWidth = 84.dp,
+                values = heights, selected = heights.minBy { kotlin.math.abs(it - (profile.heightCm ?: 170)) }, label = { if (imp) com.tsuyoku.data.Units.height(it) else "$it" }, unit = if (imp) "" else "cm", description = "Height", itemWidth = 84.dp,
                 onSelect = { scope.launch { repo.setHeight(it) } },
             )
         }
-        WheelField("Weight", profile.weightKg?.let { "${formatKg(it)} kg" }) {
+        WheelField("Weight", profile.weightKg?.let { com.tsuyoku.data.Units.weight(it) }) {
             WheelPicker(
-                values = Weights, selected = profile.weightKg ?: 70.0, label = { formatKg(it) }, unit = "kg", description = "Weight", itemWidth = 92.dp,
+                values = weights, selected = weights.minBy { kotlin.math.abs(it - (profile.weightKg ?: 70.0)) }, label = { if (imp) com.tsuyoku.data.Units.weight(it).removeSuffix(" lb") else formatKg(it) }, unit = if (imp) "lb" else "kg", description = "Weight", itemWidth = 92.dp,
                 onSelect = { scope.launch { repo.setWeight(it) } },
             )
         }
@@ -93,6 +98,8 @@ fun ProfileFields(modifier: Modifier = Modifier) {
 
 private val Ages = (Profile.MIN_AGE..Profile.MAX_AGE).toList()
 private val Heights = (100..230).toList()
+private val HeightsImp = (39..91).map { kotlin.math.round(it * 2.54).toInt() } // 3′3″ to 7′7″
+private val WeightsImp = (33..550).map { kotlin.math.round(it * 0.45359237 * 1000) / 1000.0 } // whole pounds
 private val Weights = (30..500).map { it / 2.0 } // 15.0 to 250.0 kg in half kilos
 
 private fun formatKg(kg: Double) = if (kg % 1.0 == 0.0) kg.toInt().toString() else "%.1f".format(kg)

@@ -476,7 +476,7 @@ class RunService : Service(), LocationListener {
         val paused = snap.state == RunState.PAUSED
         val now = RunMath.formatPace(snap.currentPace)
         val text = "${RunMath.formatKm(snap.distanceM)} km   ${formatDuration(snap.activeMs)}   $now /km now"
-        val big = "$text\nAverage ${RunMath.formatPace(snap.averagePace)} /km" +
+        val big = "$text\nAverage ${RunMath.formatPace(snap.averagePace)} ${com.tsuyoku.data.Units.paceUnit}" +
             (snap.kcal?.let { "   about ${it.toInt()} kcal" } ?: "") + "\n${snap.error ?: snap.quality}"
         // Public: these stats (no location) show in full on the lock screen.
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -497,7 +497,7 @@ class RunService : Service(), LocationListener {
             // app in Settings). Ignored by older versions.
             .addExtras(android.os.Bundle().apply {
                 putBoolean("android.requestPromotedOngoing", true)
-                putCharSequence("android.shortCriticalText", "${RunMath.formatKm(snap.distanceM)} km")
+                putCharSequence("android.shortCriticalText", "${RunMath.formatKm(snap.distanceM)} ${com.tsuyoku.data.Units.distUnit}")
             })
             .build()
     }

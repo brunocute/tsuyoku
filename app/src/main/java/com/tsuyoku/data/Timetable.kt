@@ -43,14 +43,14 @@ data class BlockItem(
         val t = target ?: return null
         return when (kind) {
             ItemKind.EXERCISE -> "$t ${exercise?.measure?.short ?: "reps"}"
-            ItemKind.WALK, ItemKind.BRISK_WALK, ItemKind.RUN -> "${formatKm(t)} km"
-            ItemKind.WATER -> "%,d ml".format(t)
+            ItemKind.WALK, ItemKind.BRISK_WALK, ItemKind.RUN -> "${formatKm(t)} ${Units.distUnit}"
+            ItemKind.WATER -> Units.water(t)
             ItemKind.STEPS -> "%,d steps".format(t)
         }
     }
 
     companion object {
-        fun formatKm(m: Int): String = if (m % 1000 == 0) "${m / 1000}" else "%.1f".format(m / 1000.0)
+        fun formatKm(m: Int): String = if (!Units.imperial && m % 1000 == 0) "${m / 1000}" else Units.distText(m.toDouble(), 1)
     }
 }
 

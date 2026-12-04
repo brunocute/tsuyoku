@@ -448,12 +448,12 @@ private fun LiveStats(s: RunSnapshot, debug: Boolean, onToggleDebug: () -> Unit)
         }
         Row(verticalAlignment = Alignment.Bottom) {
             RollingNumber(RunMath.formatKm(s.distanceM), MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp), color = TsuyokuColors.White)
-            Text(" km", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 8.dp))
+            Text(" ${com.tsuyoku.data.Units.distUnit}", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 8.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MiniStat(formatDuration(s.activeMs), "time", Modifier.weight(1f))
-            MiniStat(RunMath.formatPace(s.currentPace), "now /km", Modifier.weight(1f))
-            MiniStat(RunMath.formatPace(s.averagePace), "average /km", Modifier.weight(1f))
+            MiniStat(RunMath.formatPace(s.currentPace), "now ${com.tsuyoku.data.Units.paceUnit}", Modifier.weight(1f))
+            MiniStat(RunMath.formatPace(s.averagePace), "average ${com.tsuyoku.data.Units.paceUnit}", Modifier.weight(1f))
         }
         s.kcal?.let { Text(Calories.format(it) + " active", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle) }
         if (debug && (s.state == RunState.RUNNING || s.state == RunState.PAUSED)) {
@@ -574,11 +574,11 @@ private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onC
     }
     Row(verticalAlignment = Alignment.Bottom) {
         Text(RunMath.formatKm(run.distanceM), style = MaterialTheme.typography.displayLarge.copy(fontSize = 56.sp), color = TsuyokuColors.White)
-        Text(" km", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 8.dp))
+        Text(" ${com.tsuyoku.data.Units.distUnit}", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 8.dp))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MiniStat(formatDuration(run.activeDurationMs), "time", Modifier.weight(1f))
-        MiniStat(RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)), "average /km", Modifier.weight(1f))
+        MiniStat(RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)), "average ${com.tsuyoku.data.Units.paceUnit}", Modifier.weight(1f))
         MiniStat(if (run.movingMs > 0) formatDuration(run.movingMs) else "–", "moving", Modifier.weight(1f))
     }
     Text(
@@ -634,11 +634,11 @@ private fun RunningStats(s: RunSnapshot, profileMissing: Boolean, onShowMap: () 
         }
         s.suggestion?.let { SuggestKind(s.kind, it, context) }
         Spacer(Modifier.weight(0.3f))
-        BigStat(RunMath.formatPace(s.currentPace), "min per km now")
-        BigStat(RunMath.formatKm(s.distanceM), "km")
+        BigStat(RunMath.formatPace(s.currentPace), "min per ${com.tsuyoku.data.Units.distUnit} now")
+        BigStat(RunMath.formatKm(s.distanceM), com.tsuyoku.data.Units.distUnit)
         BigStat(formatDuration(s.activeMs), "time")
         Row(Modifier.fillMaxWidth()) {
-            MiniStat(RunMath.formatPace(s.averagePace), "average /km", Modifier.weight(1f))
+            MiniStat(RunMath.formatPace(s.averagePace), "average ${com.tsuyoku.data.Units.paceUnit}", Modifier.weight(1f))
             MiniStat(s.kcal?.let { Calories.format(it).removePrefix("about ") } ?: "–", if (profileMissing) "add details in Settings" else "active, estimate", Modifier.weight(1f))
         }
         Spacer(Modifier.weight(1f))

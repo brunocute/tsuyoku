@@ -78,6 +78,17 @@ Resume from the first item that isn't done.
   is the same. A change during a change starts from the newer number, quicker, never queued.
   Counts no longer tick up in steps first. Off with "remove animations". Tests: 0, 10, 430,
   6,910, changing lengths, stagger. **Not checked on screen yet.**
+- [x] 25. Water wave slider and units. Water tab: bottle, fill and bubbles kept; the cup buttons
+  are now the wave slider (33 rounded bars that swell around your finger, lime up to the value
+  with a glow, 50 to 1,000 ml in 50 ml steps; tap or drag; a tick and a ~1.5 dp shake per step,
+  none when idle or with "remove animations"); the button follows it ("Add 250 ml"); the last
+  amount is remembered; Undo kept. Water goal: big centred number and the wave slider (500 to
+  5,000 ml). Settings > Units and the intro's About you page: Metric / Imperial (never on the
+  water screens). Stored metric, shown converted: water (fl oz), distance and pace (mi), height
+  (ft/in wheel) and weight (lb wheel), temperature (°F), widgets, reminders, finish lines and
+  the run notification. Age slider untouched. Screen reader gets the value and can step it;
+  drags never swipe the bottle pager. Tests: conversions both ways, switching repeatedly,
+  limits and snapping, old settings load. **Not checked on screen yet.**
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

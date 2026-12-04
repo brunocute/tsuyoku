@@ -157,10 +157,10 @@ private fun LockStats(onStopped: () -> Unit, onBack: () -> Unit) {
             Text(s.quality, style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.Muted)
         }
         Spacer(Modifier.weight(0.2f))
-        Big(RunMath.formatPace(s.currentPace), "min per km now", 84)
+        Big(RunMath.formatPace(s.currentPace), "min per ${com.tsuyoku.data.Units.distUnit} now", 84)
         Row(Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1f)) { Big(RunMath.formatPace(s.averagePace), "average min per km", 44) }
-            Box(Modifier.weight(1f)) { Big(RunMath.formatKm(s.distanceM), "km", 44) }
+            Box(Modifier.weight(1f)) { Big(RunMath.formatPace(s.averagePace), "average min per ${com.tsuyoku.data.Units.distUnit}", 44) }
+            Box(Modifier.weight(1f)) { Big(RunMath.formatKm(s.distanceM), com.tsuyoku.data.Units.distUnit, 44) }
         }
         Row(Modifier.fillMaxWidth()) {
             Box(Modifier.weight(1f)) { Big(formatDuration(s.activeMs), "time", 44) }

@@ -68,6 +68,10 @@ data class AppSettings(
     val abilities: Map<ExerciseType, Ability> = emptyMap(),
     /** Exercises whose ability check was offered and skipped (item 21): never asked again by itself. */
     val abilityAsked: Set<ExerciseType> = emptySet(),
+    /** Metric or imperial, for display only (item 25). */
+    val units: UnitSystem = UnitSystem.METRIC,
+    /** The last water amount picked on the wave slider, in ml. */
+    val waterAmountMl: Int = 250,
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
     val haptics: Boolean = true,
 ) {
@@ -95,6 +99,10 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun retestAbility(type: ExerciseType) = update { it.copy(ranges = it.ranges - type, abilities = it.abilities - type, abilityAsked = it.abilityAsked - type) }
 
     suspend fun skipAbilityCheck(type: ExerciseType) = update { it.copy(abilityAsked = it.abilityAsked + type) }
+
+    suspend fun setUnits(u: UnitSystem) = update { it.copy(units = u) }
+
+    suspend fun setWaterAmount(ml: Int) = update { it.copy(waterAmountMl = ml.coerceIn(50, 1000)) }
 
     suspend fun setStrictness(level: Strictness) = update { it.copy(strictness = level) }
 

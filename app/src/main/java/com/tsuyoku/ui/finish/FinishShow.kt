@@ -229,7 +229,7 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
 
     val pace = RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)
     val description = "${run.kind.label} finished: ${RunMath.formatKm(run.distanceM)} km in ${formatDuration(run.activeDurationMs)}" +
-        (pace?.let { ", ${RunMath.formatPace(it)} per km" } ?: "") + ". ${request.line}. Tap to continue."
+        (pace?.let { ", ${RunMath.formatPace(it)} per ${com.tsuyoku.data.Units.distUnit}" } ?: "") + ". ${request.line}. Tap to continue."
 
     Box(
         Modifier
@@ -253,13 +253,13 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
                 color = RouteGreen,
                 modifier = Modifier.graphicsLayer { alpha = seg(clock.floatValue, COUNT_FROM - 300, COUNT_FROM) },
             )
-            CountUp(clock, 0) { f -> RunMath.formatKm(run.distanceM * f) to "km" }
+            CountUp(clock, 0) { f -> RunMath.formatKm(run.distanceM * f) to com.tsuyoku.data.Units.distUnit }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Box(Modifier.weight(1f)) { CountUp(clock, 1, small = true) { f -> formatDuration((run.activeDurationMs * f).toLong()) to "time" } }
                 Box(Modifier.weight(1f)) {
                     CountUp(clock, 2, small = true) { f ->
                         // Pace counts down from slow to the real pace.
-                        (pace?.let { RunMath.formatPace(it * (1 + 2 * (1 - f))) } ?: "–") to "min per km"
+                        (pace?.let { RunMath.formatPace(it * (1 + 2 * (1 - f))) } ?: "–") to "min per ${com.tsuyoku.data.Units.distUnit}"
                     }
                 }
             }

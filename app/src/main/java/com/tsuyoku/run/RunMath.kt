@@ -55,11 +55,12 @@ object RunMath {
     /** 5'24" style pace, "–" when unknown or absurdly slow (walking breaks etc). */
     fun formatPace(secPerKm: Double?): String {
         if (secPerKm == null || !secPerKm.isFinite() || secPerKm > 60 * 60) return "–"
-        val total = secPerKm.roundToLong()
+        val total = com.tsuyoku.data.Units.pace(secPerKm).roundToLong()
         return "%d'%02d\"".format(total / 60, total % 60)
     }
 
-    fun formatKm(distanceM: Double): String = "%.2f".format(distanceM / 1000.0)
+    /** Kilometres (or miles, with imperial units) to 2 decimals. */
+    fun formatKm(distanceM: Double): String = com.tsuyoku.data.Units.distText(distanceM)
 }
 
 enum class RunState { IDLE, RUNNING, PAUSED, FINISHED }

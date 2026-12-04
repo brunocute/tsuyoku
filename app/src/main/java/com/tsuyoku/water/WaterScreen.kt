@@ -66,6 +66,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.RollingNumber
+import com.tsuyoku.ui.components.WaveSlider
 import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.components.TsuDialog
 import com.tsuyoku.ui.components.pressScale
@@ -99,7 +100,12 @@ fun WaterScreen() {
     val today = LocalDate.now()
     val total = WaterStats.totalOn(log, today)
     val pct = (WaterStats.progress(total, log.goalMl) * 100).toInt()
-    var amount by rememberSaveable { mutableIntStateOf(250) }
+    val settings by LocalContext.current.appContainer.settings.state.collectAsStateWithLifecycle()
+    var amount by rememberSaveable { mutableIntStateOf(settings.waterAmountMl) }
+    // Remember the last amount, saved once the finger settles (not on every step).
+    val saveAmount = remember { mutableStateOf<Int?>(null) }
+    val settingsRepo = LocalContext.current.appContainer.settings
+    LaunchedEffect(saveAmount.value) { saveAmount.value?.let { kotlinx.coroutines.delay(600); settingsRepo.setWaterAmount(it) } }
     var showDetails by rememberSaveable { mutableStateOf(false) }
     // Rolls once to the new total: each place glides in its own time (units fastest).
     val shownTotal = total
@@ -124,7 +130,7 @@ fun WaterScreen() {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 WaterBottle(
                     fraction = inBottle / BOTTLE_ML.toFloat(),
-                    contentDescription = "Bottle ${i + 1} of $bottles, $inBottle of $BOTTLE_ML ml. $pct percent of your daily goal",
+                    contentDescription = "Bottle ${i + 1} of $bottles, ${com.tsuyoku.data.Units.water(inBottle)} of ${com.tsuyoku.data.Units.water(BOTTLE_ML)}. $pct percent of your daily goal",
                     pourKey = if (receiving) pourKey else 0,
                 )
             }
@@ -142,40 +148,23 @@ fun WaterScreen() {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
-            RollingNumber(shownTotal.toString(), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
-            Text("  of ${log.goalMl} ml", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 7.dp))
+            RollingNumber(com.tsuyoku.data.Units.waterText(shownTotal), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
+            Text("  of ${com.tsuyoku.data.Units.water(log.goalMl)}", style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 7.dp))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Amounts.forEach { ml ->
-                val on = ml == amount
-                val bg by animateColorAsState(if (on) TsuyokuColors.White else TsuyokuColors.GlassFaint, tween(250), label = "cupBg")
-                val fg by animateColorAsState(if (on) TsuyokuColors.Ink else TsuyokuColors.White, tween(250), label = "cupFg")
-                val interaction = remember { MutableInteractionSource() }
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .height(66.dp)
-                        .pressScale(interaction)
-                        .clip(Corners.Button)
-                        .background(bg)
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), Corners.Button)
-                        .clickable(interactionSource = interaction, indication = null, role = Role.RadioButton) { amount = ml; Haptics.tick(view) }
-                        .semantics { contentDescription = "$ml ml"; selected = on },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text("$ml", style = MaterialTheme.typography.titleLarge, color = fg)
-                    Text("ml", style = MaterialTheme.typography.labelSmall, color = fg)
-                }
-            }
-        }
+        WaveSlider(
+            value = amount,
+            onChange = { amount = it; saveAmount.value = it },
+            min = 50, max = 1000, step = 50,
+            label = "Amount to add",
+            valueText = { com.tsuyoku.data.Units.water(it) },
+        )
         PrimaryButton(
-            "Log $amount ml",
+            "Add ${com.tsuyoku.data.Units.water(amount)}",
             onClick = {
                 pourKey++
                 val entry = com.tsuyoku.data.WaterEntry(atMs = System.currentTimeMillis(), ml = amount)
                 scope.launch { repo.add(entry) }
-                com.tsuyoku.ui.components.Notices.undo("Added $amount ml") { scope.launch { repo.delete(entry.id) } }
+                com.tsuyoku.ui.components.Notices.undo("Added ${com.tsuyoku.data.Units.water(amount)}") { scope.launch { repo.delete(entry.id) } }
                 // Tap for a drink; success when this one reaches the goal.
                 if (total < log.goalMl && total + amount >= log.goalMl) Haptics.success(view) else Haptics.tap(view)
             },
@@ -201,15 +190,14 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
     var picked by remember { mutableStateOf<Int?>(history.lastIndex) }
 
     TsuDialog(title = "Water", onDismiss = onDismiss) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                RollingNumber("${log.goalMl}", MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
-                Text("ml daily goal", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
-            }
-            SecondaryButton("−250", onClick = { scope.launch { repo.setGoal(log.goalMl - 250) } }, height = 44.dp)
-            Spacer(Modifier.width(8.dp))
-            SecondaryButton("+250", onClick = { scope.launch { repo.setGoal(log.goalMl + 250) } }, height = 44.dp)
+        // Goal: big centred number and the wave slider (item 25). Saved once the finger settles.
+        var goal by remember(log.goalMl) { mutableIntStateOf(log.goalMl) }
+        LaunchedEffect(goal) { if (goal != log.goalMl) { kotlinx.coroutines.delay(500); repo.setGoal(goal) } }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            RollingNumber(com.tsuyoku.data.Units.waterText(goal), MaterialTheme.typography.displaySmall, color = TsuyokuColors.White)
+            Text("${com.tsuyoku.data.Units.waterUnit} daily goal", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
         }
+        WaveSlider(value = goal.coerceIn(500, 5000), onChange = { goal = it }, min = 500, max = 5000, step = 250, label = "Daily water goal", valueText = { com.tsuyoku.data.Units.water(it) })
         if (streak > 0) {
             Text("Goal met $streak ${if (streak == 1) "day" else "days"} in a row", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle)
         }
@@ -218,7 +206,7 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
         val sel = picked
         BarChart(
             bars = history.map { (day, ml) ->
-                ChartBar(day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), ml, "${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}: $ml ml")
+                ChartBar(day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), ml, "${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}: ${com.tsuyoku.data.Units.water(ml)}")
             },
             selected = sel,
             onSelect = { picked = it },
@@ -229,7 +217,7 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
         sel?.let {
             val (day, ml) = history[it]
             Text(
-                "${if (day == today) "Today" else day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}: $ml ml",
+                "${if (day == today) "Today" else day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}: ${com.tsuyoku.data.Units.water(ml)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TsuyokuColors.Muted,
             )
@@ -242,7 +230,7 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
                 items(entries.reversed(), key = { it.id }) { entry ->
                     Row(Modifier.fillMaxWidth().animateItem(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${entry.ml} ml", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                        Text(com.tsuyoku.data.Units.water(entry.ml), style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
                         Text(
                             Instant.ofEpochMilli(entry.atMs).atZone(ZoneId.systemDefault()).toLocalTime().format(timeFormat),
                             style = MaterialTheme.typography.bodyMedium,
@@ -252,8 +240,8 @@ private fun WaterDetailsDialog(onDismiss: () -> Unit) {
                         IconButton(onClick = {
                             Haptics.reject(view)
                             scope.launch { repo.delete(entry.id) }
-                            com.tsuyoku.ui.components.Notices.undo("Deleted ${entry.ml} ml") { scope.launch { repo.restore(entry) } }
-                        }) { Icon(Icons.Filled.Delete, contentDescription = "Delete ${entry.ml} ml", tint = TsuyokuColors.Muted) }
+                            com.tsuyoku.ui.components.Notices.undo("Deleted ${com.tsuyoku.data.Units.water(entry.ml)}") { scope.launch { repo.restore(entry) } }
+                        }) { Icon(Icons.Filled.Delete, contentDescription = "Delete ${com.tsuyoku.data.Units.water(entry.ml)}", tint = TsuyokuColors.Muted) }
                     }
                 }
             }

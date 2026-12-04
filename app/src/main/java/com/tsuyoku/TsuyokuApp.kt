@@ -88,6 +88,9 @@ class AppContainer(private val context: Context) {
         appScope.launch {
             settings.state.map { it.haptics }.distinctUntilChanged().collect { com.tsuyoku.ui.components.Haptics.enabled = it }
         }
+        appScope.launch {
+            settings.state.map { it.units }.distinctUntilChanged().collect { com.tsuyoku.data.Units.system = it }
+        }
         // Background step sampling runs only while "This phone" is the step source.
         appScope.launch {
             settings.state.map { it.stepSource }.distinctUntilChanged().collect { StepsRepository.schedule(app, it) }

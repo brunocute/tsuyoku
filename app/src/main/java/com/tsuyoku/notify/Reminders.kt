@@ -83,7 +83,7 @@ object Reminders {
             ReminderKind.WATER -> {
                 val add = PendingIntent.getBroadcast(context, 300, Intent(context, ReminderActionReceiver::class.java).setAction(ACTION_ADD_WATER),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                b.addAction(0, "+250 ml", add)
+                b.addAction(0, "+${com.tsuyoku.data.Units.water(250)}", add)
                 b.setTimeoutAfter(2 * 60 * 60_000L)
             }
             ReminderKind.WORKOUT -> {
@@ -161,7 +161,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-/** "+250 ml" on a water reminder: logs a glass and clears the reminder. */
+/** "+${com.tsuyoku.data.Units.water(250)}" on a water reminder: logs a glass and clears the reminder. */
 class ReminderActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Reminders.ACTION_ADD_WATER) return

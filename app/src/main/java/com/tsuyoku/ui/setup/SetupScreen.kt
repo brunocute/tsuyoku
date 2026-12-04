@@ -1,5 +1,6 @@
 package com.tsuyoku.ui.setup
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -244,6 +245,25 @@ internal fun StrictnessOptions(level: Strictness, onPick: (Strictness) -> Unit, 
     }
 }
 
+/** Metric or imperial (item 25): Settings and the intro only, never on the water screens. */
+@Composable
+internal fun UnitOptions(cardHeight: Int = 66) {
+    val container = LocalContext.current.appContainer
+    val units = container.settings.state.collectAsStateWithLifecycle().value.units
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.tsuyoku.data.UnitSystem.entries.forEach { u ->
+            Box(Modifier.weight(1f)) {
+                OptionCard(
+                    title = u.label, subtitle = u.about, selected = u == units, selectedColor = TsuyokuColors.White,
+                    height = cardHeight, titleSize = 17, role = Role.RadioButton,
+                    onClick = { scope.launch { container.settings.setUnits(u) } },
+                )
+            }
+        }
+    }
+}
+
 /** Page 4: age, height, weight and sex for calorie estimates; skippable. */
 @Composable
 private fun AboutYouPage() {
@@ -254,7 +274,8 @@ private fun AboutYouPage() {
                 Text("For estimating calories burned. Stored only on this phone. Skip it if you like; you can add it in Settings.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
             }
         }
-        RiseIn(1) { com.tsuyoku.ui.settings.ProfileFields() }
+        RiseIn(1) { UnitOptions() }
+        RiseIn(2) { com.tsuyoku.ui.settings.ProfileFields() }
     }
 }
 

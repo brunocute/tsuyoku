@@ -478,7 +478,7 @@ fun HomeScreen(
                         MiniCard(favourite.chip, if (reps == 0 && timetable.isRest(shownDay)) "Rest day" else "$reps ${favourite.measure.short}", 0f, showBar = false) { onTab(AppTab.WORKOUT) }
                     }
                     val ml = WaterStats.totalOn(water, shownDay)
-                    MiniCard("Water", "$ml ml", ml.toFloat() / max(1, water.goalMl)) { onTab(AppTab.WATER) }
+                    MiniCard("Water", com.tsuyoku.data.Units.water(ml), ml.toFloat() / max(1, water.goalMl)) { onTab(AppTab.WATER) }
                     val st = steps?.on(shownDay)
                     MiniCard("Steps", st?.let { String.format(Locale.getDefault(), "%,d", it) } ?: "–", (st ?: 0).toFloat() / max(1, com.tsuyoku.data.StepGoals.on(settings, shownDay))) { onTab(AppTab.STEPS) }
                 }
@@ -573,16 +573,16 @@ private fun itemFact(item: BlockItem, d: DayProgressData): String {
             "${e.label} ${WorkoutStats.repsOn(d.sessions, e, d.day)}/${item.target ?: d.goalFor(e)} ${e.measure.short}"
         } ?: item.label
         ItemKind.WALK -> when {
-            item.target != null -> "Walk ${km(gpsKm(com.tsuyoku.data.ActivityKind.WALK))}/${BlockItem.formatKm(item.target)} km"
+            item.target != null -> "Walk ${km(gpsKm(com.tsuyoku.data.ActivityKind.WALK))}/${BlockItem.formatKm(item.target)} ${com.tsuyoku.data.Units.distUnit}"
             d.steps != null -> "Walk · %,d/%,d steps".format(d.steps, d.stepGoal) + if (done) " · done" else ""
             else -> if (done) "Walk · done" else "Walk · steps not set up"
         }
         ItemKind.BRISK_WALK, ItemKind.RUN -> {
             val kind = if (item.kind == ItemKind.RUN) com.tsuyoku.data.ActivityKind.RUN else com.tsuyoku.data.ActivityKind.BRISK_WALK
-            if (item.target != null) "${item.label} ${km(gpsKm(kind))}/${BlockItem.formatKm(item.target)} km"
+            if (item.target != null) "${item.label} ${km(gpsKm(kind))}/${BlockItem.formatKm(item.target)} ${com.tsuyoku.data.Units.distUnit}"
             else "${item.label} · ${if (done) "done" else "not yet"}"
         }
-        ItemKind.WATER -> "Water %,d/%,d ml".format(d.waterMl, item.target ?: d.waterGoalMl)
+        ItemKind.WATER -> "Water ${com.tsuyoku.data.Units.waterText(d.waterMl)}/${com.tsuyoku.data.Units.water(item.target ?: d.waterGoalMl)}"
         ItemKind.STEPS -> d.steps?.let { "Steps %,d/%,d".format(it, item.target ?: d.stepGoal) } ?: "Steps not set up"
     }
 }
@@ -640,17 +640,17 @@ private fun WeatherRow(
                     Text("Add a WeatherAPI.com key to show local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 WeatherState.NeedsLocation -> {
-                    Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                     Text("Allow approximate location for Tsuyoku in Settings, or pick a place with the pin.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
-                WeatherState.Loading -> Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                WeatherState.Loading -> Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                 is WeatherState.Failed -> {
-                    Text("–°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                     Text(weather.message, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 is WeatherState.Ready -> {
                     val w = weather.snapshot
-                    Text("${w.tempC?.roundToInt() ?: "–"}°C", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text(w.tempC?.let { com.tsuyoku.data.Units.temp(it) } ?: "–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
                     Text(w.condition ?: "–", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
                     Text(place?.name ?: w.city ?: "Your location", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White)
                     Text(if (place != null) "Picked place" else "Current location", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)

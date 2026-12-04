@@ -202,6 +202,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 }
             }
 
+            Section("Units")
+            com.tsuyoku.ui.setup.UnitOptions()
+
             Section("About you")
             Text("For calorie estimates only. Stored on this phone.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
             ProfileFields()
@@ -219,7 +222,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                     }, height = 44.dp)
                 }
             }
-            SwitchRow("Water", "Only when you're behind on your goal, at most every 2 hours, and never once it's met. +250 ml from the notification.", r.water) { on -> setReminder(on) { it.copy(water = on) } }
+            SwitchRow("Water", "Only when you're behind on your goal, at most every 2 hours, and never once it's met. +${com.tsuyoku.data.Units.water(250)} from the notification.", r.water) { on -> setReminder(on) { it.copy(water = on) } }
             if (r.water) TimeRangeRow("Between", r.waterFrom, r.waterUntil, is24, { m -> setReminder(false) { it.copy(waterFrom = m) } }, { m -> setReminder(false) { it.copy(waterUntil = m) } })
             SwitchRow("Workouts", "At the time of each block in your timetable, unless it's already done. None on rest days.", r.workouts) { on -> setReminder(on) { it.copy(workouts = on) } }
             SwitchRow("Step goal reached", "Once, when you pass your step goal.", r.stepGoal) { on -> setReminder(on) { it.copy(stepGoal = on) } }
