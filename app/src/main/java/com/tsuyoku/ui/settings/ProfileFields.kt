@@ -48,7 +48,7 @@ fun ProfileFields(modifier: Modifier = Modifier) {
         val today = java.time.LocalDate.now()
         WheelField("Age", profile.ageOn(today)?.let { "$it years" }) {
             WheelPicker(
-                values = Ages, selected = profile.ageOn(today) ?: 30, label = { "$it" }, unit = "years", description = "Age", itemWidth = WheelWidth,
+                values = Ages, selected = profile.ageOn(today) ?: 30, label = { "$it" }, unit = "years", description = "Age", itemWidth = WheelWidth, height = WheelHeight,
                 onSelect = { a ->
                     scope.launch {
                         if (com.tsuyoku.data.AgeGate.group(a) == com.tsuyoku.data.AgeGroup.TOO_YOUNG) { repo.clear(); context.appContainer.settings.lockForAge() }
@@ -63,13 +63,13 @@ fun ProfileFields(modifier: Modifier = Modifier) {
         val weights = if (imp) WeightsImp else Weights
         WheelField("Height", profile.heightCm?.let { com.tsuyoku.data.Units.height(it) }) {
             WheelPicker(
-                values = heights, selected = heights.minBy { kotlin.math.abs(it - (profile.heightCm ?: 170)) }, label = { if (imp) com.tsuyoku.data.Units.height(it) else "$it" }, unit = if (imp) "" else "cm", description = "Height", itemWidth = WheelWidth,
+                values = heights, selected = heights.minBy { kotlin.math.abs(it - (profile.heightCm ?: 170)) }, label = { if (imp) com.tsuyoku.data.Units.height(it) else "$it" }, unit = if (imp) "" else "cm", description = "Height", itemWidth = WheelWidth, height = WheelHeight,
                 onSelect = { scope.launch { repo.setHeight(it) } },
             )
         }
         WheelField("Weight", profile.weightKg?.let { com.tsuyoku.data.Units.weight(it) }) {
             WheelPicker(
-                values = weights, selected = weights.minBy { kotlin.math.abs(it - (profile.weightKg ?: 70.0)) }, label = { if (imp) com.tsuyoku.data.Units.weight(it).removeSuffix(" lb") else formatKg(it) }, unit = if (imp) "lb" else "kg", description = "Weight", itemWidth = WheelWidth,
+                values = weights, selected = weights.minBy { kotlin.math.abs(it - (profile.weightKg ?: 70.0)) }, label = { if (imp) com.tsuyoku.data.Units.weight(it).removeSuffix(" lb") else formatKg(it) }, unit = if (imp) "lb" else "kg", description = "Weight", itemWidth = WheelWidth, height = WheelHeight,
                 onSelect = { scope.launch { repo.setWeight(it) } },
             )
         }
@@ -103,6 +103,8 @@ fun ProfileFields(modifier: Modifier = Modifier) {
 
 /** One width for the age, height and weight wheels, wide enough for "72.5" and 5′ 11″. */
 private val WheelWidth = 104.dp
+/** Shorter wheels so all three cards fit the setup page at the same size, no scrolling. */
+private val WheelHeight = 68.dp
 private val Ages = (Profile.MIN_AGE..Profile.MAX_AGE).toList()
 private val Heights = (100..230).toList()
 private val HeightsImp = (39..91).map { kotlin.math.round(it * 2.54).toInt() } // 3′3″ to 7′7″
