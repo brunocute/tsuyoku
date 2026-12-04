@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -232,6 +233,7 @@ fun HomeScreen(
                 }
                 // A tapped refresh that only got the saved forecast (or nothing) says so.
                 if (force) weatherFailed = result !is WeatherState.Ready || result.stale
+                else if (result is WeatherState.Ready && !result.stale) weatherFailed = false
                 weather = result
                 force = false
                 delay(60 * 60 * 1000L)
@@ -298,7 +300,7 @@ fun HomeScreen(
         TsuHeader("Tsuyoku", trailing = {
             HeaderChip(if (streak > 0) "$streak day streak" else "No streak yet")
             Spacer(Modifier.width(8.dp))
-            RoundIconButton(IconPaths.SETTINGS, "Settings", onClick = onOpenSettings)
+            RoundIconButton(IconPaths.COG, "Settings", onClick = onOpenSettings)
         })
 
         Column(
@@ -628,8 +630,17 @@ private fun WeatherRow(
             }
             if (weather !is WeatherState.NotSetUp && weather !is WeatherState.Off) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SecondaryButton("Refresh", onClick = onRefresh, height = 36.dp)
+                    com.tsuyoku.ui.components.RefreshButton(if (refreshFailed) "Refresh weather. The last refresh failed" else "Refresh weather", refreshFailed, onRefresh)
                     RoundIconButton(IconPaths.PIN, if (place != null) "Weather for ${place.label}. Change place" else "Weather for your current location. Pick a place", onClick = onPickPlace)
+                }
+                if (refreshFailed) {
+                    val from = snapshot?.fetchedAtMs?.let { formatTime(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime(), is24) }
+                    Text(
+                        if (from != null) "Couldn't refresh. Showing the weather from $from." else "Couldn't refresh.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = com.tsuyoku.ui.components.RefreshFailed,
+                        modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                    )
                 }
                 Text(
                     "Weather by WeatherAPI.com",

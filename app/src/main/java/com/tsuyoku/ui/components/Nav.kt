@@ -41,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -87,6 +89,14 @@ object IconPaths {
         "M11.5 17A2.5 2.5 0 1 1 6.5 17A2.5 2.5 0 1 1 11.5 17Z"
     const val CLOSE = "M6 6L18 18M18 6L6 18"
     const val BACK = "M15 5L8 12L15 19"
+    /** Cog (settings on Home). Eight teeth around a hub; drawn for this app. */
+    const val COG = "M19.27 9.78L21.82 10.09L21.82 13.91L19.27 14.22L18.71 15.57L20.29 17.59L17.59 20.29L15.57 18.71" +
+        "L14.22 19.27L13.91 21.82L10.09 21.82L9.78 19.27L8.43 18.71L6.41 20.29L3.71 17.59L5.29 15.57L4.73 14.22" +
+        "L2.18 13.91L2.18 10.09L4.73 9.78L5.29 8.43L3.71 6.41L6.41 3.71L8.43 5.29L9.78 4.73L10.09 2.18L13.91 2.18" +
+        "L14.22 4.73L15.57 5.29L17.59 3.71L20.29 6.41L18.71 8.43Z" +
+        "M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z"
+    /** Circular arrow (refresh): most of a circle, clockwise, with the arrowhead at the top right. */
+    const val REFRESH = "M19 12A7 7 0 1 1 16.95 7.05M17.4 3V7.4H13"
     /** Map pin (weather location). */
     const val PIN = "M12 21C12 21 5.5 14.6 5.5 9.8A6.5 6.5 0 0 1 18.5 9.8C18.5 14.6 12 21 12 21Z" +
         "M14.5 9.8A2.5 2.5 0 1 1 9.5 9.8A2.5 2.5 0 1 1 14.5 9.8Z"
@@ -106,6 +116,39 @@ fun RoundIconButton(path: String, label: String, onClick: () -> Unit, modifier: 
         contentAlignment = Alignment.Center,
     ) { LineIcon(path, TsuyokuColors.White, size = 20.dp) }
 }
+
+/**
+ * Round refresh button: on tap the arrow turns once, smoothly, easing out (not with "Remove
+ * animations"). [failed] tints it and its ring, for when the last refresh didn't work.
+ */
+@Composable
+fun RefreshButton(label: String, failed: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val reduce = rememberReduceMotion()
+    val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val tint = if (failed) RefreshFailed else TsuyokuColors.White
+    Box(
+        modifier
+            .size(44.dp)
+            .pressScale(interaction)
+            .glass(androidx.compose.foundation.shape.CircleShape)
+            .then(if (failed) Modifier.border(1.5.dp, RefreshFailed, androidx.compose.foundation.shape.CircleShape) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+                onClick()
+                if (!reduce) scope.launch {
+                    val from = turn.value % 360f
+                    turn.snapTo(from)
+                    turn.animateTo(from + 360f, androidx.compose.animation.core.tween(750, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)))
+                }
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { LineIcon(IconPaths.REFRESH, tint, Modifier.graphicsLayer { rotationZ = turn.value }, size = 20.dp) }
+}
+
+/** Soft coral for "that didn't work", readable on the blue. */
+val RefreshFailed = Color(0xFFFFB4A8)
 
 /** Space the floating nav takes at the bottom of a tab: 68 dp bar, 16 dp margin, a little air. */
 val NavClearance = 96.dp

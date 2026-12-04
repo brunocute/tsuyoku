@@ -9,7 +9,7 @@ Resume from the first item that isn't done.
 - [x] 4. Daybreak ending: "Tap to continue"
 - [x] 5. Timetable with blocks
 - [x] 6. Weather: manual location
-- [ ] 7. Icons: refresh and cog
+- [x] 7. Icons: refresh and cog
 - [ ] MORNING.md
 
 ### 1. Start position (camera trackers)
@@ -287,6 +287,19 @@ that Home and the Daybreak/nav-pill shaders run fine (they did on earlier days).
 - **Not seen on screen:** the emulator crashed each time Home was drawn after this change (same
   renderer problem), so the pin button and the picker dialog are unverified visually. Please
   check on the Nord 5.
+
+### 7. Icons: refresh and cog
+- Refresh on Home is now a round button with a circular arrow (`RefreshButton`, `IconPaths.REFRESH`).
+  Each tap turns it one full turn in 750 ms with a strong ease-out (cubic-bezier .16,1,.3,1). A
+  tap mid-turn starts a fresh turn from where it is. With "Remove animations" it doesn't turn.
+- A failed refresh is clear: the arrow and its ring turn soft coral, and a line appears, "Couldn't
+  refresh. Showing the weather from 14:05." (or "Couldn't refresh." with nothing saved), read out
+  by screen readers. The next good load clears it. It counts as failed when a tap brings back
+  only the saved forecast, an error, or no location.
+- Home's settings button is a cog (`IconPaths.COG`, drawn for this app: eight teeth and a hub).
+- The three new icons (cog, refresh, pin) were rendered from their path data and look right. On
+  the emulator, Home crashed the emulator before it finished drawing (same renderer problem), so
+  the turn and the failed state are unverified on screen. Please check on the Nord 5.
 
 ## Overnight checklist (design/OVERNIGHT.md)
 Resume from the first item that isn't done.
