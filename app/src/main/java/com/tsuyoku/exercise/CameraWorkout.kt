@@ -141,7 +141,9 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     var restSec by rememberSaveable { mutableIntStateOf(com.tsuyoku.data.AgeRules.restSeconds(profile)) }
     var editingPlan by remember { mutableStateOf(false) }
 
-    val needsCheck = viewModel.canCalibrate && settings.ranges[type] == null && settings.abilities[type] == null
+    val needsCheck = viewModel.canCalibrate && PersonalRanges.needsCheck(type, settings)
+    val log by container.workouts.log.collectAsStateWithLifecycle()
+    val retest = settings.ranges[type]?.let { r -> PersonalRanges.retestDue(r, log.sessions.count { it.type == type && it.startedAtMs / 86_400_000L >= r.epochDay }, today.toEpochDay()) } == true
     var phase by rememberSaveable { mutableStateOf(if (needsCheck) Phase.CALIBRATE else Phase.SETUP) }
     var setIndex by rememberSaveable { mutableIntStateOf(1) }
     var done by rememberSaveable { mutableStateOf(listOf<Int>()) }
@@ -298,6 +300,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                     when (p) {
                         Phase.SETUP -> {
                             SheetText(if (setIndex > 1) "Set $setIndex: back in position" else "Fit in the frame", update?.status ?: state.setupHint)
+                            if (retest && setIndex == 1) Text("You've been getting stronger. Retest your range", color = TsuyokuColors.Lime, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 10.dp).clickable { recalibrating = true; viewModel.startCalibration(); phase = Phase.CALIBRATE })
                             BigButton("$sets × $perSet ${if (seconds) "s" else "reps"} · ${restSec}s break · Edit") { editingPlan = true }
                         }
                         Phase.CALIBRATE -> {
@@ -323,6 +327,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                                     )
                                     Spacer(Modifier.height(14.dp))
                                     BigButton(if (recalibrating) "Cancel, keep my range" else "Skip, use the standard depth", lime = false) {
+                                        if (!recalibrating) scope.launch { container.settings.skipAbilityCheck(type) }
                                         viewModel.skipCalibration(); recalibrating = false; phase = Phase.SETUP
                                     }
                                 }

@@ -66,6 +66,8 @@ data class AppSettings(
     val ranges: Map<ExerciseType, PersonalRange> = emptyMap(),
     /** Ability check results (item 21); missing means not tested. */
     val abilities: Map<ExerciseType, Ability> = emptyMap(),
+    /** Exercises whose ability check was offered and skipped (item 21): never asked again by itself. */
+    val abilityAsked: Set<ExerciseType> = emptySet(),
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
     val haptics: Boolean = true,
 ) {
@@ -88,6 +90,11 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
 
     /** Opens setup again on the next composition; nothing else (data, goals, history) changes. */
     suspend fun runSetupAgain() = update { it.copy(setupDone = false) }
+
+    /** Item 21: forget the range and result so the next open runs the check again. History is untouched. */
+    suspend fun retestAbility(type: ExerciseType) = update { it.copy(ranges = it.ranges - type, abilities = it.abilities - type, abilityAsked = it.abilityAsked - type) }
+
+    suspend fun skipAbilityCheck(type: ExerciseType) = update { it.copy(abilityAsked = it.abilityAsked + type) }
 
     suspend fun setStrictness(level: Strictness) = update { it.copy(strictness = level) }
 

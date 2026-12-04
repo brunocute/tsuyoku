@@ -78,7 +78,7 @@ import java.time.format.DateTimeFormatter
  * again only reopens setup with your current choices; no history, goals or data are deleted.
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenRoute: (String) -> Unit = {}) {
     val context = LocalContext.current
     val container = context.appContainer
     val settings by container.settings.state.collectAsStateWithLifecycle()
@@ -186,6 +186,20 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}) {
                     Text(settings.plan.summary(), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 SecondaryButton("Edit", onClick = onOpenTimetable, height = 44.dp)
+            }
+
+            Section("My abilities")
+            Text("What the camera learned from your range checks. Retest any time; your history stays as it is.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            com.tsuyoku.data.PersonalRanges.rules.keys.forEach { t ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.label, style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White)
+                        Text(com.tsuyoku.data.PersonalRanges.status(t, settings), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    }
+                    SecondaryButton(if (com.tsuyoku.data.PersonalRanges.status(t, settings) == "Not tested") "Test" else "Retest", onClick = {
+                        scope.launch { container.settings.retestAbility(t); onOpenRoute("counter/${t.name}") }
+                    }, height = 44.dp)
+                }
             }
 
             Section("About you")

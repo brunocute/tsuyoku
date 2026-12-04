@@ -324,6 +324,16 @@ fun HomeScreen(
         ) {
             // Greeting, then today's timetable blocks (swipe between them) with their targets.
             Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
+            com.tsuyoku.data.PersonalRanges.nextOffer(settings)?.let { t ->
+                com.tsuyoku.ui.components.GlassCard(spacing = 8.dp) {
+                    Text("Show the camera your ${t.label.lowercase()}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = TsuyokuColors.White)
+                    Text("3 comfortable reps and it counts at your depth. Or tell it you can't yet. Stop if it hurts.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.tsuyoku.ui.components.PrimaryButton("Start", onClick = { onOpenRoute("counter/${t.name}") }, modifier = Modifier.weight(1f), height = 44.dp)
+                        SecondaryButton("Not now", onClick = { scope.launch { container.settings.skipAbilityCheck(t) } }, modifier = Modifier.weight(1f), height = 44.dp)
+                    }
+                }
+            }
             when {
                 timetable.blocks.isEmpty() -> PlanNote("Set your timetable.", "Blocks of activities, daily or weekly, with rest days if you like.", "Set up", onOpenTimetable)
                 todays.isEmpty() && timetable.dayKind(today) == com.tsuyoku.data.DayKind.SKIPPED -> PlanNote(

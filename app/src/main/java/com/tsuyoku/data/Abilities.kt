@@ -79,6 +79,21 @@ object PersonalRanges {
         else -> null
     }
 
+    /** Whether to run the check the first time an exercise opens: never tested, never skipped. */
+    fun needsCheck(type: ExerciseType, s: AppSettings): Boolean =
+        rules.containsKey(type) && s.ranges[type] == null && s.abilities[type] == null && type !in s.abilityAsked
+
+    /** The next favourite to offer a check for on Home (one at a time), or null. */
+    fun nextOffer(s: AppSettings): ExerciseType? = s.favourites.firstOrNull { needsCheck(it, s) }
+
+    /** "Can · your range 95°", "Can't yet", "Not tested". */
+    fun status(type: ExerciseType, s: AppSettings): String = when {
+        s.abilities[type] == Ability.CANT_YET -> "Can't yet"
+        s.ranges[type] != null -> "Can · your range ${s.ranges[type]!!.bestDeg.toInt()}°"
+        s.abilities[type] == Ability.CAN -> "Can"
+        else -> "Not tested"
+    }
+
     /** A retest is worth suggesting once the range is 4 weeks old and you've done 10 sets since. */
     fun retestDue(range: PersonalRange?, setsSince: Int, today: Long): Boolean =
         range != null && today - range.epochDay >= 28 && setsSince >= 10

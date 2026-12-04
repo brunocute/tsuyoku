@@ -62,6 +62,14 @@ Resume from the first item that isn't done.
   going if you leave the app. Then the summary: total and per-set counts. Under-18s get longer
   breaks. Tests: plan split, teen rest. Trainer-plan sets come with item 22.
   **Not tested on the phone yet** (only built; the emulator has no person to film).
+- [x] 21. Ability check: Home offers a range check for your favourites, one at a time ("Show the
+  camera your push-ups": Start / Not now). Otherwise it runs the first time you open an exercise;
+  skipping it (there or on Home) means it never asks again by itself. "I can't do this one" shows
+  "No problem" with TRY THIS FIRST and an easier version, logged by hand. Settings > My
+  abilities lists each exercise as can (with your range) / can't yet / not tested, with Test or
+  Retest (history stays as it is). After 4 weeks and 10 sets, the setup sheet suggests a retest.
+  Tests: offer order, normal, can't, skipped, retest timing, old history loads. Trainer plans
+  will leave can't-yet exercises out (item 22). **Not tested on the phone yet.**
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

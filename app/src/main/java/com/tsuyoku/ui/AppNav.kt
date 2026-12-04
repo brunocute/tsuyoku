@@ -227,7 +227,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             RunScreen(onBack = { nav.backFrom(entry) }, autoStart = true, startKind = com.tsuyoku.data.ActivityKind.BRISK_WALK)
         }
         composable(Routes.SETTINGS) { entry ->
-            SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) })
+            SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) }, onOpenRoute = { nav.openFrom(entry, it) })
         }
         composable(Routes.TIMETABLE) { entry ->
             com.tsuyoku.ui.timetable.TimetableScreen(onBack = { nav.backFrom(entry) })
