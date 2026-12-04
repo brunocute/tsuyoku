@@ -1,5 +1,38 @@
 # Progress
 
+## Tonight (design/TONIGHT.md), resume from the first item not done
+- [x] 1. Item 32: change reps during a set. Beside Pause: "I'm done" (ends the set, logs the
+  real count, starts the break; next sets use the number managed, at least 1) and "+2 reps"
+  ("+10 sec" for holds; teen caps 15 reps / 45 s from the trainer, then the button shows "Max").
+  The ring keeps one segment per rep (max 40) and the segment count animates, so new segments grow
+  in smoothly. Text, not only colour: "TARGET 19" shows in the status line for 1.6 s and the voice
+  says "Two more" / "Set done"; buttons have screen-reader labels. Set cards keep each set's own
+  target. Checked on the emulator (debug "skip to counting" chip): buttons, +2 to 19 with the
+  ring and TARGET text, I'm done to the break. SetAdjustTest. Weaknesses found and fixed: done
+  cards showed the new target (0/1 instead of 0/19); "1 reps". Left: three buttons may be tight
+  with very large fonts (checked in item 21).
+- [ ] 2. Item 28: blur only on slider-driven numbers
+- [ ] 3. Item 29: tiny Tsuyo
+- [ ] 4. Item 31: Goals tab (no quiz, no Learn tab)
+- [ ] 5. Local AI only (Gemini Nano removed), THIRD_PARTY_LICENSES.md, Licences screen
+- [ ] 6. Item 8: oriented transitions, predictive back
+- [ ] 7. Item 9: tilt water
+- [ ] 8. Item 12: badges and achievement animations
+- [ ] 9. Item 10: share cards
+- [ ] 10. Item 11: ghost race
+- [ ] 11. Item 13: live weather sky
+- [ ] 12. Item 14: mini games
+- [ ] 13. Polish Daybreak and finish animation
+- [ ] 14. Polish the map
+- [ ] 15. Polish every other animation
+- [ ] 16. Tsuyo 100+ variations (design/TSUYO.md), 16b rare gold lap
+- [ ] 17. Trainer tested with mock people
+- [ ] 18. Easter eggs (design/EGGS.md)
+- [ ] 19. Mini games while the AI downloads or writes
+- [ ] 20. Debug menu (debug builds only)
+- [ ] 21. Screens on small/large/large font, old data, README
+- Kept the uncommitted applicationId change (com.brunocute.tsuyoku, 1.6.5) and committed it.
+
 ## Fixes after the overnight build (design/FIXES.md)
 Resume from the first item that isn't done.
 

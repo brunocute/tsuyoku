@@ -9,6 +9,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
@@ -92,6 +94,26 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/**
+ * Changing the target during a set (item 32): "+2 reps" (or "+10 seconds" for holds) raises this
+ * set's target, never past the under-18 caps; "I'm done" ends the set and the next sets use the
+ * number managed (at least 1).
+ */
+object SetAdjust {
+    fun step(seconds: Boolean): Int = if (seconds) 10 else 2
+    fun cap(seconds: Boolean, teen: Boolean): Int = when {
+        teen && seconds -> com.tsuyoku.trainer.Coach.TEEN_MAX_SECONDS
+        teen -> com.tsuyoku.trainer.Coach.TEEN_MAX_REPS
+        seconds -> 600
+        else -> 200
+    }
+    /** The raised target; unchanged when already at (or past) the cap. Never lowers it. */
+    fun plus(target: Int, seconds: Boolean, teen: Boolean): Int = maxOf(target, minOf(target + step(seconds), cap(seconds, teen)))
+    fun canPlus(target: Int, seconds: Boolean, teen: Boolean): Boolean = plus(target, seconds, teen) > target
+    /** The target for the sets after "I'm done". */
+    fun afterDone(managed: Int): Int = maxOf(1, managed)
+}
+
 /** Sets, reps (or seconds) per set and the break, for one camera workout (item 26). */
 data class SetPlan(val sets: Int, val perSet: Int, val restSec: Int) {
     companion object {
@@ -151,6 +173,9 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     /** When breaks come: after every set (1), every 2 sets, ... The last set never has one. */
     var breakEvery by rememberSaveable { mutableIntStateOf(1) }
     var editingPlan by remember { mutableStateOf(false) }
+    /** "TARGET 12" in the status line for a moment after +2 (text, not only the ring). */
+    var targetNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(targetNote) { if (targetNote != null) { delay(1_600); targetNote = null } }
 
     val needsCheck = viewModel.canCalibrate && PersonalRanges.needsCheck(type, settings)
     val log by container.workouts.log.collectAsStateWithLifecycle()
@@ -162,6 +187,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     }
     var setIndex by rememberSaveable { mutableIntStateOf(1) }
     var done by rememberSaveable { mutableStateOf(listOf<Int>()) }
+    /** Each finished set's own target, so its card reads "12/12" even after +2 or "I'm done". */
+    var doneTargets by rememberSaveable { mutableStateOf(listOf<Int>()) }
     var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
     var debug by rememberSaveable { mutableStateOf(false) }
     var recalibrating by rememberSaveable { mutableStateOf(false) }
@@ -192,6 +219,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         val reps = state.count
         viewModel.newSet()
         done = done + reps
+        doneTargets = doneTargets + perSet
         Haptics.success(view)
         if (setIndex >= sets) phase = Phase.DONE
         else if (setIndex % breakEvery != 0) {
@@ -317,6 +345,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                 onVideoTest?.let { DebugChip("Test with a video", it) }
                 DebugChip("Old screen (Record)", onClassic)
                 if (viewModel.canCalibrate) DebugChip("Recalibrate") { recalibrating = true; viewModel.startCalibration(); phase = Phase.CALIBRATE }
+                // Debug builds only: see the counting screen without a body in frame (nothing is saved).
+                if (com.tsuyoku.BuildConfig.DEBUG) DebugChip("Debug: skip to counting") { viewModel.clearCalibration(); phase = Phase.COUNT }
             }
         }
 
@@ -386,6 +416,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                             Spacer(Modifier.height(132.dp)) // under the ring
                             val cue = when {
                                 state.paused -> "PAUSED"
+                                targetNote != null -> targetNote!!
                                 update?.startProgress != null -> "GET IN POSITION"
                                 goodDepth -> if (seconds) "HOLD" else "GOOD DEPTH"
                                 else -> (update?.phaseLabel ?: "GO").uppercase()
@@ -394,13 +425,31 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                             Spacer(Modifier.height(18.dp))
                             if (!state.paused) {
-                                BigButton("Pause", lime = false, modifier = Modifier.width(136.dp)) { viewModel.setPaused(true) }
+                                // Item 32: end the set now, pause, or raise this set's target.
+                                val teen = profile.isMinor()
+                                val canPlus = SetAdjust.canPlus(perSet, seconds, teen)
+                                val plusLabel = if (seconds) "+10 sec" else "+2 reps"
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    BigButton("I'm done", lime = false, modifier = Modifier.weight(1f).semantics { contentDescription = "I'm done: end this set at ${state.count}" }) {
+                                        val managed = state.count
+                                        viewModel.say("Set done")
+                                        finishSet()
+                                        perSet = SetAdjust.afterDone(managed)
+                                    }
+                                    BigButton("Pause", lime = false, modifier = Modifier.weight(1.4f)) { viewModel.setPaused(true) }
+                                    BigButton(if (canPlus) plusLabel else "Max", lime = false, enabled = canPlus,
+                                        modifier = Modifier.weight(1f).semantics { contentDescription = if (canPlus) "$plusLabel: raise this set's target" else "Target is at the most for now" }) {
+                                        perSet = SetAdjust.plus(perSet, seconds, teen)
+                                        viewModel.say(if (seconds) "Ten more seconds" else "Two more")
+                                        targetNote = "TARGET $perSet"
+                                    }
+                                }
                             } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 BigButton("Resume", lime = false, modifier = Modifier.weight(1f)) { viewModel.setPaused(false) }
                                 BigButton("Finish", modifier = Modifier.weight(1f)) {
                                     val reps = state.count
                                     viewModel.newSet()
-                                    if (reps > 0) done = done + reps
+                                    if (reps > 0) { done = done + reps; doneTargets = doneTargets + perSet }
                                     phase = Phase.DONE
                                 }
                             }
@@ -427,7 +476,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                     cue = null; perSet = (perSet * 0.7).toInt().coerceAtLeast(state.count + 1) // this set and the rest
                 }
                 BigButton("End", modifier = Modifier.weight(1f)) {
-                    cue = null; val reps = state.count; viewModel.newSet(); if (reps > 0) done = done + reps; phase = Phase.DONE
+                    cue = null; val reps = state.count; viewModel.newSet(); if (reps > 0) { done = done + reps; doneTargets = doneTargets + perSet }; phase = Phase.DONE
                 }
             }
         }
@@ -481,8 +530,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                         Text("SECONDS", color = Color(0xFFC9CAFF), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                     }
                 }
-                Text("Next: set ${setIndex + 1} of $sets · $perSet ${if (seconds) "seconds" else "reps"}", color = SoftText, fontSize = 17.sp)
-                SetCards(sets, perSet, done, nextIndex = setIndex + 1)
+                Text("Next: set ${setIndex + 1} of $sets · $perSet ${if (seconds) "seconds" else if (perSet == 1) "rep" else "reps"}", color = SoftText, fontSize = 17.sp)
+                SetCards(sets, perSet, done, doneTargets, nextIndex = setIndex + 1)
             }
             Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("+15 seconds", lime = false, modifier = Modifier.weight(1f)) { restEndsAt += 15_000; restSec += 0 }
@@ -497,7 +546,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                     "${type.unitPlural}" + if (state.usesRange && !seconds) " at your depth" else "",
                     color = SoftText, fontSize = 16.sp,
                 )
-                if (done.isNotEmpty()) SetCards(done.size, perSet, done, nextIndex = -1)
+                if (done.isNotEmpty()) SetCards(done.size, perSet, done, doneTargets, nextIndex = -1)
                 if (workoutStartMs > 0 && done.sum() > 0) {
                     val log by container.workouts.log.collectAsStateWithLifecycle()
                     val took = (workoutEndMs.takeIf { it > 0 } ?: System.currentTimeMillis()) - workoutStartMs
@@ -544,21 +593,29 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
 
 /**
  * One evenly sized segment per rep of the set (10 reps: 10 segments, 5 lit after 5 reps), with
- * equal gaps. Long timed sets (over 40) use 40 segments lit in proportion.
+ * equal gaps. Long timed sets (over 40) use 40 segments lit in proportion. When the target
+ * changes (+2, +10 s, I'm done) the segments slide apart and the new ones grow in smoothly.
  */
 @Composable
 private fun SegmentRing(done: Int, target: Int, modifier: Modifier) {
     val n = target.coerceIn(1, 40)
     val lit = if (target <= 40) done.coerceIn(0, n) else (done.toFloat() / target * n).toInt().coerceIn(0, n)
+    val reduce = rememberReduceMotion()
+    val nAnim by animateFloatAsState(n.toFloat(), if (reduce) snap() else tween(450, easing = FastOutSlowInEasing), label = "segments")
     Canvas(modifier) {
         val sw = 13.dp.toPx()
         val r = size.minDimension / 2 - sw
-        val step = 360f / n
+        val count = nAnim.coerceAtLeast(1f)
+        val step = 360f / count
         // The same gap in dp whatever the count; one full circle when there is only one segment.
-        val gap = if (n == 1) 0f else (5.dp.toPx() / (2 * PI.toFloat() * r) * 360f).coerceAtMost(step * 0.5f)
-        for (i in 0 until n) {
+        val gap = if (count <= 1f) 0f else (5.dp.toPx() / (2 * PI.toFloat() * r) * 360f).coerceAtMost(step * 0.5f)
+        val whole = kotlin.math.floor(count).toInt()
+        val part = count - whole
+        for (i in 0 until whole + if (part > 0.01f) 1 else 0) {
+            val sweep = (step - gap) * (if (i < whole) 1f else part)
+            if (sweep <= 0f) continue
             drawArc(
-                if (i < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.18f), -90f + i * step + gap / 2, step - gap, false,
+                if (i < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.18f), -90f + i * step + gap / 2, sweep, false,
                 Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(sw, cap = StrokeCap.Butt),
             )
         }
@@ -566,7 +623,7 @@ private fun SegmentRing(done: Int, target: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun SetCards(count: Int, perSet: Int, done: List<Int>, nextIndex: Int) {
+private fun SetCards(count: Int, perSet: Int, done: List<Int>, targets: List<Int>, nextIndex: Int) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (n in 1..count.coerceAtMost(6)) {
             val real = done.getOrNull(n - 1)
@@ -580,7 +637,7 @@ private fun SetCards(count: Int, perSet: Int, done: List<Int>, nextIndex: Int) {
                 val fg = if (real != null) TsuyokuColors.Ink else Color.White
                 // Only the reps, done of target ("5/10"), one line, the same size in every card.
                 val shown = count.coerceAtMost(6)
-                Text("${real ?: 0}/$perSet", color = fg, fontSize = (if (shown <= 3) 24 else if (shown <= 4) 19 else 15).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text("${real ?: 0}/${if (real != null) targets.getOrNull(n - 1) ?: perSet else perSet}", color = fg, fontSize = (if (shown <= 3) 24 else if (shown <= 4) 19 else 15).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -622,14 +679,14 @@ private fun SheetText(title: String, note: String) {
 }
 
 @Composable
-private fun BigButton(text: String, lime: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+private fun BigButton(text: String, lime: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     com.tsuyoku.ui.components.PressHaptic(interaction)
     Box(
-        modifier.height(58.dp).clip(RoundedCornerShape(29.dp))
+        modifier.height(58.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.clip(RoundedCornerShape(29.dp))
             .background(if (lime) TsuyokuColors.Lime else Color.White.copy(alpha = 0.16f))
             .then(if (lime) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(29.dp)))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = if (lime) TsuyokuColors.Ink else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
