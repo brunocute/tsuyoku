@@ -41,7 +41,7 @@ abstract class TwoPositionTracker(cycle: CycleConfig, steadyBand: Double = 8.0) 
     /** Joint sets, any one of which is enough, for saying exactly what is out of frame. */
     protected open val requiredJoints: List<List<Int>> = emptyList()
     override val count get() = counter.count
-    override val betaNote: String? = "BETA counter: confirm it counts right on your phone"
+    override val betaNote: String? get() = if (type in com.tsuyoku.data.ExerciseType.CONFIRMED) null else "BETA counter: confirm it counts right on your phone"
 
     /** Null when the joints needed aren't visible. */
     protected abstract fun read(frame: PoseFrame): Reading?

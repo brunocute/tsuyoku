@@ -180,7 +180,6 @@ data class WallSitConfig(
 class WallSitTracker(internal val config: WallSitConfig = WallSitConfig()) : ExerciseTracker {
     override val type = ExerciseType.WALL_SIT
     override val setupHint = "Put your back on the wall. Phone at knee height 2 m to your side, hips, knees and ankles in frame."
-    override val betaNote: String = "BETA timer: confirm it times right on your phone"
     private val smoother = AngleSmoother(80.0)
     private val sides = SideLock()
     /** The timer starts once the position has been held for a second (that second is counted). */
@@ -288,7 +287,6 @@ data class HighKneesConfig(val liftBelow: Double = 0.15, val downBelow: Double =
 class HighKneesTracker(internal val config: HighKneesConfig = HighKneesConfig()) : ExerciseTracker {
     override val type = ExerciseType.HIGH_KNEES
     override val setupHint = "Face the phone or stand side-on 2-3 m away so your hips, knees and feet are in frame."
-    override val betaNote: String = "BETA counter: confirm it counts right on your phone"
     private val up = BooleanArray(2)
     private val armed = BooleanArray(2)
     private var best = 9.0

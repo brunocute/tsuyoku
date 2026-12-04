@@ -186,7 +186,6 @@ fun WorkoutScreen(
     // then after 150 ms counts back up (8 steps over 520 ms, easing out) while blocks relight
     // from the bottom. Each switch restarts this, so quick switching never leaves stale values.
     var draining by remember { mutableStateOf(false) }
-    var k by remember { mutableFloatStateOf(1f) }
     var firstRun by remember { mutableStateOf(true) }
     LaunchedEffect(type, range) {
         if (firstRun || reduce) {
@@ -194,16 +193,12 @@ fun WorkoutScreen(
             return@LaunchedEffect
         }
         draining = true
-        k = 0f
         delay(150)
         draining = false
-        for (n in 1..8) {
-            delay(65)
-            val f = n / 8f
-            k = 1f - (1f - f) * (1f - f)
-        }
     }
-    fun scaled(n: Int) = (n * k).roundToInt()
+    // Numbers go straight from old to new (RollingNumber animates each digit, so 1 to 14 never
+    // passes through 6, 9, 0); only the bars drain and relight.
+    fun scaled(n: Int) = n
 
     val whenText = if (selected == null || selected == RepChart.defaultSelection(range)) {
         if (range == ChartRange.MONTH) "this week" else "today"

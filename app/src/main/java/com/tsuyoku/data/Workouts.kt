@@ -31,16 +31,16 @@ enum class ExerciseType(
     PUSH_UP("Push-ups", "push-up", "Push-ups", "Push-ups", camera = true, defaultGoal = 50),
     PULL_UP("Pull-ups", "pull-up", "Pull-ups", "Pull-ups", camera = true, defaultGoal = 15),
     MUSCLE_UP("Muscle-ups", "muscle-up", "Muscle β", "Muscle-ups (beta)", camera = true, defaultGoal = 5),
-    // Camera counting for these is beta until confirmed on a phone; logging by hand stays available.
-    SQUAT("Squats", "squat", "Squats", "Squats (beta)", camera = true, defaultGoal = 60),
-    SIT_UP("Sit-ups", "sit-up", "Sit-ups", "Sit-ups (beta)", camera = true, defaultGoal = 40),
+    // Camera counting is beta until confirmed on a phone (see CONFIRMED); logging by hand stays available.
+    SQUAT("Squats", "squat", "Squats", "Squats", camera = true, defaultGoal = 60),
+    SIT_UP("Sit-ups", "sit-up", "Sit-ups", "Sit-ups", camera = true, defaultGoal = 40),
     DIP("Dips", "dip", "Dips", "Dips (beta)", camera = true, defaultGoal = 30),
     LUNGE("Lunges", "lunge", "Lunges", "Lunges (beta)", camera = true, defaultGoal = 40),
-    PLANK("Plank", "second of plank", "Plank", "Plank (beta)", camera = true, defaultGoal = 90, measure = Measure.SECONDS, plural = "seconds of plank"),
-    JUMPING_JACK("Jumping jacks", "jumping jack", "Jacks", "Jumping jacks (beta)", camera = true, defaultGoal = 50),
+    PLANK("Plank", "second of plank", "Plank", "Plank", camera = true, defaultGoal = 90, measure = Measure.SECONDS, plural = "seconds of plank"),
+    JUMPING_JACK("Jumping jacks", "jumping jack", "Jacks", "Jumping jacks", camera = true, defaultGoal = 50),
     GLUTE_BRIDGE("Glute bridges", "glute bridge", "Bridges", "Glute bridges (beta)", camera = true, defaultGoal = 30),
-    WALL_SIT("Wall sit", "second of wall sit", "Wall sit", "Wall sit (beta)", camera = true, defaultGoal = 60, measure = Measure.SECONDS, plural = "seconds of wall sit"),
-    HIGH_KNEES("High knees", "high knee", "High knees", "High knees (beta)", camera = true, defaultGoal = 60),
+    WALL_SIT("Wall sit", "second of wall sit", "Wall sit", "Wall sit", camera = true, defaultGoal = 60, measure = Measure.SECONDS, plural = "seconds of wall sit"),
+    HIGH_KNEES("High knees", "high knee", "High knees", "High knees", camera = true, defaultGoal = 60),
     RUNNING("Running", "minute of running", "Running", "Running", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of running"),
     BRISK_WALK("Brisk walk", "minute of brisk walking", "Brisk walk", "Brisk walk", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of brisk walking");
 
@@ -50,6 +50,11 @@ enum class ExerciseType(
     val unitPlural: String get() = plural
 
     fun amount(n: Int): String = if (n == 1) singular else unitPlural
+
+    companion object {
+        /** Camera counters confirmed on a phone: no beta label. */
+        val CONFIRMED = setOf(SQUAT, SIT_UP, PLANK, JUMPING_JACK, WALL_SIT, HIGH_KNEES)
+    }
 }
 
 /** The unit a workout is counted in, with the steps and limits its pickers use. */

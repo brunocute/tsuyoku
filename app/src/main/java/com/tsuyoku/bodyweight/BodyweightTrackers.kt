@@ -334,7 +334,6 @@ data class PlankConfig(val straightDeg: Double = 160.0, val maxTiltDeg: Double =
 class PlankTracker(internal val config: PlankConfig = PlankConfig()) : ExerciseTracker {
     override val type = ExerciseType.PLANK
     override val setupHint = "Put the phone on the floor 2 m to your side so your shoulders, hips and ankles are in frame."
-    override val betaNote: String = "BETA timer: confirm it times right on your phone"
     private val smoother = AngleSmoother(SMOOTH_MS)
     private val sides = SideLock()
     /** The timer starts once good form has been held for a second (that second is counted). */

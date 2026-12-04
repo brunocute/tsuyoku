@@ -30,6 +30,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -146,7 +150,7 @@ fun FinishHost(onSettled: (runId: String) -> Unit) {
 }
 
 /** Route points projected to 0..1 (aspect kept), plus cumulative lengths for drawing a fraction. */
-private class RouteShape(segments: List<List<RunPoint>>) {
+internal class RouteShape(segments: List<List<RunPoint>>) {
     val xs: FloatArray
     val ys: FloatArray
     /** Index where each segment starts (gaps from pauses are not drawn). */
@@ -154,6 +158,9 @@ private class RouteShape(segments: List<List<RunPoint>>) {
     val cum: FloatArray
     val total: Float
     val aspect: Float
+    /** The kept points' real positions, for placing the route on the finish map. */
+    val lats: DoubleArray
+    val lons: DoubleArray
 
     init {
         val raw = segments.filter { it.isNotEmpty() }
@@ -178,6 +185,8 @@ private class RouteShape(segments: List<List<RunPoint>>) {
         xs = FloatArray(px.size) { ((px[it] - minX) / s) + (1f - w / s) / 2f }
         ys = FloatArray(py.size) { ((py[it] - minY) / s) + (1f - h / s) / 2f }
         breaks = starts
+        lats = DoubleArray(kept.size) { kept[it].second.lat }
+        lons = DoubleArray(kept.size) { kept[it].second.lon }
         cum = FloatArray(xs.size)
         for (i in 1 until xs.size) {
             cum[i] = cum[i - 1] + if (i in breaks) 0f else hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
@@ -226,6 +235,8 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
         finish()
     }
     BackHandler { finish() }
+    var box by remember { mutableStateOf<Rect?>(null) }
+    var onMap by remember { mutableStateOf<List<Offset>?>(null) }
 
     val pace = RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)
     val description = "${run.kind.label} finished: ${RunMath.formatKm(run.distanceM)} km in ${formatDuration(run.activeDurationMs)}" +
@@ -242,7 +253,10 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { skip() }
             .semantics { contentDescription = description },
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawRoute(shape, clock.floatValue) }
+        if (shape.drawable) FinishMap(shape, box, onPlaced = { onMap = it })
+        Canvas(Modifier.fillMaxSize().onSizeChanged { box = routeBox(it.width.toFloat(), it.height.toFloat()) }) {
+            drawRoute(shape, clock.floatValue, onMap)
+        }
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.Bottom,
@@ -309,12 +323,22 @@ private fun haptics(view: View, prev: Float, now: Float, route: Boolean) {
     if (crossed(DRAW_TO)) com.tsuyoku.ui.components.Haptics.success(view)
 }
 
-private fun DrawScope.drawRoute(shape: RouteShape, t: Float) {
-    // The route sits in the upper part, above the numbers.
-    val boxSize = min(size.width * 0.84f, size.height * 0.46f)
-    val left = (size.width - boxSize) / 2f
-    val top = size.height * 0.08f + (size.height * 0.5f - boxSize) / 2f
-    fun p(i: Int) = Offset(left + shape.xs[i] * boxSize, top + shape.ys[i] * boxSize)
+/** Where the route is framed: a square in the upper part, above the numbers. */
+private fun routeBox(w: Float, h: Float): Rect {
+    val boxSize = min(w * 0.84f, h * 0.46f)
+    val left = (w - boxSize) / 2f
+    val top = h * 0.08f + (h * 0.5f - boxSize) / 2f
+    return Rect(left, top, left + boxSize, top + boxSize)
+}
+
+private fun DrawScope.drawRoute(shape: RouteShape, t: Float, onMap: List<Offset>?) {
+    val b = routeBox(size.width, size.height)
+    val boxSize = b.width
+    val left = b.left
+    val top = b.top
+    // On the map, each point sits on its real street; offline, the plain square drawing.
+    val placed = onMap?.takeIf { it.size == shape.xs.size }
+    fun p(i: Int) = placed?.get(i) ?: Offset(left + shape.xs[i] * boxSize, top + shape.ys[i] * boxSize)
     val dp = density
 
     if (!shape.drawable) {
