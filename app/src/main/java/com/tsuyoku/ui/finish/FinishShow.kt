@@ -1,0 +1,370 @@
+package com.tsuyoku.ui.finish
+
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.tsuyoku.appContainer
+import com.tsuyoku.data.ActivityKind
+import com.tsuyoku.run.RunPoint
+import com.tsuyoku.data.SavedRun
+import com.tsuyoku.run.FinishLines
+import com.tsuyoku.run.RunMath
+import com.tsuyoku.ui.components.formatDuration
+import com.tsuyoku.ui.components.rememberReduceMotion
+import com.tsuyoku.ui.daybreak.Daybreak
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+
+/**
+ * The finish animation for a walk or run (FIXES.md item 3): on black, the route draws itself as a
+ * glowing blue-to-green line with a bright head, the start and finish pulse, distance, time and
+ * pace count up with light haptics, a true line about the activity fades in, then it settles
+ * into the summary (the map with the route and a Replay button). Tap skips to the end.
+ *
+ * It plays once per activity, the next time the app is open after it was stopped (also when it
+ * was stopped from the lock screen or the notification), instead of the short Daybreak burst.
+ * If all goals got completed, the full Daybreak plays after it.
+ */
+object FinishShow {
+    /** [preview]: from Settings, nothing is changed and it doesn't open the summary. [replay]: from the summary. */
+    data class Request(val run: SavedRun, val line: String, val preview: Boolean = false, val replay: Boolean = false, val id: Long = System.nanoTime())
+
+    val requests = MutableStateFlow<Request?>(null)
+    val playing: Boolean get() = requests.value != null
+
+    /** Activities this old when the app opens don't play any more (stale). */
+    const val FRESH_FOR_MS = 12 * 3_600_000L
+
+    /** The newest activity that still needs its finish animation, if any. */
+    fun due(runs: List<SavedRun>, shownFor: String?, nowMs: Long): SavedRun? {
+        val latest = runs.maxByOrNull { it.endedAtMs } ?: return null
+        if (latest.id == shownFor || nowMs - latest.endedAtMs > FRESH_FOR_MS) return null
+        return latest
+    }
+
+    /** A route-shaped preview for Settings when nothing has been recorded yet (never saved). */
+    fun previewRun(): SavedRun {
+        val pts = (0..120).map { i ->
+            val a = i / 120.0 * 2 * PI
+            val r = 0.004 * (1 + 0.25 * cos(3 * a))
+            RunPoint(51.5 + r * cos(a), -0.1 + r * 1.6 * kotlin.math.sin(a), i * 10_000L)
+        }
+        return SavedRun(id = "preview", startedAtMs = 0, endedAtMs = 1_200_000, activeDurationMs = 1_200_000, distanceM = 3_040.0,
+            segments = listOf(pts), movingMs = 1_150_000, kind = ActivityKind.WALK)
+    }
+}
+
+private val RouteBlue = Color(0xFF3D7BFF)
+private val RouteGreen = Color(0xFF39F29A)
+
+// Timeline, ms.
+private const val FADE_IN = 250f
+private const val DRAW_FROM = 300f
+private const val DRAW_TO = 2600f
+private const val START_PULSE_TO = 1100f
+private const val FINISH_PULSE_TO = 3400f
+private const val COUNT_FROM = 1100f
+private const val COUNT_TO = 2900f
+private const val LINE_FROM = 3000f
+private const val LINE_TO = 3500f
+private const val SETTLE_FROM = 5600f
+private const val END = 6200f
+private const val MAX_STEP_MS = 50f
+
+/** Sits above the app: finds an activity that needs its finish animation, and plays requests. */
+@Composable
+fun FinishHost(onSettled: (runId: String) -> Unit) {
+    val container = LocalContext.current.appContainer
+    val request by FinishShow.requests.collectAsState()
+    val runs by container.runs.log.collectAsState()
+    // Each time the app comes to the front, and whenever a new activity is saved while it's open.
+    fun check() {
+        if (FinishShow.playing) return
+        val all = container.runs.log.value.runs
+        val due = FinishShow.due(all, container.settings.value.finishShownFor, System.currentTimeMillis()) ?: return
+        container.appScope.launch { container.settings.update { it.copy(finishShownFor = due.id) } }
+        FinishShow.requests.value = FinishShow.Request(due, FinishLines.pick(due, all))
+    }
+    LifecycleResumeEffect(Unit) { check(); onPauseOrDispose { } }
+    LaunchedEffect(runs.runs.size) { check() }
+    request?.let { r ->
+        key(r.id) {
+            FinishOverlay(r, onDone = {
+                if (FinishShow.requests.value?.id == r.id) FinishShow.requests.value = null
+                if (!r.preview && !r.replay) onSettled(r.run.id)
+                Daybreak.playPending()
+            })
+        }
+    }
+}
+
+/** Route points projected to 0..1 (aspect kept), plus cumulative lengths for drawing a fraction. */
+private class RouteShape(segments: List<List<RunPoint>>) {
+    val xs: FloatArray
+    val ys: FloatArray
+    /** Index where each segment starts (gaps from pauses are not drawn). */
+    val breaks: Set<Int>
+    val cum: FloatArray
+    val total: Float
+    val aspect: Float
+
+    init {
+        val raw = segments.filter { it.isNotEmpty() }
+        val all = raw.flatten()
+        // At most ~500 points: plenty for a phone-wide drawing, cheap at 120 Hz.
+        val step = maxOf(1, all.size / 500)
+        val kept = ArrayList<Pair<Int, RunPoint>>()
+        val starts = HashSet<Int>()
+        raw.forEach { seg ->
+            starts += kept.size
+            seg.forEachIndexed { i, p -> if (i % step == 0 || i == seg.lastIndex) kept += kept.size to p }
+        }
+        val lat0 = all.firstOrNull()?.lat ?: 0.0
+        val kx = cos(Math.toRadians(lat0))
+        val px = kept.map { (it.second.lon * kx).toFloat() }
+        val py = kept.map { (-it.second.lat).toFloat() }
+        val minX = px.minOrNull() ?: 0f; val maxX = px.maxOrNull() ?: 0f
+        val minY = py.minOrNull() ?: 0f; val maxY = py.maxOrNull() ?: 0f
+        val w = maxOf(maxX - minX, 1e-9f); val h = maxOf(maxY - minY, 1e-9f)
+        val s = maxOf(w, h)
+        aspect = w / h
+        xs = FloatArray(px.size) { ((px[it] - minX) / s) + (1f - w / s) / 2f }
+        ys = FloatArray(py.size) { ((py[it] - minY) / s) + (1f - h / s) / 2f }
+        breaks = starts
+        cum = FloatArray(xs.size)
+        for (i in 1 until xs.size) {
+            cum[i] = cum[i - 1] + if (i in breaks) 0f else hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+        }
+        total = cum.lastOrNull() ?: 0f
+    }
+
+    val drawable: Boolean get() = xs.size >= 2 && total > 0f
+}
+
+@Composable
+private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
+    val reduce = rememberReduceMotion()
+    val view = LocalView.current
+    val run = request.run
+    val shape = remember(run.id) { RouteShape(run.segments) }
+    val clock = remember { mutableFloatStateOf(if (reduce) LINE_TO else 0f) }
+    val done = remember { booleanArrayOf(false) }
+    fun finish() { if (!done[0]) { done[0] = true; onDone() } }
+    fun skip() {
+        // Tap: straight to the end, then settle.
+        if (clock.floatValue < SETTLE_FROM) clock.floatValue = SETTLE_FROM else finish()
+    }
+
+    LaunchedEffect(Unit) {
+        if (reduce) {
+            // Animations off: the finished picture, still, for a moment (tap continues).
+            kotlinx.coroutines.delay(3_500)
+            finish()
+            return@LaunchedEffect
+        }
+        var last = -1L
+        var prev = 0f
+        while (clock.floatValue < END) {
+            withFrameNanos { now ->
+                if (last > 0) clock.floatValue += min((now - last) / 1_000_000f, MAX_STEP_MS)
+                last = now
+            }
+            val t = clock.floatValue
+            haptics(view, prev, t, shape.drawable)
+            prev = t
+        }
+        finish()
+    }
+    BackHandler { finish() }
+
+    val pace = RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)
+    val description = "${run.kind.label} finished: ${RunMath.formatKm(run.distanceM)} km in ${formatDuration(run.activeDurationMs)}" +
+        (pace?.let { ", ${RunMath.formatPace(it)} per km" } ?: "") + ". ${request.line}. Tap to continue."
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val t = clock.floatValue
+                alpha = if (t < FADE_IN) t / FADE_IN else 1f - seg(t, SETTLE_FROM, END)
+            }
+            .background(Color.Black)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { skip() }
+            .semantics { contentDescription = description },
+    ) {
+        Canvas(Modifier.fillMaxSize()) { drawRoute(shape, clock.floatValue) }
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 28.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            Text(
+                run.kind.label.uppercase(),
+                style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp),
+                color = RouteGreen,
+                modifier = Modifier.graphicsLayer { alpha = seg(clock.floatValue, COUNT_FROM - 300, COUNT_FROM) },
+            )
+            CountUp(clock, 0) { f -> RunMath.formatKm(run.distanceM * f) to "km" }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Box(Modifier.weight(1f)) { CountUp(clock, 1, small = true) { f -> formatDuration((run.activeDurationMs * f).toLong()) to "time" } }
+                Box(Modifier.weight(1f)) {
+                    CountUp(clock, 2, small = true) { f ->
+                        // Pace counts down from slow to the real pace.
+                        (pace?.let { RunMath.formatPace(it * (1 + 2 * (1 - f))) } ?: "–") to "min per km"
+                    }
+                }
+            }
+            Text(
+                request.line,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                modifier = Modifier.padding(top = 18.dp).graphicsLayer {
+                    val a = seg(clock.floatValue, LINE_FROM, LINE_TO)
+                    alpha = a
+                    translationY = (1f - a) * 12.dp.toPx()
+                },
+            )
+            Text(
+                if (request.preview) "Preview. Tap to close" else "Tap to continue",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.55f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp).graphicsLayer { alpha = seg(clock.floatValue, LINE_TO, LINE_TO + 600) },
+            )
+        }
+    }
+}
+
+/** A number that counts up with the timeline; [index] staggers the three stats. */
+@Composable
+private fun CountUp(clock: androidx.compose.runtime.FloatState, index: Int, small: Boolean = false, text: (Float) -> Pair<String, String>) {
+    val from = COUNT_FROM + index * 180f
+    val t = clock.floatValue
+    val f = easeOut(seg(t, from, COUNT_TO))
+    val (value, label) = text(f)
+    Column(Modifier.graphicsLayer { alpha = seg(clock.floatValue, from - 200, from + 100) }.padding(top = if (small) 10.dp else 4.dp)) {
+        Text(
+            value,
+            style = if (small) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayLarge.copy(fontSize = 72.sp, lineHeight = 76.sp),
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
+    }
+}
+
+private fun haptics(view: View, prev: Float, now: Float, route: Boolean) {
+    fun crossed(at: Float) = prev < at && now >= at
+    val tick = HapticFeedbackConstants.CLOCK_TICK
+    if (route && crossed(DRAW_FROM)) view.performHapticFeedback(tick)
+    for (i in 0..2) if (crossed(COUNT_TO - (2 - i) * 120f)) view.performHapticFeedback(tick)
+    if (crossed(DRAW_TO)) view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+}
+
+private fun DrawScope.drawRoute(shape: RouteShape, t: Float) {
+    // The route sits in the upper part, above the numbers.
+    val boxSize = min(size.width * 0.84f, size.height * 0.46f)
+    val left = (size.width - boxSize) / 2f
+    val top = size.height * 0.08f + (size.height * 0.5f - boxSize) / 2f
+    fun p(i: Int) = Offset(left + shape.xs[i] * boxSize, top + shape.ys[i] * boxSize)
+    val dp = density
+
+    if (!shape.drawable) {
+        // No route (indoors, very short): a single pulsing point.
+        val c = Offset(size.width / 2f, top + boxSize / 2f)
+        pulse(c, RouteGreen, seg(t, DRAW_FROM, DRAW_TO), dp)
+        drawCircle(RouteGreen, 7f * dp, c)
+        return
+    }
+    val drawn = easeInOut(seg(t, DRAW_FROM, DRAW_TO)) * shape.total
+    var head = p(0)
+    var headColor = RouteBlue
+    // Glow underneath, then the line, colour running blue → green along the route.
+    for (pass in 0..2) {
+        val width = when (pass) { 0 -> 16f; 1 -> 8f; else -> 3.5f } * dp
+        val alphaMul = when (pass) { 0 -> 0.14f; 1 -> 0.3f; else -> 1f }
+        for (i in 1 until shape.xs.size) {
+            if (i in shape.breaks) continue
+            val a0 = shape.cum[i - 1]
+            if (a0 >= drawn) break
+            val a1 = shape.cum[i]
+            val frac = if (a1 > drawn && a1 > a0) (drawn - a0) / (a1 - a0) else 1f
+            val s = p(i - 1); val e0 = p(i)
+            val e = Offset(s.x + (e0.x - s.x) * frac, s.y + (e0.y - s.y) * frac)
+            val color = lerp(RouteBlue, RouteGreen, (a0 / shape.total).coerceIn(0f, 1f))
+            drawLine(color.copy(alpha = alphaMul), s, e, strokeWidth = width, cap = StrokeCap.Round)
+            if (pass == 2) { head = e; headColor = color }
+        }
+    }
+    val start = p(0)
+    val end = p(shape.xs.lastIndex)
+    pulse(start, RouteBlue, seg(t, DRAW_FROM, START_PULSE_TO), dp)
+    drawCircle(RouteBlue, 5f * dp, start)
+    if (t < DRAW_TO + 150f) {
+        // Bright head.
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f), headColor.copy(alpha = 0.5f), Color.Transparent), head, 18f * dp), 18f * dp, head)
+        drawCircle(Color.White, 4f * dp, head)
+    }
+    if (t >= DRAW_TO) {
+        pulse(end, RouteGreen, seg(t, DRAW_TO, FINISH_PULSE_TO), dp)
+        drawCircle(RouteGreen, 6f * dp, end)
+    }
+}
+
+/** An expanding, fading ring; [f] runs 0 → 1. */
+private fun DrawScope.pulse(c: Offset, color: Color, f: Float, dp: Float) {
+    if (f <= 0f || f >= 1f) return
+    val e = easeOut(f)
+    drawCircle(color.copy(alpha = (1f - f) * 0.8f), (6f + 34f * e) * dp, c, style = Stroke(2.5f * dp))
+    drawCircle(color.copy(alpha = (1f - f) * 0.25f), (6f + 20f * e) * dp, c)
+}
+
+private fun seg(v: Float, a: Float, b: Float) = ((v - a) / (b - a)).coerceIn(0f, 1f)
+private fun easeOut(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)
+private fun easeInOut(t: Float) = if (t < 0.5f) 4f * t * t * t else 1f - (-2f * t + 2f).let { it * it * it } / 2f

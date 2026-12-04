@@ -5,7 +5,7 @@ Resume from the first item that isn't done.
 
 - [x] 1. Camera trackers: start position
 - [x] 2. Walk, brisk walk and run with the map
-- [ ] 3. Lock screen during a run or walk, and the finish animation
+- [x] 3. Lock screen during a run or walk, and the finish animation
 - [ ] 4. Daybreak ending: "Tap to continue"
 - [ ] 5. Timetable with blocks
 - [ ] 6. Weather: manual location
@@ -138,6 +138,69 @@ the calorie rows and the words.
     interval; the path is still used for the first step after standing, gaps and no-Doppler.
   - Now: slow walk within 5%, standing adds < 3 m, all older replays unchanged.
 - Not tested outdoors or on the phone yet (synthetic replays and the emulator only).
+
+### 3. Lock screen and the finish animation
+
+**Lock screen.** Android rules checked:
+- An app can't open a screen from the background (Home, another app), except through a
+  notification's full-screen intent. `setShowWhenLocked` alone only works if the app was in front.
+- Full-screen intents: granted by default up to Android 13. From Android 14, Google Play revokes
+  them for apps that aren't calling or alarm apps, and anyone can turn them off in Settings > Apps >
+  Special app access > Full screen intents ([AOSP: full-screen intent limits](https://source.android.com/docs/core/permissions/fsi-limits)).
+  A sideloaded install may keep the default; the app checks `canUseFullScreenIntent()` at runtime.
+- OnePlus: OxygenOS 16 (Android 16) shows third-party Live Updates in Live Alerts once "Show Live
+  Updates on Live Alerts" is turned on for the app ([Android Authority](https://www.androidauthority.com/oxygenos-16-features-3607625/)).
+
+What it does:
+- `LockStatsActivity` is a stats-only screen over the lock screen: current min/km (largest),
+  average min/km, distance, time, calories; Pause/Resume; **hold to stop** (1.5 s fill, letting go
+  cancels). No map, no navigation. Back asks to unlock. It closes itself on unlock.
+- `RunService` watches screen-on while recording. If the phone wakes on the lock screen, it posts a
+  full-screen intent (high-importance, silent channel "Walk and run lock screen") that opens it. That
+  works after Home or another app too. It's posted on screen-on, not screen-off, so it never wakes
+  the screen itself.
+- The in-app running screen no longer shows over the lock screen (it exposed Show map and the app).
+- Without the permission: the public ongoing notification stays the lock-screen view (stats in
+  text, Pause/Resume). Settings > "Lock screen during walks and runs" says which one you get and
+  links to the system setting.
+- The notification's "Stop and save" now opens the app (`runstop`), so on the lock screen it needs
+  an unlock and can't be hit by accident. The app then stops, saves and plays the finish.
+- Android 16 Live Update: the ongoing notification asks to be promoted (`android.requestPromotedOngoing`,
+  short text = distance). Not tested: it needs Android 16, and targetSdk is 35, which may stop it
+  being promoted.
+- Emulator: the full-screen intent was first suppressed. SystemUI logged "suppressive group alert
+  behavior", because NotificationCompat's `setSilent()` silences through a group-alert trick. Removed
+  (the channel itself has no sound). **Not re-checked after that fix.** The emulator kept crashing
+  (see below), so the big lock-screen view is unverified on any device. Please check on the Nord 5.
+
+**Finish animation** (`ui/finish/FinishShow.kt`):
+- On black, the route draws as a glowing line, blue to green along its length, with a bright head.
+  Start and finish pulse. Distance, time and pace count up (pace counts down to the real one). One
+  true line fades in (`FinishLines`: first of a kind, longest, fastest pace with 2+ earlier 1 km
+  efforts, week/today totals, minutes moving). Light haptic ticks.
+- Then it settles into the summary: the map with the route and a "Replay finish" button. Tap skips.
+- Plays once per activity (`AppSettings.finishShownFor`), the next time the app is open after the
+  stop. That includes a stop from the lock screen (the app opens behind it, so it plays on unlock)
+  or from the notification. Activities older than 12 h don't play.
+- Replaces the short Daybreak burst for walks and runs. A full Daybreak asked for while it plays
+  waits and plays afterwards.
+- No route (indoors, very short): a pulsing point instead of the line.
+- Frame clock: like Daybreak, `withFrameNanos` with the step capped at 50 ms; drawing reads the
+  clock in the draw phase. "Remove animations": the finished picture, still, for 3.5 s (tap
+  continues).
+- Settings > "Preview finish" uses the latest walk or run, or a made-up route if there are none
+  (never saved). It changes nothing.
+- Checked on the emulator: it played on open for an earlier 11 s brisk walk (no-route version) and
+  settled into the summary with Replay. **The route-drawing version wasn't seen on screen**; the
+  emulator crashed before a recording with a route finished. Smoothness at 120 Hz is untested (the
+  emulator renders at 60).
+
+**Emulator problem (not the app, as far as I can tell):** today the emulator process dies whenever
+the Home screen draws (fresh launch with the intro, or after setup). There's no exception in the
+app's logcat; the emulator's host renderer reported "A device attached to the system is not
+functioning". Screens opened by route (map, camera, finish) worked. In guest-GPU mode it survives
+Home, but screenshots are black and the lock screen can't be dismissed. Worth a look on the phone
+that Home and the Daybreak/nav-pill shaders run fine (they did on earlier days).
 
 ## Overnight checklist (design/OVERNIGHT.md)
 Resume from the first item that isn't done.

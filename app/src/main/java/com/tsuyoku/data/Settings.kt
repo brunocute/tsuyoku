@@ -48,6 +48,8 @@ data class AppSettings(
     val daybreakDay: Long? = null,
     /** The kind picked last on the map screen (walk, brisk walk or run); used for widgets too. */
     val lastActivityKind: ActivityKind = ActivityKind.RUN,
+    /** The walk or run whose finish animation has played (each plays once). */
+    val finishShownFor: String? = null,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000

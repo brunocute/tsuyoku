@@ -281,7 +281,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             Section("Daybreak")
             Text(
-                "The celebration that plays the first time each day you meet all your goals, and briefly after each set or run. Previewing it changes nothing.",
+                "The celebration that plays the first time each day you meet all your goals, and briefly after each set. Previewing it changes nothing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TsuyokuColors.Muted,
             )
@@ -293,6 +293,34 @@ fun SettingsScreen(onBack: () -> Unit) {
                         stats = com.tsuyoku.ui.daybreak.DaybreakStats.now(container, previewSteps?.history?.on(java.time.LocalDate.now())),
                         preview = true,
                     ),
+                )
+            }, height = 48.dp)
+
+            Section("Lock screen during walks and runs")
+            var fullScreenOk by remember { mutableStateOf(com.tsuyoku.run.LockScreenAccess.canUseFullScreen(context)) }
+            androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                fullScreenOk = com.tsuyoku.run.LockScreenAccess.canUseFullScreen(context)
+                onPauseOrDispose { }
+            }
+            Text(
+                if (fullScreenOk) "When you wake the phone during a walk or run, big live stats show over the lock screen, with Pause and a hold-to-stop. Unlock for everything else."
+                else "Android is blocking full-screen stats over the lock screen, so it shows the walk/run notification instead (same numbers, smaller). Allow \"full screen intents\" for Tsuyoku to get the big screen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TsuyokuColors.Muted,
+            )
+            if (!fullScreenOk) SecondaryButton("Allow full-screen stats", onClick = { com.tsuyoku.run.LockScreenAccess.openSettings(context) }, height = 48.dp)
+
+            Section("Walk and run finish")
+            Text(
+                "Plays once after each walk or run, the next time you open the app. Previewing it uses your latest walk or run (or a made-up route if there's none) and changes nothing.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TsuyokuColors.Muted,
+            )
+            SecondaryButton("Preview finish", onClick = {
+                val all = container.runs.log.value.runs
+                val run = all.maxByOrNull { it.endedAtMs } ?: com.tsuyoku.ui.finish.FinishShow.previewRun()
+                com.tsuyoku.ui.finish.FinishShow.requests.value = com.tsuyoku.ui.finish.FinishShow.Request(
+                    run, com.tsuyoku.run.FinishLines.pick(run, all), preview = true,
                 )
             }, height = 48.dp)
 

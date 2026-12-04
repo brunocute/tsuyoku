@@ -18,6 +18,10 @@
     <!-- Re-registers walk/run detection after a reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Big walk/run stats over the lock screen (a full-screen intent opens LockStatsActivity). -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Android 16 Live Updates for the walk/run notification. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!--
       Network is used ONLY to download map tiles (MapLibre + OpenFreeMap). Camera frames,
@@ -56,6 +60,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Live walk/run stats over the lock screen; nothing else is reachable from it. -->
+        <activity
+            android:name=".run.LockStatsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.tsuyoku.lockstats"
+            android:showWhenLocked="true"
+            android:turnScreenOn="false"
+            android:theme="@style/Theme.Tsuyoku" />
 
         <!-- Explains how step data is used; Health Connect links here from its permission screen. -->
         <activity

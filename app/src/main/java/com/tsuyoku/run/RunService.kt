@@ -237,6 +237,7 @@ class RunService : Service(), LocationListener {
             return
         }
         checkpoint(force = true)
+        watchScreen()
         ticker = scope.launch {
             while (isActive) {
                 publish()
@@ -283,6 +284,8 @@ class RunService : Service(), LocationListener {
 
     private fun stopEverything() {
         ticker?.cancel()
+        unwatchScreen()
+        getSystemService(NotificationManager::class.java).cancel(LOCK_NOTIFICATION_ID)
         runCatching { locationManager.removeUpdates(this) }
         tracker = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -379,6 +382,69 @@ class RunService : Service(), LocationListener {
 
     private fun now() = SystemClock.elapsedRealtime()
 
+    // Lock screen stats: when the screen wakes on the lock screen during a recording, a
+    // full-screen intent opens LockStatsActivity over it (also after Home or another app; an app
+    // can't open a screen from the background any other way). Posted on screen-on, not off, so
+    // it never turns the screen on itself.
+    private var screenReceiver: android.content.BroadcastReceiver? = null
+
+    private fun watchScreen() {
+        if (screenReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_ON -> showOverLockScreen()
+                    Intent.ACTION_USER_PRESENT -> getSystemService(NotificationManager::class.java).cancel(LOCK_NOTIFICATION_ID)
+                }
+            }
+        }
+        val filter = android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }
+        runCatching { ContextCompat.registerReceiver(this, r, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }.onSuccess { screenReceiver = r }
+    }
+
+    private fun unwatchScreen() {
+        screenReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenReceiver = null
+    }
+
+    private fun showOverLockScreen() {
+        if (tracker == null || LockStatsActivity.visible) return
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked != true) return
+        val manager = getSystemService(NotificationManager::class.java)
+        // Without the permission Android would only show a heads-up copy of the stats the
+        // ongoing notification already shows; Settings explains how to allow it.
+        if (!LockScreenAccess.canUseFullScreen(this)) return
+        manager.createNotificationChannel(
+            NotificationChannel(LOCK_CHANNEL_ID, "Walk and run lock screen", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Opens the big live stats over the lock screen while a walk or run is recorded"
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        )
+        val open = PendingIntent.getActivity(
+            this, 13, Intent(this, LockStatsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(this, LOCK_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_run)
+            .setContentTitle(kind.doing)
+            .setContentText("Live stats")
+            .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            // Not setSilent(): NotificationCompat silences by a group-alert trick that also blocks
+            // the full-screen intent (seen on the emulator). The channel has no sound or vibration.
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(10_000)
+            .setFullScreenIntent(open, true)
+            .build()
+        manager.cancel(LOCK_NOTIFICATION_ID)
+        runCatching { manager.notify(LOCK_NOTIFICATION_ID, n) }
+    }
+
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
@@ -394,6 +460,12 @@ class RunService : Service(), LocationListener {
         val open = PendingIntent.getActivity(
             this, 10,
             Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, "run")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stopInApp = PendingIntent.getActivity(
+            this, 12,
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, "runstop")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -419,7 +491,14 @@ class RunService : Service(), LocationListener {
             .setShowWhen(false)
             .setContentIntent(open)
             .addAction(0, if (paused) "Resume" else "Pause", action(if (paused) ACTION_RESUME else ACTION_PAUSE, 11))
-            .addAction(0, "Stop and save", action(ACTION_STOP, 12))
+            // Stop opens the app (after unlocking), so it can't be hit by accident on the lock screen.
+            .addAction(0, "Stop and save", stopInApp)
+            // Android 16: ask to be shown as a Live Update (OnePlus: Live Alerts, once allowed per
+            // app in Settings). Ignored by older versions.
+            .addExtras(android.os.Bundle().apply {
+                putBoolean("android.requestPromotedOngoing", true)
+                putCharSequence("android.shortCriticalText", "${RunMath.formatKm(snap.distanceM)} km")
+            })
             .build()
     }
 
@@ -453,6 +532,8 @@ class RunService : Service(), LocationListener {
         const val EXTRA_KIND = "kind"
         private const val CHANNEL_ID = "run"
         private const val NOTIFICATION_ID = 42
+        const val LOCK_NOTIFICATION_ID = 43
+        private const val LOCK_CHANNEL_ID = "run_lock"
         private const val GPS_OFF = "GPS was turned off. Turn location back on to keep tracking."
 
         fun send(context: Context, action: String, kind: com.tsuyoku.data.ActivityKind? = null) {

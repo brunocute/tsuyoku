@@ -108,7 +108,7 @@ import java.time.format.FormatStyle
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: ActivityKind? = null) {
+fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: ActivityKind? = null, showRun: String? = null) {
     val context = LocalContext.current
     val container = context.appContainer
     val snapshot by container.runSession.snapshot.collectAsStateWithLifecycle()
@@ -131,7 +131,7 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
     var batteryFree by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var checkpoint by remember { mutableStateOf(RunFiles.readCheckpoint(context)) }
     var confirmDiscard by remember { mutableStateOf(false) }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf(showRun) }
     var showMapWhileRunning by rememberSaveable { mutableStateOf(false) }
     var debug by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(CameraMode.FOLLOW) }
@@ -241,7 +241,11 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (selectedRun != null) {
-                    SavedRunDetail(selectedRun, profile, onClose = { selected = null }, onExport = { exportLog(context, selectedRun) }, onDelete = {
+                    SavedRunDetail(selectedRun, profile, onClose = { selected = null }, onExport = { exportLog(context, selectedRun) }, onReplay = {
+                        com.tsuyoku.ui.finish.FinishShow.requests.value = com.tsuyoku.ui.finish.FinishShow.Request(
+                            selectedRun, com.tsuyoku.run.FinishLines.pick(selectedRun, runs.runs), replay = true,
+                        )
+                    }, onDelete = {
                         scope.launch {
                             selectedRun.rawLogFile?.let { RunFiles.log(context, it).delete() }
                             container.runs.delete(selectedRun.id)
@@ -553,7 +557,7 @@ private fun SavedRunRow(run: SavedRun, profile: com.tsuyoku.data.Profile, onOpen
 }
 
 @Composable
-private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onClose: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
+private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onClose: () -> Unit, onExport: () -> Unit, onReplay: () -> Unit, onDelete: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val kcal = run.kcal ?: Calories.forDay(com.tsuyoku.data.WorkoutStats.localDate(run.startedAtMs), profile, listOf(run), emptyList(), 0)?.runs
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -576,6 +580,7 @@ private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onC
         kcal?.let { Calories.format(it) + " active, from GPS speed" } ?: "Add your details in Settings to see calories.",
         style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle,
     )
+    PrimaryButton("Replay finish", onClick = onReplay, modifier = Modifier.fillMaxWidth(), height = 48.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SecondaryButton("Export raw GPS log", onClick = onExport, enabled = run.rawLogFile != null, modifier = Modifier.weight(1f), height = 48.dp)
         SecondaryButton("Delete", onClick = { confirm = true }, modifier = Modifier.width(110.dp), height = 48.dp)
@@ -592,8 +597,8 @@ private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onC
 }
 
 /**
- * While running: big stats on ink, no map (saves battery), screen dimmed, and shown over the
- * lock screen. Back while locked asks to unlock instead of leaving, so nothing else is reachable.
+ * While running: big stats on ink, no map (saves battery), screen dimmed. The lock screen gets
+ * its own stats-only screen (LockStatsActivity), so nothing else is reachable while locked.
  */
 @Composable
 private fun RunningStats(s: RunSnapshot, profileMissing: Boolean, onShowMap: () -> Unit, onBack: () -> Unit) {
@@ -603,17 +608,12 @@ private fun RunningStats(s: RunSnapshot, profileMissing: Boolean, onShowMap: () 
         val window = activity?.window
         val before = window?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = 0.08f } }
-        if (Build.VERSION.SDK_INT >= 27) activity?.setShowWhenLocked(true)
         onDispose {
             window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = before } }
-            if (Build.VERSION.SDK_INT >= 27) activity?.setShowWhenLocked(false)
         }
     }
-    val keyguard = context.getSystemService(KeyguardManager::class.java)
-    BackHandler {
-        if (keyguard?.isKeyguardLocked == true && activity != null && Build.VERSION.SDK_INT >= 26) keyguard.requestDismissKeyguard(activity, null)
-        else onBack()
-    }
+    // Over the lock screen the separate LockStatsActivity shows instead (only stats and controls).
+    BackHandler { onBack() }
     Column(
         Modifier.fillMaxSize().background(TsuyokuColors.Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),

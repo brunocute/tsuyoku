@@ -120,14 +120,29 @@ object Daybreak {
 
     val requests = MutableStateFlow<Request?>(null)
 
+    /** A full Daybreak asked for while a walk/run finish animation plays waits for it to end. */
+    private var pending: Request? = null
+
     /** A full request replaces a short one that is playing; a short one never interrupts. */
     fun play(request: Request) {
+        if (com.tsuyoku.ui.finish.FinishShow.playing) {
+            if (request.full) pending = request
+            return
+        }
         val current = requests.value
         if (current == null || (request.full && !current.full)) requests.value = request
     }
+
+    /** Called when the finish animation ends: plays the full Daybreak that waited, if any. */
+    fun playPending() {
+        pending?.let { pending = null; play(it) }
+    }
 }
 
-/** Sits above the app's screens: plays requests, and asks for the short version after a set or run. */
+/**
+ * Sits above the app's screens: plays requests, and asks for the short version after a set.
+ * Walks and runs get their own finish animation instead (see FinishShow).
+ */
 @Composable
 fun DaybreakHost() {
     val container = LocalContext.current.appContainer
@@ -135,10 +150,7 @@ fun DaybreakHost() {
     LaunchedEffect(Unit) {
         val since = System.currentTimeMillis()
         var lastPlayed = since
-        merge(
-            container.workouts.log.map { log -> log.sessions.filter { it.reps > 0 }.maxOfOrNull { it.endedAtMs } ?: 0L },
-            container.runs.log.map { log -> log.runs.maxOfOrNull { it.endedAtMs } ?: 0L },
-        ).collect { ended ->
+        container.workouts.log.map { log -> log.sessions.filter { it.reps > 0 }.maxOfOrNull { it.endedAtMs } ?: 0L }.collect { ended ->
             // Only something that just finished (not old data loading in).
             if (ended > lastPlayed && System.currentTimeMillis() - ended < 20_000) {
                 lastPlayed = ended

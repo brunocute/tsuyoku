@@ -85,10 +85,17 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val nav = rememberNavController()
     var requestedTab by rememberSaveable { mutableStateOf<AppTab?>(null) }
 
-    val pendingLog = androidx.compose.ui.platform.LocalContext.current.appContainer.pendingLog
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pendingLog = context.appContainer.pendingLog
     LaunchedEffect(requestedRoute) {
         if (requestedRoute != null) {
             when {
+                // "Stop" in the walk/run notification needs an unlock, then stops and saves here;
+                // the finish animation follows.
+                requestedRoute == "runstop" -> {
+                    com.tsuyoku.run.RunService.send(context, com.tsuyoku.run.RunService.ACTION_STOP)
+                    if (nav.currentDestination?.route != Routes.RUN) nav.navigate(Routes.RUN) { launchSingleTop = true }
+                }
                 // Widgets ask for Water: that's a tab now.
                 requestedRoute == Routes.WATER -> {
                     nav.popBackStack(Routes.HOME, inclusive = false)
@@ -187,6 +194,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
         // Walk and brisk walk use the same map screen with that kind preselected (shortcut, widget,
         // detection prompt); "...start" also starts recording straight away.
+        // The summary after the finish animation: the map with the route and a Replay button.
+        composable("run/show/{id}") { entry ->
+            RunScreen(onBack = { nav.backFrom(entry) }, showRun = entry.arguments?.getString("id"))
+        }
         composable("running") { entry -> RunScreen(onBack = { nav.backFrom(entry) }, startKind = com.tsuyoku.data.ActivityKind.RUN) }
         composable("walk") { entry -> RunScreen(onBack = { nav.backFrom(entry) }, startKind = com.tsuyoku.data.ActivityKind.WALK) }
         composable("briskwalk") { entry -> RunScreen(onBack = { nav.backFrom(entry) }, startKind = com.tsuyoku.data.ActivityKind.BRISK_WALK) }
@@ -204,5 +215,8 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         }
     }
     com.tsuyoku.ui.daybreak.DaybreakHost()
+    com.tsuyoku.ui.finish.FinishHost(onSettled = { id ->
+        nav.navigate("run/show/$id") { popUpTo(Routes.HOME); launchSingleTop = true }
+    })
     }
 }
