@@ -86,6 +86,8 @@ data class WorkoutSession(
     val byHand: Boolean = false,
     /** Strictness the camera counted this set at; null for hand-logged and older sets. */
     val strictness: Strictness? = null,
+    /** Counted against your personal range (item 15) rather than the standard depth. */
+    val personalRange: Boolean = false,
 )
 
 @Serializable

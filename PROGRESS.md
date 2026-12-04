@@ -44,6 +44,24 @@ Resume from the first item that isn't done.
   (`DayKind.SKIPPED`): no percent box, no reminders, "Skip" in the 14-day preview, "Skipped
   today" on the streak widget, streak neither breaks nor grows; logging still counts. Pattern
   never moves. Tests: every day, alternate, every 2 days, weekly, rest day, future date, streak.
+- [x] 15. New camera screen (`CameraWorkout.kt`, per Camera.dc.html): full camera view, glass
+  close/title/flip, blue sheet with 48 dp corners, lime corner brackets while setting up, 224 dp
+  ring with 12 segments half over the sheet, count and "OF N REPS/SECONDS", swell and lime glow
+  at good depth, spaced cue word, Pause, then Resume + Finish. Long-press the title for the
+  hidden debug switch (skeleton, gauges, Mute, model, video test, Recalibrate, old screen with
+  Record). Personal range: the first time you open push-ups, squats, lunges, dips, sit-ups or
+  glute bridges it asks for 3 comfortable reps ("Show me your range"); the median deepest point
+  plus a margin (Relaxed 15°, Standard 8°, Strict 3°) becomes your threshold, never easier than a
+  safe limit. Too small a range suggests an easier version. "I can't do this one" marks it as
+  can't yet. History says "your range" on sets counted with it. Tests: noisy frames, jitter, one
+  bad rep, too-small range, each strictness, old settings load.
+- [x] 26. Sets and breaks (same screen): "Push-ups · Set 1 of 3"; reps per set come from today's
+  timetable target (else your goal) split into 3, editable before starting (sets, reps, break).
+  Reaching the target saves the set and opens the break: countdown ring, "Next: set 2 of 3", set
+  cards, +15 seconds, Skip break, voice and tick at 3-2-1. Break time is wall-clock, so it keeps
+  going if you leave the app. Then the summary: total and per-set counts. Under-18s get longer
+  breaks. Tests: plan split, teen rest. Trainer-plan sets come with item 22.
+  **Not tested on the phone yet** (only built; the emulator has no person to film).
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

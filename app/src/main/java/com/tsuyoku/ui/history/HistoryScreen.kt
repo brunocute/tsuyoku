@@ -149,7 +149,8 @@ fun HistoryScreen(onBack: () -> Unit, onReplay: (WorkoutSession) -> Unit) {
                             )
                             Text(
                                 "$dayText ${start.toLocalTime().format(timeFormat)}, took ${formatDuration(session.endedAtMs - session.startedAtMs)}" +
-                                    (session.strictness?.let { ", ${it.label.lowercase()} counting" } ?: ""),
+                                    (session.strictness?.let { ", ${it.label.lowercase()} counting" } ?: "") +
+                                    (if (session.personalRange) ", your range" else ""),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TsuyokuColors.Muted,
                             )

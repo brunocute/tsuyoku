@@ -139,8 +139,11 @@ fun ExerciseRoute(type: ExerciseType, onBack: () -> Unit, onVideoTest: (() -> Un
         }
     }
 
+    // The redesigned screen (item 15); the old one stays behind the hidden debug switch for Record.
+    var classic by rememberSaveable { mutableStateOf(false) }
     if (granted) {
-        ExerciseScreen(viewModel, onBack, onVideoTest)
+        if (auto || classic) ExerciseScreen(viewModel, onBack, onVideoTest)
+        else CameraWorkoutScreen(viewModel, onBack, onVideoTest, onClassic = { classic = true })
     } else {
         PermissionRequest(
             title = type.label,
@@ -440,7 +443,7 @@ private fun depthFraction(gauge: Gauge?): Float {
 }
 
 @Composable
-private fun DebugPanel(state: ExerciseUiState, modifier: Modifier = Modifier) {
+internal fun DebugPanel(state: ExerciseUiState, modifier: Modifier = Modifier) {
     val update = state.update
     Column(modifier.width(212.dp).background(PanelColor, PanelShape).padding(10.dp)) {
         update?.gauge?.let {

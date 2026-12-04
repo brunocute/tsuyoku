@@ -62,6 +62,10 @@ data class AppSettings(
      * they had. Empty in older files: the current [stepGoal] then applies to every day.
      */
     val stepGoalSince: Map<Long, Int> = emptyMap(),
+    /** Personal ranges per exercise (item 15); missing means the standard depth. */
+    val ranges: Map<ExerciseType, PersonalRange> = emptyMap(),
+    /** Ability check results (item 21); missing means not tested. */
+    val abilities: Map<ExerciseType, Ability> = emptyMap(),
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
     val haptics: Boolean = true,
 ) {

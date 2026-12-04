@@ -1,0 +1,535 @@
+package com.tsuyoku.exercise
+
+import androidx.camera.core.CameraSelector
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tsuyoku.appContainer
+import com.tsuyoku.data.Ability
+import com.tsuyoku.data.ExerciseType
+import com.tsuyoku.data.Measure
+import com.tsuyoku.data.PersonalRanges
+import com.tsuyoku.data.TimetableProgress
+import com.tsuyoku.data.plan
+import com.tsuyoku.ui.components.Haptics
+import com.tsuyoku.ui.components.TsuDialog
+import com.tsuyoku.ui.components.Stepper
+import com.tsuyoku.ui.components.rememberReduceMotion
+import com.tsuyoku.ui.theme.TsuyokuColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** Sets, reps (or seconds) per set and the break, for one camera workout (item 26). */
+data class SetPlan(val sets: Int, val perSet: Int, val restSec: Int) {
+    companion object {
+        /**
+         * Today's timetable target split into sets, else your daily goal split into three. Sets
+         * of at least 1; holds use seconds. [restSec] is the break (longer for under-18s, item 23).
+         */
+        fun forToday(total: Int, restSec: Int = 45, sets: Int = 3): SetPlan {
+            val n = sets.coerceIn(1, 10)
+            return SetPlan(n, max(1, ceil(total / n.toDouble()).toInt()), restSec)
+        }
+    }
+}
+
+/** Where the camera workout is: setup, range check, can't-do, counting, break, summary. */
+enum class Phase { SETUP, CALIBRATE, CANT, COUNT, REST, DONE }
+
+private val Sheet = Brush.verticalGradient(listOf(Color(0xFF2F27E0), Color(0xFF4A45F5)))
+private val ScreenBg = Brush.linearGradient(listOf(Color(0xFF2A1FC9), Color(0xFF2F27E0), Color(0xFF4A45F5)))
+private val Glass = Color(0x730A0828)
+private val RingInk = Color(0xFF1D159C)
+private val SoftText = Color(0xFFD5D6FF)
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class)
+@Composable
+internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onVideoTest: (() -> Unit)?, onClassic: () -> Unit) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val container = context.appContainer
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    val profile by container.profile.state.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    val reduce = rememberReduceMotion()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_FRONT) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    val controller = rememberExerciseCameraController(lensFacing)
+    val type = state.type
+    val seconds = type.measure == Measure.SECONDS
+    val unit = if (seconds) "SECONDS" else "REPS"
+    val today = java.time.LocalDate.now()
+
+    // The plan: today's timetable target, else the daily goal; editable before the first set.
+    val planTotal = TimetableProgress.targetFor(type, settings.plan, today) ?: settings.goals[type] ?: type.defaultGoal
+    var sets by rememberSaveable { mutableIntStateOf(3) }
+    var perSet by rememberSaveable { mutableIntStateOf(SetPlan.forToday(planTotal).perSet) }
+    var restSec by rememberSaveable { mutableIntStateOf(com.tsuyoku.data.AgeRules.restSeconds(profile)) }
+    var editingPlan by remember { mutableStateOf(false) }
+
+    val needsCheck = viewModel.canCalibrate && settings.ranges[type] == null && settings.abilities[type] == null
+    var phase by rememberSaveable { mutableStateOf(if (needsCheck) Phase.CALIBRATE else Phase.SETUP) }
+    var setIndex by rememberSaveable { mutableIntStateOf(1) }
+    var done by rememberSaveable { mutableStateOf(listOf<Int>()) }
+    var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
+    var debug by rememberSaveable { mutableStateOf(false) }
+    var recalibrating by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { if (phase == Phase.CALIBRATE) viewModel.startCalibration() }
+    val update = state.update
+    val inPosition = update != null && update.startProgress == null
+
+    // Setup ends by itself once the start position is held.
+    LaunchedEffect(phase, inPosition) {
+        if (phase == Phase.SETUP && inPosition) phase = Phase.COUNT
+    }
+    // Range check finished: show "Got it", then count from there.
+    LaunchedEffect(state.calibration) {
+        val c = state.calibration ?: return@LaunchedEffect
+        if (c.done && !c.tooSmall) {
+            Haptics.success(view)
+            delay(1_400)
+            viewModel.clearCalibration()
+            recalibrating = false
+            phase = Phase.COUNT
+        }
+    }
+    // Reaching the target ends the set by itself and opens the break (or the summary).
+    LaunchedEffect(phase, state.count, perSet) {
+        if (phase == Phase.COUNT && !state.paused && state.count >= perSet) {
+            val reps = state.count
+            viewModel.newSet()
+            done = done + reps
+            Haptics.success(view)
+            if (setIndex >= sets) phase = Phase.DONE else {
+                viewModel.setPaused(true)
+                restEndsAt = System.currentTimeMillis() + restSec * 1000L
+                phase = Phase.REST
+            }
+        }
+    }
+    // Break: wall-clock countdown (keeps time with the screen off), 3-2-1 voice and ticks.
+    var restLeft by remember { mutableIntStateOf(0) }
+    LaunchedEffect(phase, restEndsAt) {
+        if (phase != Phase.REST) return@LaunchedEffect
+        var lastSaid = -1
+        while (true) {
+            val left = ((restEndsAt - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
+            restLeft = left
+            if (left in 1..3 && left != lastSaid) { lastSaid = left; viewModel.say(left.toString()); Haptics.tick(view) }
+            if (left <= 0) {
+                Haptics.warning(view)
+                setIndex += 1
+                viewModel.setPaused(false) // start position checked again before counting
+                phase = Phase.SETUP
+                break
+            }
+            delay(200)
+        }
+    }
+
+    // Count pops and ring swell.
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(viewModel) {
+        viewModel.signals.collect { s ->
+            if (s is CounterSignal.Rep && !reduce) launch { pop.snapTo(1.12f); pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
+            if (s is CounterSignal.Ready && !state.muted) ReadyChime.play()
+        }
+    }
+    val goodDepth = phase == Phase.COUNT && update?.phaseTone == Tone.TARGET && !state.paused
+    val swell by animateFloatAsState(if (goodDepth && !reduce) 1.06f else 1f, spring(dampingRatio = 0.4f, stiffness = 400f), label = "swell")
+    val glow by animateFloatAsState(if (goodDepth) 1f else 0f, tween(350), label = "glow")
+
+    val title = when (phase) {
+        Phase.COUNT, Phase.SETUP -> if (sets > 1) "${type.label} · Set $setIndex of $sets" else type.label
+        else -> type.label
+    }
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF141329))) {
+        CameraPreview(
+            controller = controller,
+            lensFacing = lensFacing,
+            analyzer = viewModel.analyzer,
+            analyzerExecutor = viewModel.analysisExecutor,
+            onLensUnavailable = { lensFacing = it },
+            onPreviewView = { previewView = it },
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Skeleton, angles and gauges only behind the hidden debug switch (hold the title).
+        if (debug) SkeletonOverlay(
+            frame = state.frame, highlight = update?.highlight,
+            mirrored = lensFacing == CameraSelector.LENS_FACING_FRONT,
+            previewTransform = { previewView?.outputTransform }, modifier = Modifier.fillMaxSize(),
+        )
+        val settingUp = phase == Phase.SETUP || (phase == Phase.CALIBRATE && !inPosition)
+        if (settingUp) {
+            StartGuide(type = type, progress = update?.startProgress ?: 0f, mirrored = lensFacing == CameraSelector.LENS_FACING_FRONT, modifier = Modifier.statusBarsPadding())
+            CornerBrackets(reduce)
+        }
+
+        // Top: close, title (hold for debug), flip.
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassCircle("✕", "Close", onBack)
+            Text(
+                title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Glass)
+                    .combinedClickable(onClick = {}, onLongClick = { debug = !debug; Haptics.tick(view) })
+                    .padding(horizontal = 22.dp, vertical = 13.dp),
+            )
+            GlassCircle("⟲", "Flip camera") {
+                lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) CameraSelector.LENS_FACING_BACK else CameraSelector.LENS_FACING_FRONT
+                viewModel.onCameraChanged()
+            }
+        }
+        if (debug) Column(Modifier.statusBarsPadding().padding(top = 76.dp, start = 12.dp)) {
+            DebugPanel(state)
+            FlowRow(Modifier.padding(top = 8.dp).width(300.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DebugChip(if (state.muted) "Unmute" else "Mute") { viewModel.toggleMute() }
+                DebugChip(if (state.model == PoseModel.ACCURATE) "Accurate model" else "Fast model") { viewModel.toggleModel() }
+                onVideoTest?.let { DebugChip("Test with a video", it) }
+                DebugChip("Old screen (Record)", onClassic)
+                if (viewModel.canCalibrate) DebugChip("Recalibrate") { recalibrating = true; viewModel.startCalibration(); phase = Phase.CALIBRATE }
+            }
+        }
+
+        // Range check overlays: "I can't do this one" and the live cue.
+        if (phase == Phase.CALIBRATE) {
+            Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 82.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "I can't do this one", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(Glass).clickable {
+                        viewModel.markCant(); viewModel.skipCalibration(); phase = Phase.CANT
+                    }.padding(horizontal = 20.dp, vertical = 13.dp),
+                )
+            }
+        }
+
+        // The blue sheet.
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(254.dp)
+                .shadow(24.dp, RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp))
+                .clip(RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp)).background(Sheet),
+        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedContent(targetState = phase, transitionSpec = {
+                (fadeIn(tween(if (reduce) 0 else 300)) + slideInVertically(tween(if (reduce) 0 else 420)) { it / 6 }) togetherWith fadeOut(tween(if (reduce) 0 else 160))
+            }, label = "sheet") { p ->
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    when (p) {
+                        Phase.SETUP -> {
+                            SheetText(if (setIndex > 1) "Set $setIndex: back in position" else "Fit in the frame", update?.status ?: state.setupHint)
+                            BigButton("$sets × $perSet ${if (seconds) "s" else "reps"} · ${restSec}s break · Edit") { editingPlan = true }
+                        }
+                        Phase.CALIBRATE -> {
+                            val c = state.calibration ?: Calibration()
+                            when {
+                                c.tooSmall -> {
+                                    SheetText("A small range for now", "Too small to count safely. Try ${PersonalRanges.easierVariation(type) ?: "an easier version"} (logged by hand) and retest later.")
+                                    BigButton("Use the standard depth") { viewModel.skipCalibration(); phase = Phase.SETUP }
+                                }
+                                else -> {
+                                    Text(if (c.done) "Got it" else if (!inPosition) "Fit in the frame" else "Show me your range", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        repeat(3) { i ->
+                                            val lit = i < c.reps
+                                            Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                                                if (lit) Text("✓", color = TsuyokuColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        if (c.done) "Reps count just inside your best point." else if (!inPosition) (update?.status ?: state.setupHint) else "3 comfortable reps. No need to force it. Stop if it hurts.",
+                                        color = SoftText, fontSize = 14.sp, textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(Modifier.height(14.dp))
+                                    BigButton(if (recalibrating) "Cancel, keep my range" else "Skip, use the standard depth", lime = false) {
+                                        viewModel.skipCalibration(); recalibrating = false; phase = Phase.SETUP
+                                    }
+                                }
+                            }
+                        }
+                        Phase.COUNT -> {
+                            Spacer(Modifier.height(132.dp)) // under the ring
+                            val cue = when {
+                                state.paused -> "PAUSED"
+                                update?.startProgress != null -> "GET IN POSITION"
+                                goodDepth -> if (seconds) "HOLD" else "GOOD DEPTH"
+                                else -> (update?.phaseLabel ?: "GO").uppercase()
+                            }
+                            Text(cue, color = TsuyokuColors.Lime, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            Spacer(Modifier.height(18.dp))
+                            if (!state.paused) {
+                                BigButton("Pause", lime = false, modifier = Modifier.width(136.dp)) { viewModel.setPaused(true) }
+                            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                BigButton("Resume", lime = false, modifier = Modifier.weight(1f)) { viewModel.setPaused(false) }
+                                BigButton("Finish", modifier = Modifier.weight(1f)) {
+                                    val reps = state.count
+                                    viewModel.newSet()
+                                    if (reps > 0) done = done + reps
+                                    phase = Phase.DONE
+                                }
+                            }
+                        }
+                        else -> Spacer(Modifier.height(1.dp))
+                    }
+                }
+            }
+        }
+
+        // The ring, half over the sheet, while counting.
+        if (phase == Phase.COUNT) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 254.dp - 112.dp).size(224.dp)
+                .graphicsLayer { scaleX = swell * pop.value; scaleY = swell * pop.value }
+                .shadow((18 + 28 * glow).dp, CircleShape, ambientColor = TsuyokuColors.Lime.copy(alpha = 0.55f * glow), spotColor = TsuyokuColors.Lime.copy(alpha = 0.55f * glow))
+                .clip(CircleShape).background(RingInk)
+                .semantics { contentDescription = "${state.count} of $perSet ${unit.lowercase()}" },
+                contentAlignment = Alignment.Center,
+            ) {
+                SegmentRing(state.count.toFloat() / perSet, Modifier.fillMaxSize())
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(state.count.toString().padStart(2, '0'), color = Color.White, fontSize = 92.sp, lineHeight = 84.sp, fontWeight = FontWeight.Bold, letterSpacing = (-4).sp)
+                    Text("OF $perSet $unit", color = Color(0xFFC9CAFF), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                }
+            }
+        }
+
+        // Full-screen states: can't do, break, summary.
+        if (phase == Phase.CANT) FullScreen {
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("No problem", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                Text("We'll start easier and leave ${type.label.lowercase()} out of your plans for now. You can retest any time in Settings > My abilities.", color = SoftText, fontSize = 16.sp, textAlign = TextAlign.Center, lineHeight = 24.sp)
+                PersonalRanges.easierVariation(type)?.let { v ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.12f)).border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp)).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("TRY THIS FIRST", color = SoftText, fontSize = 13.sp, letterSpacing = 2.sp)
+                        Text(v, color = TsuyokuColors.Lime, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text("The camera can't judge this one yet: log it by hand.", color = SoftText, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+            BigButton("Done", modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp)) { onBack() }
+        }
+        if (phase == Phase.REST) FullScreen {
+            val full = max(1, restSec)
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
+                Text("Break", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+                    val left by animateFloatAsState(restLeft.toFloat() / full, tween(if (reduce) 0 else 900), label = "rest")
+                    Canvas(Modifier.fillMaxSize()) {
+                        val sw = 13.dp.toPx()
+                        drawCircle(RingInk, size.minDimension / 2 - sw / 2)
+                        drawCircle(Color.White.copy(alpha = 0.16f), size.minDimension / 2 - sw / 2, style = Stroke(sw))
+                        drawArc(TsuyokuColors.Lime, -90f, 360f * left.coerceIn(0f, 1f), false, Offset(sw / 2, sw / 2), Size(size.width - sw, size.height - sw), style = Stroke(sw, cap = StrokeCap.Round))
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$restLeft", color = Color.White, fontSize = 92.sp, lineHeight = 96.sp, fontWeight = FontWeight.Bold)
+                        Text("SECONDS", color = Color(0xFFC9CAFF), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    }
+                }
+                Text("Next: set ${setIndex + 1} of $sets · $perSet ${if (seconds) "seconds" else "reps"}", color = SoftText, fontSize = 17.sp)
+                SetCards(sets, perSet, done, nextIndex = setIndex + 1)
+            }
+            Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("+15 seconds", lime = false, modifier = Modifier.weight(1f)) { restEndsAt += 15_000; restSec += 0 }
+                BigButton("Skip break", modifier = Modifier.weight(1f)) { restEndsAt = System.currentTimeMillis() }
+            }
+        }
+        if (phase == Phase.DONE) FullScreen {
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 140.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(if (done.size == 1) "1 set done" else "${done.size} sets done", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("${done.sum()}", color = TsuyokuColors.Lime, fontSize = 160.sp, lineHeight = 160.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${type.unitPlural}" + if (state.usesRange && !seconds) " at your depth" else "",
+                    color = SoftText, fontSize = 16.sp,
+                )
+                if (done.isNotEmpty()) SetCards(done.size, perSet, done, nextIndex = -1)
+            }
+            BigButton("Done", modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp)) { onBack() }
+        }
+    }
+
+    if (editingPlan) TsuDialog(title = "Sets and break", onDismiss = { editingPlan = false }, confirmText = "Done") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stepper(value = "$sets", unit = "sets", onMinus = { sets = (sets - 1).coerceAtLeast(1) }, onPlus = { sets = (sets + 1).coerceAtMost(10) })
+            val step = if (seconds) 5 else 1
+            Stepper(value = "$perSet", unit = if (seconds) "seconds each" else "reps each", onMinus = { perSet = (perSet - step).coerceAtLeast(step) }, onPlus = { perSet = (perSet + step).coerceAtMost(if (seconds) 600 else 200) })
+            val minRest = com.tsuyoku.data.AgeRules.minRestSeconds(profile)
+            Stepper(value = "$restSec", unit = "s break", onMinus = { restSec = (restSec - 15).coerceAtLeast(minRest) }, onPlus = { restSec = (restSec + 15).coerceAtMost(300) })
+        }
+    }
+}
+
+/** Twelve segments around the ring, lit lime in proportion to [progress] (full past the target). */
+@Composable
+private fun SegmentRing(progress: Float, modifier: Modifier) {
+    val lit = (progress.coerceIn(0f, 1f) * 12).toInt().let { if (progress >= 1f) 12 else it }
+    Canvas(modifier) {
+        val sw = 13.dp.toPx()
+        val r = size.minDimension / 2 - 13.dp.toPx()
+        for (i in 0 until 12) {
+            val start = -90f + i * 30f + 6.5f
+            drawArc(
+                if (i < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.18f), start, 17f, false,
+                Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(sw, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetCards(count: Int, perSet: Int, done: List<Int>, nextIndex: Int) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (n in 1..count.coerceAtMost(6)) {
+            val real = done.getOrNull(n - 1)
+            val next = n == nextIndex
+            Column(
+                Modifier.weight(1f).height(84.dp).clip(RoundedCornerShape(22.dp))
+                    .background(if (real != null) TsuyokuColors.Lime else Color.White.copy(alpha = 0.1f))
+                    .border(2.dp, if (next) TsuyokuColors.Lime else Color.Transparent, RoundedCornerShape(22.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                val fg = if (real != null) TsuyokuColors.Ink else Color.White
+                Text("SET $n", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("${real ?: perSet}", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CornerBrackets(reduce: Boolean) {
+    val breathe = if (reduce) 1f else rememberInfiniteTransition(label = "brackets").animateFloat(0.4f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "b").value
+    Canvas(Modifier.fillMaxSize().padding(horizontal = 50.dp).padding(top = 190.dp, bottom = 300.dp).graphicsLayer { alpha = breathe }) {
+        val s = 5.dp.toPx(); val l = 40.dp.toPx(); val r = 24.dp.toPx()
+        val w = size.width; val h = size.height
+        val st = Stroke(s, cap = StrokeCap.Round)
+        fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(x, y + dy * l); lineTo(x, y + dy * r); quadraticTo(x, y, x + dx * r, y); lineTo(x + dx * l, y)
+            }
+            drawPath(p, TsuyokuColors.Lime, style = st)
+        }
+        corner(0f, 0f, 1f, 1f); corner(w, 0f, -1f, 1f); corner(w, h, -1f, -1f); corner(0f, h, 1f, -1f)
+    }
+}
+
+@Composable
+private fun GlassCircle(glyph: String, label: String, onClick: () -> Unit) {
+    val view = LocalView.current
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(Glass).clickable { Haptics.tap(view); onClick() }.semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Text(glyph, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun SheetText(title: String, note: String) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 122.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+        Text(title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(note, color = SoftText, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+    Spacer(Modifier.height(18.dp))
+}
+
+@Composable
+private fun BigButton(text: String, lime: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    com.tsuyoku.ui.components.PressHaptic(interaction)
+    Box(
+        modifier.height(58.dp).clip(RoundedCornerShape(29.dp))
+            .background(if (lime) TsuyokuColors.Lime else Color.White.copy(alpha = 0.16f))
+            .then(if (lime) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(29.dp)))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (lime) TsuyokuColors.Ink else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+}
+
+@Composable
+private fun DebugChip(text: String, onClick: () -> Unit) {
+    Text(text, color = Color.White, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp))
+}
+
+@Composable
+private fun FullScreen(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().background(ScreenBg).clickable(enabled = true, onClick = {}, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }), content = content)
+}
