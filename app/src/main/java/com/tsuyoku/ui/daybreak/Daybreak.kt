@@ -10,7 +10,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +21,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -54,6 +59,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.withFrameNanos
 import com.tsuyoku.AppContainer
@@ -68,7 +74,7 @@ import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
@@ -113,7 +119,7 @@ data class DaybreakStats(
 /**
  * "Daybreak", the celebration. The full version plays the first time each day all goals are met
  * (and from Settings as a preview); the short one (the first three beats, 1.8 s) after a finished
- * set or run. Anything can ask for it; [DaybreakHost] plays it on top of the app.
+ * set (walks and runs have their own finish animation). Anything can ask for it; [DaybreakHost] plays it on top of the app.
  */
 object Daybreak {
     data class Request(val full: Boolean, val stats: DaybreakStats, val preview: Boolean = false, val id: Long = System.nanoTime())
@@ -225,35 +231,79 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
         scope.launch { exit.animateTo(0f, tween(220)); finish() }
     }
 
+    // Full version (FIXES.md item 4): it stays on the final stats instead of zooming away. Two
+    // seconds after it settles, "Tap to continue" fades in; a tap then plays the zoom back. A tap
+    // before the final screen jumps to it. With animations off: the final screen, then a tap closes.
+    val taps = remember { mutableIntStateOf(0) }
+    val hint = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        if (reduce) { delay(4_000); skip(); return@LaunchedEffect }
-        val end = if (request.full) FULL_END else SHORT_END
-        var t = 0f
+        if (!request.full) {
+            var t = 0f
+            var last = -1L
+            var prevV = -1f
+            while (t < SHORT_END) {
+                withFrameNanos { now ->
+                    if (last > 0) t += min((now - last) / 1_000_000f, MAX_STEP_MS)
+                    last = now
+                }
+                val v = shortToVirtual(t)
+                scene.haptics(prevV, v, view)
+                prevV = v
+                real.floatValue = t
+                clock.floatValue = v
+            }
+            finish()
+            return@LaunchedEffect
+        }
+        var seen = 0
+        if (!reduce) {
+            var t = 0f
+            var last = -1L
+            var prevV = -1f
+            while (t < HOLD_AT) {
+                withFrameNanos { now ->
+                    if (last > 0) t += min((now - last) / 1_000_000f, MAX_STEP_MS)
+                    last = now
+                }
+                if (taps.intValue > seen) { seen = taps.intValue; t = HOLD_AT; prevV = HOLD_AT }
+                val v = t.coerceAtMost(HOLD_AT)
+                scene.haptics(prevV, v, view)
+                prevV = v
+                real.floatValue = t
+                clock.floatValue = v
+            }
+        }
+        clock.floatValue = HOLD_AT
+        val hintJob = launch {
+            delay(2_000)
+            hint.animateTo(1f, tween(if (reduce) 0 else 700))
+        }
+        snapshotFlow { taps.intValue }.first { it > seen }
+        hintJob.cancel()
+        if (reduce) { finish(); return@LaunchedEffect }
+        launch { hint.animateTo(0f, tween(150)) }
+        var t = ZOOM_FROM
         var last = -1L
-        var prevV = -1f
-        while (t < end) {
+        while (t < FULL_END) {
             withFrameNanos { now ->
                 if (last > 0) t += min((now - last) / 1_000_000f, MAX_STEP_MS)
                 last = now
             }
-            val v = if (request.full) t else shortToVirtual(t)
-            scene.haptics(prevV, v, view)
-            prevV = v
-            real.floatValue = t
-            clock.floatValue = v
+            clock.floatValue = t.coerceAtMost(FULL_END)
         }
         finish()
     }
     BackHandler { skip() }
 
+    Box(Modifier.fillMaxSize()) {
     Canvas(
         Modifier
             .fillMaxSize()
-            .semantics { contentDescription = scene.description }
+            .semantics { contentDescription = scene.description + if (request.full) ". Tap to continue" else "" }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false).consume()
-                    skip()
+                    if (request.full) taps.intValue++ else skip()
                 }
             }
             .graphicsLayer {
@@ -272,6 +322,16 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
             },
     ) {
         scene.draw(this, clock.floatValue)
+    }
+    if (request.full) {
+        androidx.compose.material3.Text(
+            "Tap to continue",
+            style = typography.labelMedium,
+            color = androidx.compose.ui.graphics.Color.White,
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp)
+                .graphicsLayer { alpha = hint.value * 0.85f },
+        )
+    }
     }
 }
 

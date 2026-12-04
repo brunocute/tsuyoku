@@ -6,7 +6,7 @@ Resume from the first item that isn't done.
 - [x] 1. Camera trackers: start position
 - [x] 2. Walk, brisk walk and run with the map
 - [x] 3. Lock screen during a run or walk, and the finish animation
-- [ ] 4. Daybreak ending: "Tap to continue"
+- [x] 4. Daybreak ending: "Tap to continue"
 - [ ] 5. Timetable with blocks
 - [ ] 6. Weather: manual location
 - [ ] 7. Icons: refresh and cog
@@ -201,6 +201,20 @@ app's logcat; the emulator's host renderer reported "A device attached to the sy
 functioning". Screens opened by route (map, camera, finish) worked. In guest-GPU mode it survives
 Home, but screenshots are black and the lock screen can't be dismissed. Worth a look on the phone
 that Home and the Daybreak/nav-pill shaders run fine (they did on earlier days).
+
+### 4. Daybreak ending
+- The full Daybreak no longer zooms out by itself. It stops on the final stats ("Today so far").
+  2 s after it settles, a small white "Tap to continue" fades in at the bottom (700 ms).
+- A tap there plays the zoom back to the screen you were on. A tap earlier jumps straight to the
+  final stats, and the hint follows 2 s later. Back still closes it at once.
+- The short burst after a set is unchanged (still closes itself).
+- "Remove animations": the final stats show, the hint appears without a fade, and a tap closes it
+  with no zoom.
+- One code path for the Settings preview and the real one. Screen readers hear "... Tap to
+  continue" in its description.
+- Checked on the emulator with Settings > Preview Daybreak: an early tap jumped to the final stats,
+  the hint appeared after about 2 s, and a tap zoomed back to Settings. Reduce-motion wasn't tried
+  on the emulator.
 
 ## Overnight checklist (design/OVERNIGHT.md)
 Resume from the first item that isn't done.
