@@ -66,7 +66,7 @@ fun FirstGate(step: String) {
         "locked" -> GateFrame(
             "You can't use Tsuyoku yet",
             "It's made for people a bit older. Nothing about you has been saved. See you in a few years!",
-            null, {},
+            "Back", { scope.launch { container.settings.unlockToAskAge() } },
         )
         "age" -> {
             // Asked neutrally: the wheel starts in the middle and nothing hints at a limit.

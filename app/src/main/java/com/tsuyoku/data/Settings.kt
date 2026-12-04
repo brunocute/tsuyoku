@@ -110,8 +110,11 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
 
     suspend fun acceptSafety() = update { it.copy(safetyAccepted = AgeGate.SAFETY_VERSION) }
 
-    /** Under 13: lock, and keep nothing else from these settings about them. */
-    suspend fun lockForAge() = update { AppSettings(ageLocked = true) }
+    /** Under 13: lock (the profile is cleared separately). Settings are kept so a wrong age can be undone. */
+    suspend fun lockForAge() = update { it.copy(ageLocked = true) }
+
+    /** "Back" on the lock screen: entered the wrong age, ask again. */
+    suspend fun unlockToAskAge() = update { it.copy(ageLocked = false) }
 
     suspend fun setAiCoach(on: Boolean) = update { it.copy(aiCoach = on) }
 

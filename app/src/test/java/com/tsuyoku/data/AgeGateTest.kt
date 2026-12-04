@@ -33,10 +33,10 @@ class AgeGateTest {
     @Test
     fun underThirteenKeepsOnlyTheLock() {
         val before = AppSettings(stepGoal = 12_000, units = UnitSystem.IMPERIAL, safetyAccepted = 1)
-        // What lockForAge writes: a fresh settings file with only the lock set.
-        val locked = AppSettings(ageLocked = true)
-        assertEquals(AppSettings().copy(ageLocked = true), locked)
-        assertTrue(before != locked)
+        // lockForAge sets the lock and keeps settings, so Back can undo a wrong age.
+        val locked = before.copy(ageLocked = true)
+        assertEquals("locked", AgeGate.next(locked, Profile()))
+        assertEquals("age", AgeGate.next(locked.copy(ageLocked = false), Profile()))
         // Changing age later in Settings to under 13 locks the same way.
         assertEquals(AgeGroup.TOO_YOUNG, AgeGate.group(6))
     }
