@@ -112,7 +112,7 @@ private const val HOLD_MS = 600L
  */
 @Composable
 fun WorkoutScreen(
-    /** Opens the camera counter for a workout, or with null, the "detect it for me" counter. */
+    /** Opens the camera counter for a workout (null, the hidden auto-detect counter, isn't offered now). */
     onStartCounter: (ExerciseType?) -> Unit,
     onHistory: () -> Unit,
     onMuscleUpSteps: () -> Unit,
@@ -336,10 +336,7 @@ fun WorkoutScreen(
                 // Camera counting can always be skipped: log the set by hand instead.
                 if (type.camera) SecondaryButton("Log by hand", onClick = { showLog = true }, height = 54.dp, modifier = Modifier.widthIn(min = 120.dp))
             }
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable(role = Role.Button) { onStartCounter(null) },
-                contentAlignment = Alignment.Center,
-            ) { Text("Not sure? Let the camera work out the exercise (beta)", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted) }
+            // Item 19: the "let the camera work out the exercise" link is hidden for now.
         }
 
         ChangeWorkoutSheet(

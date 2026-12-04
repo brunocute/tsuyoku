@@ -168,8 +168,13 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
         }
-        composable("counter/AUTO") { entry ->
-            ExerciseRoute(ExerciseType.PUSH_UP, onBack = { nav.backFrom(entry) }, auto = true)
+        composable("counter/AUTO") {
+            // Item 19: camera auto-detect is hidden for now (code kept for later). Old links land
+            // on the Workout tab instead of crashing.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                requestedTab = AppTab.WORKOUT
+                nav.navigate(Routes.HOME) { popUpTo(Routes.HOME); launchSingleTop = true }
+            }
         }
         composable("counter/{type}") { entry ->
             val type = runCatching { ExerciseType.valueOf(entry.arguments?.getString("type").orEmpty()) }.getOrDefault(ExerciseType.SQUAT)

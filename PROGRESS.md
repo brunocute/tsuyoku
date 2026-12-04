@@ -33,6 +33,9 @@ Resume from the first item that isn't done.
   are stored by date (`stepGoalSince`; the first edit pins the old goal to earlier days), and a
   timetable steps target wins on its day. Home's steps card and score use the same per-day goal.
   The bar springs between values (number animation comes with item 24). Tests: StepGoalsTest.
+- [x] 19. Camera auto-detect hidden: the Workout tab link is gone; the old `counter/AUTO` route
+  now opens the Workout tab. No shortcut, widget, notification, timetable or favourite pointed at
+  it. Detector code and tests kept; walk/run noticing unchanged.
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate
