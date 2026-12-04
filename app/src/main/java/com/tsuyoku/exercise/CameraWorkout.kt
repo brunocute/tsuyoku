@@ -145,6 +145,9 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     var sets by rememberSaveable { mutableIntStateOf(preset?.sets ?: 3) }
     var perSet by rememberSaveable { mutableIntStateOf(preset?.perSet ?: SetPlan.forToday(planTotal).perSet) }
     var restSec by rememberSaveable { mutableIntStateOf(com.tsuyoku.data.AgeRules.restSeconds(profile)) }
+    // Time and improvement (summary): when this workout's first set began, and when it ended.
+    var workoutStartMs by rememberSaveable { mutableLongStateOf(0L) }
+    var workoutEndMs by rememberSaveable { mutableLongStateOf(0L) }
     /** When breaks come: after every set (1), every 2 sets, ... The last set never has one. */
     var breakEvery by rememberSaveable { mutableIntStateOf(1) }
     var editingPlan by remember { mutableStateOf(false) }
@@ -153,6 +156,10 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     val log by container.workouts.log.collectAsStateWithLifecycle()
     val retest = settings.ranges[type]?.let { r -> PersonalRanges.retestDue(r, log.sessions.count { it.type == type && it.startedAtMs / 86_400_000L >= r.epochDay }, today.toEpochDay()) } == true
     var phase by rememberSaveable { mutableStateOf(if (needsCheck) Phase.CALIBRATE else Phase.SETUP) }
+    LaunchedEffect(phase) {
+        if (phase == Phase.COUNT && workoutStartMs == 0L) workoutStartMs = System.currentTimeMillis()
+        if (phase == Phase.DONE && workoutEndMs == 0L) workoutEndMs = System.currentTimeMillis()
+    }
     var setIndex by rememberSaveable { mutableIntStateOf(1) }
     var done by rememberSaveable { mutableStateOf(listOf<Int>()) }
     var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
@@ -483,14 +490,25 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             }
         }
         if (phase == Phase.DONE) FullScreen {
-            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 140.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 72.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(if (done.size == 1) "1 set done" else "${done.size} sets done", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${done.sum()}", color = TsuyokuColors.Lime, fontSize = 160.sp, lineHeight = 160.sp, fontWeight = FontWeight.Bold)
+                Text("${done.sum()}", color = TsuyokuColors.Lime, fontSize = 120.sp, lineHeight = 120.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "${type.unitPlural}" + if (state.usesRange && !seconds) " at your depth" else "",
                     color = SoftText, fontSize = 16.sp,
                 )
                 if (done.isNotEmpty()) SetCards(done.size, perSet, done, nextIndex = -1)
+                if (workoutStartMs > 0 && done.sum() > 0) {
+                    val log by container.workouts.log.collectAsStateWithLifecycle()
+                    val took = (workoutEndMs.takeIf { it > 0 } ?: System.currentTimeMillis()) - workoutStartMs
+                    val lines = remember(workoutStartMs, done) {
+                        com.tsuyoku.data.WorkoutHistory.compare(done.sum(), took, com.tsuyoku.data.WorkoutHistory.before(log.sessions, type, workoutStartMs), seconds)
+                    }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.1f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Time ${com.tsuyoku.ui.components.formatDuration(took)}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        lines.forEachIndexed { i, l -> Text(l, color = if (i == 0 && l.startsWith("+") || l.startsWith("Your best")) TsuyokuColors.Lime else SoftText, fontSize = 15.sp) }
+                    }
+                }
             }
             BigButton("Done", modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp)) { onBack() }
         }
