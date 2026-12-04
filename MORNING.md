@@ -7,7 +7,46 @@ committed on `main`. Nothing was pushed. Details for each part are in PROGRESS.m
 **Nothing has been tested on your Nord 5 yet.** Everything below was checked only on the
 emulator, which has no real camera subject, no GPS movement and no 120 Hz screen.
 
-## What was built
+## Update: fixes from design/FIXES.md (4 Dec)
+
+All seven items are done. Each one is committed on `main` (not pushed), with all 225 unit tests
+passing. Details, sources and what was or wasn't checked are in PROGRESS.md under "Fixes after
+the overnight build". **None of this has been tested on the Nord 5 yet.** The emulator also crashed
+whenever Home drew today (an emulator renderer problem, no app exception), so several Home
+changes were never seen on screen.
+
+| Commit | What changed |
+|---|---|
+| 670e5be | 1. Camera start position: hold still to start ("Ready"), a calibrated start within safe limits that survives tracking loss, a setup outline, plain framing messages, side lock, hip fallback |
+| 18e091d | 2. Walk, brisk walk and run: pick the kind before starting; a speed-based suggestion to switch; walking calorie rows; the kind everywhere (history, notification, widgets, shortcuts, detection prompt); GPS fixes for stops and slow walks |
+| 35ee3d1 | 3. Lock screen stats-only view during a walk/run (hold to stop; stopping from the notification needs an unlock) and the finish animation (glowing route, count-up, one true line, settles into the summary with Replay) |
+| b4dea7f | 4. Daybreak stays on the final stats; "Tap to continue" fades in after 2 s; a tap zooms back; an early tap jumps to the end |
+| 6fb1fce | 5. Timetable with blocks: Daily (every day, alternate A/B, every 2 days, with a start date) or Weekly (rest days), targets, 14-day preview; rest days keep the streak and skip reminders; your old times were migrated |
+| 39ca14a | 6. Weather location: pin next to refresh, place search, "Use my current location"; sun and moon in the place's local time; the sky widget follows |
+| cd654a2 | 7. Circular-arrow refresh that turns once and shows a failed refresh; cog for Settings |
+
+### Test these on the Nord 5 first
+1. **Home opens and scrolls smoothly** (the emulator couldn't draw it today). Check the cog, the
+   pin, and the refresh arrow turning once. Then turn on aeroplane mode, tap refresh, and look
+   for the coral "Couldn't refresh" line.
+2. **Timetable**: Settings > Timetable > Edit. Your four old times should be there as daily blocks.
+   Try Every 2 days and Weekly, and check the 14-day preview, Home's rest-day card (the streak
+   should stay) and the block shown on Home with "Start ...".
+3. **Weather location**: tap the pin, search a far-away city, pick it. Check the name, temperature
+   and sunrise/sunset there ("Sunset, local"), and the sky widget. Then "Use my current location".
+4. **Lock screen during a walk**: start a walk, lock, wake the screen. You should see the big
+   stats view (not the app). Try hold to stop. If only the notification shows, check Settings >
+   "Lock screen during walks and runs" and Android's "Full screen intents" setting. On OxygenOS 16
+   also try "Show Live Updates on Live Alerts" for Tsuyoku.
+5. **Finish animation** after a real outdoor walk/run with a route (only the no-route version was
+   seen). Check that it's smooth at 120 Hz and settles into the summary with Replay.
+6. **Daybreak**: Settings > Preview Daybreak. It should wait on the final stats, show "Tap to
+   continue", then zoom back on a tap.
+7. **Camera start position**: one set each of push-ups and pull-ups. It should say "Ready" after
+   you hold the start, and count from there.
+8. **Walk vs run**: a brisk walk recorded as Walk should offer "Brisk walk?" after about 3 minutes.
+
+## What was built (overnight)
 
 | Commit | What |
 | --- | --- |
