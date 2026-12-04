@@ -82,11 +82,11 @@ import com.tsuyoku.data.TimetableProgress
 import com.tsuyoku.data.plan
 import com.tsuyoku.ui.components.Haptics
 import com.tsuyoku.ui.components.TsuDialog
-import com.tsuyoku.ui.components.Stepper
 import com.tsuyoku.ui.components.rememberReduceMotion
 import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.PI
 import kotlin.math.max
@@ -145,6 +145,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     var sets by rememberSaveable { mutableIntStateOf(preset?.sets ?: 3) }
     var perSet by rememberSaveable { mutableIntStateOf(preset?.perSet ?: SetPlan.forToday(planTotal).perSet) }
     var restSec by rememberSaveable { mutableIntStateOf(com.tsuyoku.data.AgeRules.restSeconds(profile)) }
+    /** When breaks come: after every set (1), every 2 sets, ... The last set never has one. */
+    var breakEvery by rememberSaveable { mutableIntStateOf(1) }
     var editingPlan by remember { mutableStateOf(false) }
 
     val needsCheck = viewModel.canCalibrate && PersonalRanges.needsCheck(type, settings)
@@ -184,7 +186,13 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         viewModel.newSet()
         done = done + reps
         Haptics.success(view)
-        if (setIndex >= sets) phase = Phase.DONE else {
+        if (setIndex >= sets) phase = Phase.DONE
+        else if (setIndex % breakEvery != 0) {
+            // No break after this set: straight into the next (start position checked again).
+            setIndex += 1
+            viewModel.setPaused(false)
+            phase = Phase.SETUP
+        } else {
             viewModel.setPaused(true)
             restEndsAt = System.currentTimeMillis() + restSec * 1000L
             phase = Phase.REST
@@ -336,7 +344,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                             SheetText(if (setIndex > 1) "Set $setIndex: back in position" else "Fit in the frame", update?.status ?: state.setupHint)
                             if (retest && setIndex == 1) Text("You've been getting stronger. Retest your range", color = TsuyokuColors.Lime, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(bottom = 10.dp).clickable { recalibrating = true; viewModel.startCalibration(); phase = Phase.CALIBRATE })
-                            BigButton("$sets × $perSet ${if (seconds) "s" else "reps"} · ${restSec}s break · Edit") { editingPlan = true }
+                            BigButton("$sets × $perSet ${if (seconds) "s" else "reps"} · ${restSec}s break${if (breakEvery > 1) " every $breakEvery" else ""} · Edit") { editingPlan = true }
                         }
                         Phase.CALIBRATE -> {
                             val c = state.calibration ?: Calibration()
@@ -488,13 +496,16 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
     }
 
-    if (editingPlan) TsuDialog(title = "Sets and break", onDismiss = { editingPlan = false }, confirmText = "Done") {
+    if (editingPlan) TsuDialog(title = "Sets and breaks", onDismiss = { editingPlan = false }, confirmText = "Done") {
+        // The same drag wheels as age, height and weight in setup.
+        val minRest = com.tsuyoku.data.AgeRules.minRestSeconds(profile)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Stepper(value = "$sets", unit = "sets", onMinus = { sets = (sets - 1).coerceAtLeast(1) }, onPlus = { sets = (sets + 1).coerceAtMost(10) })
-            val step = if (seconds) 5 else 1
-            Stepper(value = "$perSet", unit = if (seconds) "seconds each" else "reps each", onMinus = { perSet = (perSet - step).coerceAtLeast(step) }, onPlus = { perSet = (perSet + step).coerceAtMost(if (seconds) 600 else 200) })
-            val minRest = com.tsuyoku.data.AgeRules.minRestSeconds(profile)
-            Stepper(value = "$restSec", unit = "s break", onMinus = { restSec = (restSec - 15).coerceAtLeast(minRest) }, onPlus = { restSec = (restSec + 15).coerceAtMost(300) })
+            PlanWheel("Sets", (1..10).toList(), sets, { "$it" }, "sets") { sets = it }
+            if (seconds) PlanWheel("Seconds each set", (5..600 step 5).toList(), perSet - perSet % 5, { "$it" }, "s") { perSet = it }
+            else PlanWheel("Reps each set", (1..200).toList(), perSet, { "$it" }, "reps") { perSet = it }
+            val rests = (0..300 step 15).filter { it >= minRest }
+            PlanWheel("Break", rests, rests.minBy { abs(it - restSec) }, { "$it" }, "s") { restSec = it }
+            PlanWheel("Break after every", (1..10).toList(), breakEvery, { "$it" }, if (breakEvery == 1) "set" else "sets") { breakEvery = it }
         }
     }
 }
@@ -599,4 +610,13 @@ private fun DebugChip(text: String, onClick: () -> Unit) {
 @Composable
 private fun FullScreen(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(ScreenBg).clickable(enabled = true, onClick = {}, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }), content = content)
+}
+
+/** One labelled drag wheel in the sets dialog. */
+@Composable
+private fun PlanWheel(title: String, values: List<Int>, selected: Int, label: (Int) -> String, unit: String, onSelect: (Int) -> Unit) {
+    Column {
+        Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        com.tsuyoku.ui.components.WheelPicker(values = values, selected = selected.coerceIn(values.first(), values.last()), onSelect = onSelect, label = label, unit = unit, itemWidth = 64.dp, height = 68.dp, description = title)
+    }
 }

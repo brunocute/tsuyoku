@@ -1128,3 +1128,4 @@ Decisions made without asking are marked **Decision**.
 - Camera ring: one evenly sized segment per rep (up to 40), centre shows 5/10. Set cards on the break and summary show only 5/10, the same size.
 - Glute bridges: start accepted up to 155° (feet further away), a rep counts after a 25° lift from your own start (20 relaxed, 32 strict) even below the fixed top; the knee check is skipped when ankles aren't visible.
 - Home: the first day shows "1 day streak".
+- 1.6.2: Sets dialog uses the drag wheels (sets, reps or seconds, break length, break after every N sets).
