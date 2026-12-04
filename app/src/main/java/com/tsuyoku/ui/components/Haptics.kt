@@ -60,21 +60,30 @@ object Haptics {
         // The vibrator directly, so the app's own switch decides. View haptics are silenced when
         // the phone's "touch vibration" is off (it was on the Nord 5), which made them seem broken.
         val vib = view.context.getSystemService(android.os.Vibrator::class.java)
-        if (Build.VERSION.SDK_INT >= 29 && vib?.hasVibrator() == true) {
-            runCatching { vib.vibrate(android.os.VibrationEffect.createPredefined(effect(kind))) }
+        if (vib?.hasVibrator() == true) {
+            runCatching { vib.vibrate(pulse(kind, vib.hasAmplitudeControl())) }
                 .onFailure { view.performHapticFeedback(constant(kind)) }
         } else {
             view.performHapticFeedback(constant(kind))
         }
     }
 
-    private fun effect(kind: HapticKind): Int = when (kind) {
-        HapticKind.TICK -> android.os.VibrationEffect.EFFECT_TICK
-        HapticKind.TAP -> android.os.VibrationEffect.EFFECT_CLICK
-        HapticKind.SUCCESS -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
-        HapticKind.WARNING -> android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
-        HapticKind.HEAVY -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
+    /**
+     * Explicit one-shot pulses (the predefined effects felt late and faint on the Nord 5):
+     * length in ms and strength 1-255. Warning is two firm pulses.
+     */
+    private fun pulse(kind: HapticKind, amplitude: Boolean): android.os.VibrationEffect {
+        fun one(ms: Long, amp: Int) = android.os.VibrationEffect.createOneShot(ms, if (amplitude) amp else android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+        return when (kind) {
+            HapticKind.TICK -> one(14, 150)
+            HapticKind.TAP -> one(22, 210)
+            HapticKind.SUCCESS -> one(40, 255)
+            HapticKind.HEAVY -> one(70, 255)
+            HapticKind.WARNING -> if (amplitude) android.os.VibrationEffect.createWaveform(longArrayOf(0, 30, 70, 30), intArrayOf(0, 255, 0, 255), -1)
+                else android.os.VibrationEffect.createWaveform(longArrayOf(0, 30, 70, 30), -1)
+        }
     }
+
 
     fun constant(kind: HapticKind): Int = when (kind) {
         HapticKind.TICK -> HapticFeedbackConstants.CLOCK_TICK
@@ -93,4 +102,16 @@ object Haptics {
     /** Older names, kept so call sites read the same. */
     fun confirm(view: View) = success(view)
     fun reject(view: View) = warning(view)
+}
+
+/**
+ * Buzzes the moment a finger presses (not on release, which felt late). For buttons that
+ * pass their own [interaction] source.
+ */
+@androidx.compose.runtime.Composable
+fun PressHaptic(interaction: androidx.compose.foundation.interaction.InteractionSource, kind: HapticKind = HapticKind.TAP) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(interaction) {
+        interaction.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Press) Haptics.play(view, kind) }
+    }
 }

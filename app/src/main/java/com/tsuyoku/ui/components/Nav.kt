@@ -106,13 +106,13 @@ object IconPaths {
 @Composable
 fun RoundIconButton(path: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val view = androidx.compose.ui.platform.LocalView.current
+    PressHaptic(interaction)
     Box(
         modifier
             .size(44.dp)
             .pressScale(interaction)
             .then(if (dark) Modifier.background(TsuyokuColors.Ink, androidx.compose.foundation.shape.CircleShape) else Modifier.glass(androidx.compose.foundation.shape.CircleShape))
-            .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button) { onClick(); Haptics.tap(view) }
+            .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { LineIcon(path, TsuyokuColors.White, size = 20.dp) }
