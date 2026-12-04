@@ -276,11 +276,20 @@ fun HomeScreen(
     val scores = week.map { HomeMath.score(workoutPart(it), waterPart(it), stepPart(it)) ?: 0 }
     val shownDay = week[pickedDay.coerceIn(0, 6)]
 
-    // Daybreak: the first time each day the planned workout, water and steps are all met. Steps
-    // count only once they've loaded; without a working step source they're left out. On a
-    // timetable rest day the workout is left out.
+    val dayData = DayProgressData(
+        day = today, sessions = log.sessions, runs = runs.runs,
+        waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
+        steps = steps?.on(today), stepGoal = settings.stepGoal,
+        goalFor = { Goals.daily(it, settings, planFor(today), today) },
+    )
+
+    // Daybreak: the first time each day the workout, water and steps are all met. On a timetable
+    // training day the workout means every one of today's blocks done; on a rest day it's left
+    // out; with no timetable it's the favourite's goal. Steps count only once they've loaded;
+    // without a working step source they're left out.
     val stepsReady = stepState != null
-    val goalsMet = stepsReady && (workoutPart(today)?.let { it >= 1.0 } ?: true) && waterPart(today) >= 1.0 && (stepPart(today)?.let { it >= 1.0 } ?: true)
+    val workoutMet = TimetableProgress.allBlocksDone(timetable, dayData) ?: (workoutPart(today)?.let { it >= 1.0 } ?: true)
+    val goalsMet = stepsReady && workoutMet && waterPart(today) >= 1.0 && (stepPart(today)?.let { it >= 1.0 } ?: true)
     LaunchedEffect(goalsMet, today) {
         if (goalsMet && container.settings.value.daybreakDay != today.toEpochDay()) {
             container.settings.update { it.copy(daybreakDay = today.toEpochDay()) }
@@ -313,12 +322,6 @@ fun HomeScreen(
         ) {
             // Greeting, then today's timetable blocks (swipe between them) with their targets.
             Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
-            val dayData = DayProgressData(
-                day = today, sessions = log.sessions, runs = runs.runs,
-                waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
-                steps = steps?.on(today), stepGoal = settings.stepGoal,
-                goalFor = { Goals.daily(it, settings, planFor(today), today) },
-            )
             when {
                 timetable.blocks.isEmpty() -> PlanNote("Set your timetable.", "Blocks of activities, daily or weekly, with rest days if you like.", "Set up", onOpenTimetable)
                 todays.isEmpty() -> {

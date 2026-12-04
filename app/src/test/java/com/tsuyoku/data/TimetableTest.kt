@@ -174,4 +174,23 @@ class TimetableTest {
         assertEquals(40, Goals.daily(ExerciseType.PUSH_UP, AppSettings(timetable = t), null, day))
         assertNull(TimetableProgress.targetFor(ExerciseType.SQUAT, t, day))
     }
+
+    @Test
+    fun daybreakWaitsForEveryBlockOnTrainingDaysOnly() {
+        val day = LocalDate.of(2026, 12, 4)
+        val noon = day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        fun data(reps: Int, water: Int) = DayProgressData(
+            day, sessions = listOf(WorkoutSession(type = ExerciseType.PUSH_UP, startedAtMs = noon, endedAtMs = noon + 60_000, reps = reps)),
+            runs = emptyList(), waterMl = water, waterGoalMl = 2000, steps = null, stepGoal = 10_000, goalFor = { 50 },
+        )
+        val pushUps = a.copy(set = BlockSet.A)
+        val drink = TimetableBlock("w", listOf(BlockItem(ItemKind.WATER, target = 500)), set = BlockSet.A)
+        val t = Timetable(TimetableMode.DAILY, listOf(pushUps, drink), DailyRepeat.EVERY_2_DAYS, day.toEpochDay())
+        assertEquals(false, TimetableProgress.allBlocksDone(t, data(40, 0))) // one block of two
+        assertEquals(false, TimetableProgress.allBlocksDone(t, data(39, 500)))
+        assertEquals(true, TimetableProgress.allBlocksDone(t, data(40, 500)))
+        // A rest day and an empty timetable fall back to the usual goal.
+        assertNull(TimetableProgress.allBlocksDone(t, data(0, 0).copy(day = day.plusDays(1))))
+        assertNull(TimetableProgress.allBlocksDone(Timetable(), data(0, 0)))
+    }
 }

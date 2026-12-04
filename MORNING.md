@@ -24,6 +24,7 @@ changes were never seen on screen.
 | 6fb1fce | 5. Timetable with blocks: Daily (every day, alternate A/B, every 2 days, with a start date) or Weekly (rest days), targets, 14-day preview; rest days keep the streak and skip reminders; your old times were migrated |
 | 39ca14a | 6. Weather location: pin next to refresh, place search, "Use my current location"; sun and moon in the place's local time; the sky widget follows |
 | cd654a2 | 7. Circular-arrow refresh that turns once and shows a failed refresh; cog for Settings |
+| follow-up | Daybreak on a training day waits for every one of today's blocks (plus water and steps), not the favourite's goal |
 
 ### Test these on the Nord 5 first
 1. **Home opens and scrolls smoothly** (the emulator couldn't draw it today). Check the cog, the
@@ -41,7 +42,8 @@ changes were never seen on screen.
 5. **Finish animation** after a real outdoor walk/run with a route (only the no-route version was
    seen). Check that it's smooth at 120 Hz and settles into the summary with Replay.
 6. **Daybreak**: Settings > Preview Daybreak. It should wait on the final stats, show "Tap to
-   continue", then zoom back on a tap.
+   continue", then zoom back on a tap. On a training day, the real one should only play once
+   every block on Home says "Done today" and water and steps are met.
 7. **Camera start position**: one set each of push-ups and pull-ups. It should say "Ready" after
    you hold the start, and count from there.
 8. **Walk vs run**: a brisk walk recorded as Walk should offer "Brisk walk?" after about 3 minutes.

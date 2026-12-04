@@ -201,6 +201,13 @@ object TimetableProgress {
     fun block(block: TimetableBlock, d: DayProgressData): Float =
         if (block.items.isEmpty()) 0f else block.items.map { item(it, d) }.average().toFloat()
 
+    /**
+     * Whether every one of [d].day's blocks is done; null when the day has none (no timetable,
+     * or a rest day), so the caller falls back to its usual workout goal.
+     */
+    fun allBlocksDone(t: Timetable, d: DayProgressData): Boolean? =
+        t.blocksOn(d.day).takeIf { it.isNotEmpty() }?.all { block(it, d) >= 1f }
+
     /** Today's timetable target for an exercise (summed over today's blocks), or null. */
     fun targetFor(type: ExerciseType, t: Timetable, day: LocalDate): Int? =
         t.blocksOn(day).flatMap { it.items }.filter { it.kind == ItemKind.EXERCISE && it.exercise == type }

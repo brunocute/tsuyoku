@@ -232,6 +232,9 @@ that Home and the Daybreak/nav-pill shaders run fine (they did on earlier days).
 - **Rest days**: the streak skips them (an empty rest day neither breaks nor adds; activity on one
   still counts). Home leaves the workout out of that day's score and shows "Rest day" with the
   next training day. No workout or streak reminder. Daybreak doesn't need the workout part that day.
+- **Daybreak on training days** (your answer, 4 Dec): the workout part means every one of today's
+  blocks done (`TimetableProgress.allBlocksDone`), plus water and steps as before. With no
+  timetable it's still the first favourite's goal. Tested in `TimetableTest`; not seen on screen.
 - **Editor**: Settings > Timetable > Edit (and "Set up"/"Timetable" on Home) opens a screen with
   Daily/Weekly, repeat, start date, the blocks (↑/↓ to reorder, Edit, weekday chips or A/B), Add
   block, and the next 14 days (A/B, the number of blocks, or Rest). The block editor adds and
