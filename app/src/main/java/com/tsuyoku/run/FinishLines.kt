@@ -44,6 +44,7 @@ object FinishLines {
             if (minutes >= 5) add("$minutes minutes on the move, done.")
             add("$km km further than staying in.")
             add("Another ${noun} in the bag: $km km.")
+            add("That's another one! $km km.")
         }
         return lines[Random(run.id.hashCode()).nextInt(lines.size)]
     }
