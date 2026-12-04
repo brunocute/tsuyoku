@@ -1130,3 +1130,4 @@ Decisions made without asking are marked **Decision**.
 - Home: the first day shows "1 day streak".
 - 1.6.2: Sets dialog uses the drag wheels (sets, reps or seconds, break length, break after every N sets).
 - 1.6.3: Workout summary shows the time taken and how it compares with your last workout of that exercise (reps or seconds, time per rep, best ever), from the sets saved on the phone (WorkoutHistory).
+- 1.6.4: Developer AI test menu (Settings, debug/USB builds); the coach always says if a message is AI (which model) or built-in; slider on the summary to pick which past workout to compare with; number animations about a third faster, and a change arriving mid-change blurs into focus instead of overlapping; setup crossfade 300 ms.

@@ -501,12 +501,26 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                 if (workoutStartMs > 0 && done.sum() > 0) {
                     val log by container.workouts.log.collectAsStateWithLifecycle()
                     val took = (workoutEndMs.takeIf { it > 0 } ?: System.currentTimeMillis()) - workoutStartMs
-                    val lines = remember(workoutStartMs, done) {
-                        com.tsuyoku.data.WorkoutHistory.compare(done.sum(), took, com.tsuyoku.data.WorkoutHistory.before(log.sessions, type, workoutStartMs), seconds)
-                    }
+                    val past = remember(workoutStartMs, log) { com.tsuyoku.data.WorkoutHistory.before(log.sessions, type, workoutStartMs) }
+                    // Slider: which earlier workout to compare with (rightmost = last time).
+                    var pick by remember(past.size) { mutableIntStateOf(past.lastIndex) }
+                    val against = past.getOrNull(pick)
+                    val whenText = if (pick == past.lastIndex) "last time" else against?.let {
+                        java.time.Instant.ofEpochMilli(it.startMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                            .format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+                    } ?: "last time"
+                    val lines = com.tsuyoku.data.WorkoutHistory.compare(done.sum(), took, past, seconds, against, whenText)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.1f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Time ${com.tsuyoku.ui.components.formatDuration(took)}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         lines.forEachIndexed { i, l -> Text(l, color = if (i == 0 && l.startsWith("+") || l.startsWith("Your best")) TsuyokuColors.Lime else SoftText, fontSize = 15.sp) }
+                        if (past.size >= 2) {
+                            Text("Compare with: ${if (pick == past.lastIndex) "last time" else whenText}", color = SoftText, fontSize = 13.sp)
+                            androidx.compose.material3.Slider(
+                                value = pick.toFloat(), onValueChange = { pick = it.roundToInt().coerceIn(0, past.lastIndex) },
+                                valueRange = 0f..past.lastIndex.toFloat(), steps = (past.size - 2).coerceAtLeast(0),
+                                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = TsuyokuColors.Lime, activeTrackColor = TsuyokuColors.Lime, inactiveTrackColor = Color.White.copy(alpha = 0.2f)),
+                            )
+                        }
                     }
                 }
             }

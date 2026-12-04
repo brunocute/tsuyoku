@@ -35,15 +35,18 @@ object WorkoutHistory {
      * Lines for the summary: last time, the change in reps (or seconds), the change in time per
      * rep, and a new best. Empty for a first workout.
      */
-    fun compare(reps: Int, durationMs: Long, past: List<PastWorkout>, seconds: Boolean): List<String> {
-        val last = past.lastOrNull() ?: return listOf("Your first one: next time you'll see how you improved.")
+    fun compare(
+        reps: Int, durationMs: Long, past: List<PastWorkout>, seconds: Boolean,
+        against: PastWorkout? = past.lastOrNull(), whenText: String = "last time",
+    ): List<String> {
+        val last = against ?: return listOf("Your first one: next time you'll see how you improved.")
         val unit = if (seconds) "s" else " reps"
         val lines = ArrayList<String>()
         val d = reps - last.reps
         lines += when {
-            d > 0 -> "+$d$unit on last time (${last.reps}$unit)"
-            d < 0 -> "${-d}$unit fewer than last time (${last.reps}$unit)"
-            else -> "Same as last time (${last.reps}$unit)"
+            d > 0 -> "+$d$unit on $whenText (${last.reps}$unit)"
+            d < 0 -> "${-d}$unit fewer than $whenText (${last.reps}$unit)"
+            else -> "Same as $whenText (${last.reps}$unit)"
         }
         if (!seconds && reps > 0 && last.reps > 0 && durationMs > 0 && last.durationMs > 0) {
             val now = durationMs / 1000.0 / reps

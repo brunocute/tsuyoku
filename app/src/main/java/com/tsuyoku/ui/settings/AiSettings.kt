@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -170,6 +171,45 @@ fun AiCoachSettings() {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Gemma Terms of Use", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable { open("https://ai.google.dev/gemma/terms") }.padding(vertical = 6.dp))
             Text("Prohibited Use Policy", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable { open("https://ai.google.dev/gemma/prohibited_use_policy") }.padding(vertical = 6.dp))
+        }
+    }
+}
+
+/**
+ * Developer menu (debug and USB builds): send the on-phone model any prompt and see the reply,
+ * which engine wrote it and how long it took. Nothing leaves the phone.
+ */
+@Composable
+fun AiDebugMenu() {
+    val ai = LocalContext.current.appContainer.ai
+    val scope = rememberCoroutineScope()
+    var prompt by remember { mutableStateOf("Write one short, warm sentence encouraging someone before 3 sets of 10 squats.") }
+    var reply by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var engine by remember { mutableStateOf<com.tsuyoku.trainer.AiEngine?>(null) }
+    LaunchedEffect(Unit) { engine = ai.engine() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Engine now: ${engine?.label ?: "checking…"}", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        androidx.compose.material3.OutlinedTextField(
+            value = prompt, onValueChange = { prompt = it }, label = { Text("Prompt") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2,
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = TsuyokuColors.White, unfocusedTextColor = TsuyokuColors.White),
+        )
+        PrimaryButton(if (busy) "Thinking…" else "Ask the AI", enabled = !busy && prompt.isNotBlank(), onClick = {
+            busy = true; reply = null; info = ""
+            scope.launch {
+                val t0 = System.currentTimeMillis()
+                val r = ai.write(prompt)
+                val ms = System.currentTimeMillis() - t0
+                reply = r?.first ?: "No reply (no model on this phone, an error, or over 25 s)."
+                info = if (r != null) "AI reply · ${r.second.label} · ${ms} ms" else "Not AI · ${ms} ms"
+                busy = false
+            }
+        }, height = 44.dp)
+        reply?.let {
+            Text(info, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Lime)
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
         }
     }
 }

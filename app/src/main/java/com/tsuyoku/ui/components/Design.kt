@@ -56,6 +56,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -112,14 +114,17 @@ internal data class CharMotion(
  * moves (old and new are each centred for their own length). A units 0 inside a larger number
  * slides sideways from the leftmost place instead ([ZERO_MS]); a lone 0 changes like any digit.
  */
+/** A change arriving mid-change blurs into focus over this long instead of rolling. */
+private const val BLUR_MS = 160
+
 internal object NumberMotion {
-    const val DIGIT_MS = 400
-    const val STAGGER_MS = 80
-    const val ZERO_MS = 550
+    const val DIGIT_MS = 260
+    const val STAGGER_MS = 50
+    const val ZERO_MS = 360
 
     private fun slidingZero(s: String, i: Int) = i == s.lastIndex && s[i] == '0' && s.count { it.isDigit() } > 1
 
-    const val CARRY_MS = 500
+    const val CARRY_MS = 330
 
     /**
      * Between a lone 0 and a number with a zero (1,110 to 0, or 0 to 1,110), the number's
@@ -176,18 +181,35 @@ fun RollingNumber(
     var old by remember { mutableStateOf<String?>(null) }
     val clock = remember { Animatable(0f) }
     var speed by remember { mutableFloatStateOf(1f) }
+    // When the last change will be over (wall clock), and a blur for changes too quick to roll.
+    val busyUntil = remember { longArrayOf(0L) }
+    val blur = remember { Animatable(0f) }
     LaunchedEffect(text) {
         if (text == shown) return@LaunchedEffect
-        // Retarget: still mid-change means start from the newer number, and quicker.
-        speed = if (clock.isRunning) 0.6f else 1f
+        if (System.currentTimeMillis() < busyUntil[0]) {
+            // So fast the digits would overlap: no roll, the new number just comes into focus.
+            old = null
+            shown = text
+            busyUntil[0] = System.currentTimeMillis() + BLUR_MS
+            blur.snapTo(1f)
+            blur.animateTo(0f, tween(BLUR_MS, easing = LinearEasing))
+            return@LaunchedEffect
+        }
+        blur.snapTo(0f)
+        speed = 1f
         old = shown
         shown = text
         clock.snapTo(0f)
         val total = NumberMotion.totalMs(old!!, text) * speed
+        busyUntil[0] = System.currentTimeMillis() + total.toLong()
         clock.animateTo(total, tween(total.toInt(), easing = LinearEasing))
         old = null
     }
-    Box(modifier.semantics(mergeDescendants = true) { contentDescription = text }, contentAlignment = Alignment.Center) {
+    Box(
+        modifier.semantics(mergeDescendants = true) { contentDescription = text }
+            .then(if (blur.value > 0f) Modifier.blur((6 * blur.value).dp, BlurredEdgeTreatment.Unbounded).graphicsLayer { alpha = 1f - 0.5f * blur.value } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
         // Where each digit sits on screen, so a carried zero can slide from its old place.
         val xs = remember { mutableMapOf<Pair<Boolean, Int>, Float>() }
         val carry = old?.let { NumberMotion.carry(it, shown) }

@@ -25,9 +25,9 @@ class NumberMotionTest {
     }
 
     @Test
-    fun leftmostFirstEightyMsApart() {
+    fun leftmostFirstStaggered() {
         val p = NumberMotion.plan("1,234", "9,876")
-        assertEquals(listOf(0, 80, 160, 240, 320), p.map { it.delayMs })
+        assertEquals((0..4).map { it * NumberMotion.STAGGER_MS }, p.map { it.delayMs })
         assertTrue(p.all { it.durationMs == NumberMotion.DIGIT_MS })
     }
 
@@ -38,7 +38,7 @@ class NumberMotionTest {
         // Same zero, same place: it stays put and doesn't slide.
         assertFalse(NumberMotion.plan("6,920", "6,910").last().moves)
         assertEquals(0, NumberMotion.totalMs("12", "12"))
-        assertEquals(4 * 80 + NumberMotion.ZERO_MS, NumberMotion.totalMs("999", "1,000"))
+        assertEquals(4 * NumberMotion.STAGGER_MS + NumberMotion.ZERO_MS, NumberMotion.totalMs("999", "1,000"))
     }
 
     @Test

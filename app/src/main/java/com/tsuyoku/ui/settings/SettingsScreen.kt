@@ -1,5 +1,7 @@
 package com.tsuyoku.ui.settings
 
+import com.tsuyoku.BuildConfig
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -208,6 +210,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             Section("AI coach")
             SwitchRow("AI-written messages", "When this phone can run a model. Off: the built-in messages.", settings.aiCoach) { on -> scope.launch { container.settings.setAiCoach(on) } }
             AiCoachSettings()
+            if (BuildConfig.DEBUG || !container.ai.fromPlay()) {
+                Section("Developer: test the AI")
+                AiDebugMenu()
+            }
 
             Section("Safety")
             com.tsuyoku.ui.safety.SafetyList()

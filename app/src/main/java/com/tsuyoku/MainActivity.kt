@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
                         val profile by appContainer.profile.state.collectAsState()
                         val gate = com.tsuyoku.data.AgeGate.next(settings, profile)
                         Crossfade(targetState = gate ?: if (!settings.setupDone) "setup"
-                            else if (!settings.accountOfferSeen && appContainer.account.configured) "account" else "app", animationSpec = tween(500), label = "setup") { step ->
+                            else if (!settings.accountOfferSeen && appContainer.account.configured) "account" else "app", animationSpec = tween(300), label = "setup") { step ->
                             if (step == "account") {
                                 com.tsuyoku.ui.settings.AccountOffer()
                             } else if (step != "app" && step != "setup") {

@@ -109,9 +109,11 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+            // Always say who wrote the message: an AI model (which one) or the app's built-in rules.
+            if (aiEngine == null) Text("Built-in message, not AI.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
             aiEngine?.let { e ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Written on your phone by ${e.label}. The plan itself comes from simple rules.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, modifier = Modifier.weight(1f))
+                    Text("AI-written by ${e.label} on your phone. AI can make mistakes; the plan itself comes from simple rules.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, modifier = Modifier.weight(1f))
                     // Play's AI-generated content policy: let people report a bad reply.
                     val ctx = LocalContext.current
                     Text("Report", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable {
