@@ -68,7 +68,7 @@ fun GemmaPackRow(compact: Boolean = false, onReady: () -> Unit = {}) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(tick) {
         while (true) {
-            val s = ai.packState()
+            val s = if (ai.fromPlay()) ai.packState() else null
             hasPack = s != null
             status = s?.status() ?: AssetPackStatus.UNKNOWN
             pct = s?.transferProgressPercentage() ?: 0
@@ -114,7 +114,7 @@ fun AiCoachSettings() {
     var imported by remember { mutableStateOf(ai.gemmaFile.exists()) }
     var busy by remember { mutableStateOf<String?>(null) }
     var noPack by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { nano = ai.nanoStatus(); noPack = ai.packState() == null }
+    LaunchedEffect(Unit) { nano = ai.nanoStatus(); noPack = !ai.fromPlay() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = "Copying the model…"
@@ -149,7 +149,11 @@ fun AiCoachSettings() {
             nano = FeatureStatus.DOWNLOADING
             scope.launch { ai.downloadNano(); nano = ai.nanoStatus() }
         }, height = 44.dp)
-        if (nano != FeatureStatus.AVAILABLE && nano != -1) GemmaPackRow()
+        val dropped = remember { ai.droppedModel() != null }
+        if (nano != FeatureStatus.AVAILABLE && nano != -1) {
+            if (dropped) Text("Gemma: found model.task on this phone, and in use.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            else if (!noPack) GemmaPackRow()
+        }
         if ((BuildConfig.DEBUG || noPack) && nano != FeatureStatus.AVAILABLE) {
             // USB installs have no Play pack: load the same file by hand.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

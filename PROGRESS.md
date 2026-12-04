@@ -150,6 +150,9 @@ Resume from the first item that isn't done.
   for USB testing, plus `androidx.profileinstaller` so the Compose libraries' baseline profiles are
   compiled on USB installs too. The Gemma import button shows whenever the install has no Play
   pack (any USB build), not only in debug builds.
+- [x] 1.53: Gemma auto-detect: a `model.task` in the app's own folder
+  (Android/data/com.tsuyoku/files/) is found and used by itself, no picker. The import button
+  shows on any non-Play install (checked by installer). Camera auto-detect stays hidden (code kept).
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

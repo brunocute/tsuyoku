@@ -79,7 +79,22 @@ class AiCoach(private val context: Context) {
     fun packModel(): File? = runCatching { packs?.getPackLocation(PACK)?.assetsPath() }.getOrNull()
         ?.let { File(it, "gemma/model.task") }?.takeIf { it.exists() }
 
-    fun gemmaModel(): File? = gemmaFile.takeIf { it.exists() } ?: packModel()
+    /**
+     * Auto-detected model: a `model.task` put in the app's own storage folder
+     * (Android/data/com.tsuyoku/files/, e.g. copied over USB). No picker, no permission needed.
+     */
+    fun droppedModel(): File? = runCatching { context.getExternalFilesDir(null) }.getOrNull()
+        ?.let { File(it, "model.task") }?.takeIf { it.exists() && it.length() > 100_000_000 }
+
+    fun gemmaModel(): File? = gemmaFile.takeIf { it.exists() } ?: droppedModel() ?: packModel()
+
+    /** Installed from Google Play (so the Gemma pack can come from Play); false for USB installs. */
+    fun fromPlay(): Boolean = runCatching {
+        val pm = context.packageManager
+        val installer = if (android.os.Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(context.packageName).installingPackageName
+        else @Suppress("DEPRECATION") pm.getInstallerPackageName(context.packageName)
+        installer == "com.android.vending"
+    }.getOrDefault(false)
 
     /** The pack's download state from Play, or null when this install has no pack (USB builds). */
     suspend fun packState(): AssetPackState? = runCatching { packs?.requestPackStates(listOf(PACK))?.packStates()?.get(PACK) }.getOrNull()
