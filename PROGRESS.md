@@ -89,6 +89,18 @@ Resume from the first item that isn't done.
   the run notification. Age slider untouched. Screen reader gets the value and can step it;
   drags never swipe the bottle pager. Tests: conversions both ways, switching repeatedly,
   limits and snapping, old settings load. **Not checked on screen yet.**
+- [x] 23. Safety and age. Before anything else: "How old are you?" (neutral wheel starting at
+  25, no hint of a limit; existing users without an age are asked once), then "Before you
+  start" (not medical advice, counters can be wrong and beta ones are labelled, stop if pain,
+  dizzy, faint, chest pain or very short of breath, ask a doctor first, clear space, watch
+  traffic) with "I understand". Also in Settings > Safety. Under 13: "You can't use Tsuyoku yet";
+  the profile is cleared and settings are reset to just the lock (also if the age is changed to
+  under 13 in Settings). 13 to 17: parent or guardian note, calories burned only (as before),
+  weather off until switched on, longer breaks between sets. No ads, accounts or tracking exist
+  for anyone. README notes that India's DPDP rules for under-18s must be reviewed with an adult
+  before release. Tests: 12, 13, 17, 18, order of first screens, changing age, reinstall, old
+  files. Checked on the emulator: age and safety screens show and continue. Gentler plan
+  limits and fixed rest days for teens come with the trainer (item 22).
 
 ### 8. Feel (part 1)
 - One haptic set (`ui/components/Haptics.kt`): tick, tap, success, warning, heavy, with a rate

@@ -49,7 +49,12 @@ fun ProfileFields(modifier: Modifier = Modifier) {
         WheelField("Age", profile.ageOn(today)?.let { "$it years" }) {
             WheelPicker(
                 values = Ages, selected = profile.ageOn(today) ?: 30, label = { "$it" }, unit = "years", description = "Age",
-                onSelect = { scope.launch { repo.setAge(it) } },
+                onSelect = { a ->
+                    scope.launch {
+                        if (com.tsuyoku.data.AgeGate.group(a) == com.tsuyoku.data.AgeGroup.TOO_YOUNG) { repo.clear(); context.appContainer.settings.lockForAge() }
+                        else repo.setAge(a)
+                    }
+                },
             )
         }
         val imp = settingsUnits == com.tsuyoku.data.UnitSystem.IMPERIAL
@@ -87,7 +92,7 @@ fun ProfileFields(modifier: Modifier = Modifier) {
         Text(
             when {
                 missing.isNotEmpty() -> "Still needed for calories: ${missing.joinToString(", ")}."
-                profile.isMinor() -> "Under 18: Tsuyoku shows calories burned only, never targets or weight goals."
+                profile.isMinor() -> "Under 18: use Tsuyoku with a parent or guardian's OK. It shows calories burned only, never targets or weight goals."
                 else -> "Calories are estimates from these details, your activity and published values."
             },
             style = MaterialTheme.typography.bodySmall,

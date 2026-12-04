@@ -70,6 +70,10 @@ data class AppSettings(
     val abilityAsked: Set<ExerciseType> = emptySet(),
     /** Metric or imperial, for display only (item 25). */
     val units: UnitSystem = UnitSystem.METRIC,
+    /** Item 23: the safety note version accepted (0 = not yet). */
+    val safetyAccepted: Int = 0,
+    /** Item 23: under the minimum age. Only this is kept, so the app stays locked. */
+    val ageLocked: Boolean = false,
     /** The last water amount picked on the wave slider, in ml. */
     val waterAmountMl: Int = 250,
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
@@ -99,6 +103,11 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun retestAbility(type: ExerciseType) = update { it.copy(ranges = it.ranges - type, abilities = it.abilities - type, abilityAsked = it.abilityAsked - type) }
 
     suspend fun skipAbilityCheck(type: ExerciseType) = update { it.copy(abilityAsked = it.abilityAsked + type) }
+
+    suspend fun acceptSafety() = update { it.copy(safetyAccepted = AgeGate.SAFETY_VERSION) }
+
+    /** Under 13: lock, and keep nothing else from these settings about them. */
+    suspend fun lockForAge() = update { AppSettings(ageLocked = true) }
 
     suspend fun setUnits(u: UnitSystem) = update { it.copy(units = u) }
 

@@ -136,3 +136,26 @@ object AgeRules {
     fun minRestSeconds(profile: Profile): Int = if (profile.isMinor()) 60 else 15
     fun restSeconds(profile: Profile): Int = if (profile.isMinor()) 75 else 45
 }
+
+/** Item 23: who can use the app. Minimum age 13; 13 to 17 with gentler rules. */
+enum class AgeGroup { TOO_YOUNG, TEEN, ADULT }
+
+object AgeGate {
+    const val MIN_AGE = 13
+    fun group(age: Int): AgeGroup = when {
+        age < MIN_AGE -> AgeGroup.TOO_YOUNG
+        age < 18 -> AgeGroup.TEEN
+        else -> AgeGroup.ADULT
+    }
+
+    /** What the first screens still need, in order: the lock wins, then age, then the safety note. */
+    fun next(s: AppSettings, p: Profile): String? = when {
+        s.ageLocked -> "locked"
+        p.ageYears == null -> "age"
+        s.safetyAccepted < SAFETY_VERSION -> "safety"
+        else -> null
+    }
+
+    /** Bump when the safety note changes enough to ask again. */
+    const val SAFETY_VERSION = 1
+}

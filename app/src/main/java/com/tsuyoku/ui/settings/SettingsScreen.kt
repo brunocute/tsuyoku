@@ -202,6 +202,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 }
             }
 
+            Section("Safety")
+            com.tsuyoku.ui.safety.SafetyList()
+
             Section("Units")
             com.tsuyoku.ui.setup.UnitOptions()
 

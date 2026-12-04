@@ -29,6 +29,10 @@ has only been checked with unit tests and on the Android emulator. See
 | Trainer | Unit-tested, emulator only |
 
 ## Privacy
+
+**Before any public release:** India's DPDP rules for under-18s must be reviewed with an adult
+(and ideally a lawyer). The app asks for age (minimum 13) and shows 13 to 17 year olds a note to
+use it with a parent or guardian's OK, but a tickbox or note is not verified parental consent.
 Camera frames, workouts, recordings, runs, water and step data stay on the phone, in app-private
 storage, with no account, backend, ads or analytics. ML Kit's usage-log upload backend is removed
 from the manifest, so pose detection doesn't send anything either. The INTERNET permission is used
