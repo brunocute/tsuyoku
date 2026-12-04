@@ -157,6 +157,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onStartCounter = { type -> (if (type == null) "counter/AUTO" else counterRoute(type))?.let { nav.openFrom(entry, it) } },
                         onHistory = { nav.openFrom(entry, Routes.HISTORY) },
                         onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
+                        onOpenMap = { route -> nav.openFrom(entry, route) },
                     )
                     AppTab.STEPS -> StepsScreen()
                     AppTab.WATER -> WaterScreen()

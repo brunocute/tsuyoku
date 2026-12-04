@@ -115,6 +115,8 @@ fun WorkoutScreen(
     onStartCounter: (ExerciseType?) -> Unit,
     onHistory: () -> Unit,
     onMuscleUpSteps: () -> Unit,
+    /** Opens the full-screen map for a walk or run route (running, briskwalk). */
+    onOpenMap: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val container = context.appContainer
@@ -287,7 +289,19 @@ fun WorkoutScreen(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Running and brisk walking are tracked on the map with GPS.
+            val gpsRoute = when (type) {
+                ExerciseType.RUNNING -> com.tsuyoku.data.ActivityKind.RUN.route
+                ExerciseType.BRISK_WALK -> com.tsuyoku.data.ActivityKind.BRISK_WALK.route
+                else -> null
+            }
+            if (gpsRoute != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(
+                    text = "Track with GPS",
+                    onClick = { Haptics.tick(view); onOpenMap(gpsRoute) },
+                    modifier = Modifier.weight(1f),
+                )
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(
                     text = when {
                         type.camera -> "Start set"
