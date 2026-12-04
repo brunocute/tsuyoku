@@ -88,6 +88,7 @@ import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -425,10 +426,10 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                 .semantics { contentDescription = "${state.count} of $perSet ${unit.lowercase()}" },
                 contentAlignment = Alignment.Center,
             ) {
-                SegmentRing(state.count.toFloat() / perSet, Modifier.fillMaxSize())
+                SegmentRing(state.count, perSet, Modifier.fillMaxSize())
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(state.count.toString().padStart(2, '0'), color = Color.White, fontSize = 92.sp, lineHeight = 84.sp, fontWeight = FontWeight.Bold, letterSpacing = (-4).sp)
-                    Text("OF $perSet $unit", color = Color(0xFFC9CAFF), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    Text("${state.count}/$perSet", color = Color.White, fontSize = if (perSet >= 100) 54.sp else 68.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(unit, color = Color(0xFFC9CAFF), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 }
             }
         }
@@ -498,18 +499,24 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     }
 }
 
-/** Twelve segments around the ring, lit lime in proportion to [progress] (full past the target). */
+/**
+ * One evenly sized segment per rep of the set (10 reps: 10 segments, 5 lit after 5 reps), with
+ * equal gaps. Long timed sets (over 40) use 40 segments lit in proportion.
+ */
 @Composable
-private fun SegmentRing(progress: Float, modifier: Modifier) {
-    val lit = (progress.coerceIn(0f, 1f) * 12).toInt().let { if (progress >= 1f) 12 else it }
+private fun SegmentRing(done: Int, target: Int, modifier: Modifier) {
+    val n = target.coerceIn(1, 40)
+    val lit = if (target <= 40) done.coerceIn(0, n) else (done.toFloat() / target * n).toInt().coerceIn(0, n)
     Canvas(modifier) {
         val sw = 13.dp.toPx()
-        val r = size.minDimension / 2 - 13.dp.toPx()
-        for (i in 0 until 12) {
-            val start = -90f + i * 30f + 6.5f
+        val r = size.minDimension / 2 - sw
+        val step = 360f / n
+        // The same gap in dp whatever the count; one full circle when there is only one segment.
+        val gap = if (n == 1) 0f else (5.dp.toPx() / (2 * PI.toFloat() * r) * 360f).coerceAtMost(step * 0.5f)
+        for (i in 0 until n) {
             drawArc(
-                if (i < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.18f), start, 17f, false,
-                Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(sw, cap = StrokeCap.Round),
+                if (i < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.18f), -90f + i * step + gap / 2, step - gap, false,
+                Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(sw, cap = StrokeCap.Butt),
             )
         }
     }
@@ -528,8 +535,9 @@ private fun SetCards(count: Int, perSet: Int, done: List<Int>, nextIndex: Int) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 val fg = if (real != null) TsuyokuColors.Ink else Color.White
-                Text("SET $n", color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text("${real ?: perSet}", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                // Only the reps, done of target ("5/10"), one line, the same size in every card.
+                val shown = count.coerceAtMost(6)
+                Text("${real ?: 0}/$perSet", color = fg, fontSize = (if (shown <= 3) 24 else if (shown <= 4) 19 else 15).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }

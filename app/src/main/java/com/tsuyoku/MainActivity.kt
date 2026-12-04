@@ -50,8 +50,11 @@ class MainActivity : ComponentActivity() {
                         // First launch (also the first after updating) goes to Setup, then the app.
                         val profile by appContainer.profile.state.collectAsState()
                         val gate = com.tsuyoku.data.AgeGate.next(settings, profile)
-                        Crossfade(targetState = gate ?: if (settings.setupDone) "app" else "setup", animationSpec = tween(500), label = "setup") { step ->
-                            if (step != "app" && step != "setup") {
+                        Crossfade(targetState = gate ?: if (!settings.setupDone) "setup"
+                            else if (!settings.accountOfferSeen && appContainer.account.configured) "account" else "app", animationSpec = tween(500), label = "setup") { step ->
+                            if (step == "account") {
+                                com.tsuyoku.ui.settings.AccountOffer()
+                            } else if (step != "app" && step != "setup") {
                                 com.tsuyoku.ui.safety.FirstGate(step)
                             } else if (step == "app") {
                                 AppNav(requestedRoute = requestedRoute.value, onRouteHandled = { requestedRoute.value = null })

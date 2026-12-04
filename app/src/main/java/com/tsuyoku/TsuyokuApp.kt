@@ -45,16 +45,28 @@ class AppContainer(private val context: Context) {
     /** For work that must outlive a screen, such as saving a set when the user navigates away. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val workouts = WorkoutRepository(JsonStore(File(dir, "workouts.json"), WorkoutLog.serializer(), WorkoutLog()))
-    val water = WaterRepository(JsonStore(File(dir, "water.json"), WaterLog.serializer(), WaterLog()))
-    val runs = RunRepository(JsonStore(File(dir, "runs.json"), RunLog.serializer(), RunLog()))
+    private val workoutsStore = JsonStore(File(dir, "workouts.json"), WorkoutLog.serializer(), WorkoutLog())
+    val workouts = WorkoutRepository(workoutsStore)
+    private val waterStore = JsonStore(File(dir, "water.json"), WaterLog.serializer(), WaterLog())
+    val water = WaterRepository(waterStore)
+    private val runsStore = JsonStore(File(dir, "runs.json"), RunLog.serializer(), RunLog())
+    val runs = RunRepository(runsStore)
     val runSession = RunSession()
     /** A workout a shortcut asked to log by hand; the Workout tab opens it and clears this. */
     val pendingLog = kotlinx.coroutines.flow.MutableStateFlow<com.tsuyoku.data.ExerciseType?>(null)
-    val progress = ProgressRepository(JsonStore(File(dir, "progress.json"), ProgressState.serializer(), ProgressState()))
-    val settings = SettingsRepository(JsonStore(File(dir, "settings.json"), AppSettings.serializer(), AppSettings()))
+    private val progressStore = JsonStore(File(dir, "progress.json"), ProgressState.serializer(), ProgressState())
+    val progress = ProgressRepository(progressStore)
+    private val settingsStore = JsonStore(File(dir, "settings.json"), AppSettings.serializer(), AppSettings())
+    val settings = SettingsRepository(settingsStore)
     val weather = WeatherRepository(context.applicationContext, File(dir, "weather.json"))
     val profile = ProfileRepository(JsonStore(File(dir, "profile.json"), Profile.serializer(), Profile()))
+    /** What the optional cloud backup copies (item 27). Runs only with "Back up routes" on. */
+    val backupStores: List<JsonStore<*>> get() = listOf(workoutsStore, waterStore, progressStore, settingsStore)
+    val runsBackupStore: JsonStore<*> get() = runsStore
+    /** Optional Google sign-in and cloud backup (item 27). Does nothing until Firebase is set up. */
+    val account by lazy {
+        com.tsuyoku.account.Account(context.applicationContext, appScope, backupStores, runsBackupStore) { settings.state.value.backupRoutes }
+    }
     /** On-phone AI for the coach's words (Gemini Nano, else an imported Gemma file). */
     val ai by lazy { com.tsuyoku.trainer.AiCoach(context.applicationContext) }
     val steps = StepsRepository(context.applicationContext, JsonStore(File(dir, "steps_phone.json"), PhoneStepLog.serializer(), PhoneStepLog()))
@@ -63,6 +75,7 @@ class AppContainer(private val context: Context) {
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     fun startBackgroundSync(context: Context) {
         val app = context.applicationContext
+        account.start()
         appScope.launch {
             // Widgets redraw when anything they show changes (debounced so bursts redraw once).
             kotlinx.coroutines.flow.merge(water.log.drop(1), workouts.log.drop(1), runs.log.drop(1), settings.state.drop(1), profile.state.drop(1))

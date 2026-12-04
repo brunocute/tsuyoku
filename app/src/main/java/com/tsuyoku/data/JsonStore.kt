@@ -46,6 +46,14 @@ class JsonStore<T>(
     default: T,
     private val writer: (File, String) -> Unit = ::atomicWrite,
 ) {
+    private val defaultValue = default
+    /** The file's name, used as its key in the cloud backup (item 27). */
+    val name: String get() = file.name
+    fun exportJson(): String = AppJson.encodeToString(serializer, value)
+    /** Replaces the data with [text] (a backup or a merge); throws if it doesn't parse. */
+    suspend fun importJson(text: String) { val v = AppJson.decodeFromString(serializer, text); update { v } }
+    suspend fun reset() { update { defaultValue } }
+
     private val mutex = Mutex()
     private val lock = Any()
     private var persisted: T = load(default)

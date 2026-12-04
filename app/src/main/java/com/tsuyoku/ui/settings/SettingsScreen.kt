@@ -150,6 +150,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             @Composable
             fun Section(title: String) = RiseIn(i++) { Heading(title) }
 
+            Section("Account (optional)")
+            AccountSection()
+
             Section("Rep counting strictness")
             StrictnessOptions(settings.strictness, onPick = {
                 scope.launch { container.settings.setStrictness(it) }

@@ -78,6 +78,10 @@ data class AppSettings(
     val aiCoach: Boolean = true,
     /** The Trainer's one-time "Download the AI coach" offer was answered. */
     val aiOfferSeen: Boolean = false,
+    /** Item 27: the one-time sign-in offer after setup was answered (signed in or skipped). */
+    val accountOfferSeen: Boolean = false,
+    /** Item 27: also back up runs (routes and location). Off by default. */
+    val backupRoutes: Boolean = false,
     /** The last water amount picked on the wave slider, in ml. */
     val waterAmountMl: Int = 250,
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
@@ -119,6 +123,10 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun setAiCoach(on: Boolean) = update { it.copy(aiCoach = on) }
 
     suspend fun dismissAiOffer() = update { it.copy(aiOfferSeen = true) }
+
+    suspend fun dismissAccountOffer() = update { it.copy(accountOfferSeen = true) }
+
+    suspend fun setBackupRoutes(on: Boolean) = update { it.copy(backupRoutes = on) }
 
     suspend fun setUnits(u: UnitSystem) = update { it.copy(units = u) }
 

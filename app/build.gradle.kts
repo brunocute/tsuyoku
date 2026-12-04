@@ -12,6 +12,11 @@ val reportEmail: String = Properties().also { p: Properties ->
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) }
 }.getProperty("reportEmail", "")
 
+// Optional sign-in (item 27): Firebase config from local.properties, never in git. Blank = the
+// app builds and works, and the Account section says sign-in isn't set up.
+val localProps: Properties = Properties().also { p -> rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) } }
+fun local(key: String): String = localProps.getProperty(key, "")
+
 android {
     namespace = "com.tsuyoku"
     // Gemma for the AI coach, downloaded by Play on demand (not in APKs).
@@ -22,13 +27,15 @@ android {
         // Where "Report" on an AI message sends it (Play's AI-generated content policy). Set
         // reportEmail in local.properties (not in git); blank opens the share sheet instead.
         buildConfigField("String", "REPORT_EMAIL", "\"$reportEmail\"")
+        for (k in listOf("firebaseApiKey", "firebaseAppId", "firebaseProjectId", "googleWebClientId"))
+            buildConfigField("String", k.uppercase(), "\"${local(k)}\"")
         applicationId = "com.tsuyoku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
+        versionCode = 13
         // Versions: 1.1, 1.2, 1.3 ... per feature build; small fix builds add a part (1.5.1, 1.5.2);
         // a major overhaul moves to the next number (2.1). versionCode just counts up.
-        versionName = "1.5.4"
+        versionName = "1.6"
 
         // WeatherAPI.com key from local.properties (gitignored). Empty means "Weather not set up".
         val localProps = Properties().apply {
@@ -78,6 +85,14 @@ dependencies {
     implementation(libs.guava)
     // Installs the Compose libraries' baseline profiles on USB installs too (Play does this itself).
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Optional Google sign-in and cloud backup (item 27).
+    implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     // On-phone AI coach messages (item 22): Gemini Nano where supported, else a Gemma file you import.
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta2")
     implementation("com.google.mediapipe:tasks-genai:0.10.27")
