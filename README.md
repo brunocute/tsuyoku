@@ -4,9 +4,9 @@ Become stronger. An Android workout trainer, currently in early development.
 
 ## Planned
 - [x] Camera-based push-up counter (on-device) and workout log
-- [x] Pull-up counter, water tracker and widget
+- [x] Pull-up counter, dead hang timer (beta) and widgets
 - [x] GPS run tracker (with a 3D map)
-- [x] Trainer with plans and progressions
+- [x] Coach: reads your goal on the phone, plans each week around your free time, skill ladders
 - [x] Muscle-up progressions and video review (muscle-up counter is beta)
 
 All of these are built, but **only the push-up counter has been tried on a real phone**
@@ -22,21 +22,20 @@ has only been checked with unit tests and on the Android emulator. See
 | Muscle-up progression checklist | Emulator only |
 | Workout history, saved sets | Emulator only |
 | Set recording and replay | Emulator only; depends on the phone's camera |
-| Water tracker | Emulator only |
-| Water home screen widget | Not tested on a phone |
+| Dead hang (camera timed, beta; hand timer) | Unit-tested, emulator only. Not tried on a bar |
+| Coach (goal reading, week plans, ladders, feedback) | Unit-tested with the TRAINER.md mock people; emulator only |
 | Run tracker (GPS, foreground service) | Emulator with simulated GPS only. Not run outdoors |
 | 3D map (MapLibre + OpenFreeMap) | Emulator only |
 | Trainer | Unit-tested (including mock people: beginner, strong, tired, struggling, back after a break, under 18), emulator only |
 | Local AI coach (LiteRT-LM, Gemma 4 E2B / Qwen3 0.6B) | Unit-tested; not run on a phone. Built-in messages when the phone can't run a model |
 | Tsuyo (101 small acts, design/TSUYO.md) and easter eggs (design/EGGS.md) | Unit-tested, emulator only |
-| Mini games (Tsuyo Flight, Block stack) | Emulator only |
 
 ## Privacy
 
 **Before any public release:** India's DPDP rules for under-18s must be reviewed with an adult
 (and ideally a lawyer). The app asks for age (minimum 13) and shows 13 to 17 year olds a note to
 use it with a parent or guardian's OK, but a tickbox or note is not verified parental consent.
-Camera frames, workouts, recordings, runs, water and step data stay on the phone, in app-private
+Camera frames, workouts, recordings, runs and step data stay on the phone, in app-private
 storage, with no account, backend, ads or analytics. ML Kit's usage-log upload backend is removed
 from the manifest, so pose detection doesn't send anything either. The INTERNET permission is used
 for exactly two things:
@@ -82,7 +81,7 @@ kotlinx.serialization (local JSON storage), Navigation Compose, WorkManager, Lit
 on-phone AI model, downloaded only when you ask).
 
 Debug builds have a debug menu at the bottom of Settings' Tsuyo section: every Tsuyo act, the
-gold lap, each easter egg, the badge show, the mini games and the trainer on mock people. It is
+gold lap, each easter egg, the badge show and the trainer on mock people. It is
 not in release builds, and nothing it shows is saved.
 
 ## Build and run

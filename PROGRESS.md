@@ -1,5 +1,33 @@
 # Progress
 
+## 2.0: the v3 redesign (design/UX.md, TRAINER.md, design/v3)
+- [x] A: camera screen from the v3 mockups (segmented rep ring over a short black box, portrait
+  and landscape); water and every game removed (old saves still load); honest share cards
+  ("Camera counted", edited reps marked, no "verified", no route by default); Dead hang (camera
+  timed beta, feet checked only when in frame, hand timer fallback); track labels everywhere.
+- [x] B: coach rules from TRAINER.md, the 11 mock people written first (MockCoachPeopleTest).
+  Goal typed in your words, read by the local AI with strict JSON checks, keyword fallback
+  (English, Hinglish, Devanagari). Rules decide every number; AI wording is checked
+  (CoachWords) and the template shows if it changes anything.
+- [x] C: black + lime, Inter. Tabs Today / Train / Progress with the v3 nav. Today: plan
+  (coach session, else timetable, else setup), Start run / walk, steps / streak / week dots,
+  the same weather dial (80%), recent activity cards. Train: one Start, Change, Coach.
+  Progress: Overview (week, 12-week bars, goals, bests, badges, links) and Activities.
+  Coach screens: setup (7 steps incl. starting checks), week (Use this week, no-time offer,
+  doctor / pain block, exam week), session (moves open the camera with their sets, easier,
+  short on time, swap, feedback), skill ladders.
+- Where things moved: Steps, Goals and Workout details (daily goals, chart, favourites) are
+  screens opened from Today (Steps) and Progress; History, Badges, Calories, Muscle-up steps
+  and Timetable are rows on Progress; Settings is the top-right button on every tab.
+- Checked on the emulator (Pixel 8): Today, Train, Progress, coach setup with a Hinglish goal,
+  week, session. Camera portrait / landscape / small screen with font 1.3 checked earlier in
+  this release. Not re-checked after the redesign: every older screen at large font.
+- Not verifiable here: camera counting and dead hang timing on a real bar, the local AI's JSON
+  on a phone (the emulator has no model, so the keyword reader was what ran).
+- Known gaps: Tsuyo is not on the camera overlay (the v3 mockup has none); scapular pulls,
+  incline and knee push-ups are "Manual" (no counter for them yet).
+
+
 ## Tonight (design/TONIGHT.md), resume from the first item not done
 - [x] 1. Item 32: change reps during a set. Beside Pause: "I'm done" (ends the set, logs the
   real count, starts the break; next sets use the number managed, at least 1) and "+2 reps"

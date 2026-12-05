@@ -11,7 +11,8 @@ Tsuyoku's own code: Copyright (C) 2026 Arya Kakani, GNU General Public License v
 - **AI models** (optional, downloaded only when you tap Download, never bundled in the app): **Gemma 4 E2B** by Google, Apache License 2.0, from https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm ; **Qwen3 0.6B** (int4, thinking off) by the Qwen team at Alibaba, Apache License 2.0, converted for LiteRT-LM by litert-community, from https://huggingface.co/litert-community/Qwen3-0.6B-int4 . Each download is checked against its published SHA-256 before use.
 - **Map data**: © OpenStreetMap contributors, available under the Open Database License (ODbL), https://www.openstreetmap.org/copyright. Tiles and styles from OpenFreeMap (https://openfreemap.org, no key, MIT-licensed project) using the OpenMapTiles schema (© OpenMapTiles). Credited on the live map (MapLibre's attribution button) and on the finish animation.
 - **Space Grotesk** font: Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk), SIL Open Font License 1.1. Full text at the end of Settings > Licences (app/src/main/assets/licenses/SpaceGrotesk-OFL.txt).
-- **Weather**: data from WeatherAPI.com, credited on Home ("Weather by WeatherAPI.com").
+- **Inter** font: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1. Full text at the end of Settings > Licences (app/src/main/assets/licenses/Inter-OFL.txt).
+- **Weather**: data from WeatherAPI.com, credited on Today ("Weather by WeatherAPI.com").
 - **Pose models**: part of ML Kit Pose Detection (ML Kit Terms of Service, below).
 
 ## Libraries

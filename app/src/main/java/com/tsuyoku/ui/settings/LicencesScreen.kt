@@ -33,6 +33,7 @@ sealed interface LicenceLine {
 object Licences {
     const val FILE = "licenses/THIRD_PARTY_LICENSES.md"
     const val FONT = "licenses/SpaceGrotesk-OFL.txt"
+    const val INTER = "licenses/Inter-OFL.txt"
 
     /** The small bit of Markdown the file uses: #, ##, ###, "- " items and **bold**. */
     fun parse(md: String): List<LicenceLine> = md.lines().filter { it.isNotBlank() }.map { l ->
@@ -53,7 +54,10 @@ fun LicencesScreen(onBack: () -> Unit) {
     val lines = remember {
         val main = runCatching { context.assets.open(Licences.FILE).bufferedReader().use { it.readText() } }.getOrDefault("")
         val font = runCatching { context.assets.open(Licences.FONT).bufferedReader().use { it.readText() } }.getOrDefault("")
-        Licences.parse(main) + LicenceLine.Title("SIL Open Font License 1.1 (Space Grotesk)") + font.lines().filter { it.isNotBlank() }.map { LicenceLine.Body(it) }
+        val inter = runCatching { context.assets.open(Licences.INTER).bufferedReader().use { it.readText() } }.getOrDefault("")
+        Licences.parse(main) +
+            LicenceLine.Title("SIL Open Font License 1.1 (Inter)") + inter.lines().filter { it.isNotBlank() }.map { LicenceLine.Body(it) } +
+            LicenceLine.Title("SIL Open Font License 1.1 (Space Grotesk)") + font.lines().filter { it.isNotBlank() }.map { LicenceLine.Body(it) }
     }
     ScreenScaffold(title = "Licences", onBack = onBack) { pad ->
         LazyColumn(
