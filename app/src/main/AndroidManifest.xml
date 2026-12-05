@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Part 3: the AI model download keeps going with the screen off (only after you tap Download). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Lets the run screen open Android's "allow background use" prompt (OnePlus battery optimisation). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Only asked for if you turn on "Record runs automatically" in Settings. -->
@@ -118,6 +120,15 @@
             android:name=".run.RunService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Part 3: lets LiteRT-LM use the phone's GPU for the AI model where it can (optional). -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <!--
           ML Kit pulls in Google's datatransport library to upload usage logs. Removing its

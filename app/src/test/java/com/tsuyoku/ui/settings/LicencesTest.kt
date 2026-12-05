@@ -21,14 +21,15 @@ class LicencesTest {
     @Test
     fun localAiOnlyAndTheKeyNoticesAreThere() {
         val t = repo.readText()
-        // Gemini Nano / ML Kit GenAI is gone; Gemma runs on the phone through MediaPipe.
-        assertFalse(t.contains("genai-prompt"))
-        assertFalse(File("build.gradle.kts").readText().contains("genai-prompt"))
-        assertTrue(t.contains("com.google.mediapipe:tasks-genai"))
-        assertTrue(t.contains("Gemma is provided under and subject to the Gemma Terms of Use found at gemma.ai/resources/terms"))
+        // Part 3: Gemini Nano, Gemma 3, MediaPipe LLM Inference and the Play asset pack are gone;
+        // LiteRT-LM runs Gemma 4 E2B or Qwen3 0.6B, both Apache-2.0.
+        val gradle = File("build.gradle.kts").readText()
+        listOf("genai-prompt", "tasks-genai", "gemma_pack").forEach { assertFalse(it, gradle.contains(it)); assertFalse(it, t.contains(it)) }
+        assertFalse(File(root, "settings.gradle.kts").readText().contains("gemma_pack"))
+        assertTrue(t.contains("com.google.ai.edge.litertlm:litertlm-android"))
+        assertTrue(t.contains("Gemma 4 E2B") && t.contains("Qwen3 0.6B"))
         assertTrue(t.contains("OpenStreetMap contributors"))
         assertTrue(t.contains("SIL Open Font License 1.1"))
-        assertTrue(File(root, "gemma_pack/src/main/assets/gemma/NOTICE.txt").readText().contains("gemma.ai/resources/terms"))
     }
 
     @Test

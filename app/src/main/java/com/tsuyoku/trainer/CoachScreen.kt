@@ -125,13 +125,13 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
                 }
             }
             // One-time offer: AI-written coaching, once the on-phone model isn't here yet.
-            if (settings.aiCoach && !settings.aiOfferSeen && container.ai.gemmaModel() == null) {
+            if (settings.aiCoach && !settings.aiOfferSeen && container.ai.activeModel() == null) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.08f)).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Want AI-written coaching?", color = TsuyokuColors.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    com.tsuyoku.ui.settings.GemmaPackRow(compact = true, onReady = { scope.launch { container.settings.dismissAiOffer() } })
+                    com.tsuyoku.ui.settings.AiDownloadOffer(onDone = { scope.launch { container.settings.dismissAiOffer() } })
                     Text("No thanks", color = TsuyokuColors.Muted, modifier = Modifier.clickable { scope.launch { container.settings.dismissAiOffer() } }.padding(vertical = 6.dp))
                 }
             }

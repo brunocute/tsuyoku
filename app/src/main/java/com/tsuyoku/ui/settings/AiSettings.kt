@@ -1,22 +1,19 @@
 package com.tsuyoku.ui.settings
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,126 +23,172 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.android.play.core.assetpacks.model.AssetPackStatus
-import com.tsuyoku.BuildConfig
+import com.tsuyoku.ai.DownloadState
+import com.tsuyoku.ai.LocalModel
+import com.tsuyoku.ai.ModelDownloadWorker
+import com.tsuyoku.ai.Recommendation
+import com.tsuyoku.ai.Tier
 import com.tsuyoku.appContainer
-import com.tsuyoku.trainer.AiCoach
 import com.tsuyoku.ui.components.PrimaryButton
 import com.tsuyoku.ui.components.SecondaryButton
 import com.tsuyoku.ui.theme.TsuyokuColors
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-private tailrec fun Context.activity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
-}
+private fun mobileDataPref(ctx: android.content.Context) = ctx.getSharedPreferences("local_ai", android.content.Context.MODE_PRIVATE)
 
 /**
- * The Gemma download from Google Play: button, progress, mobile-data confirmation, Remove.
- * [onReady] is told when the model is on the phone.
+ * Asks before any download: the model, its size, Wi-Fi only (default) or mobile data too.
+ * [onConfirm] gets whether mobile data was allowed.
  */
 @Composable
-fun GemmaPackRow(compact: Boolean = false, onReady: () -> Unit = {}) {
+fun DownloadConfirm(m: LocalModel, onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
+    var mobile by remember { mutableStateOf(false) }
+    com.tsuyoku.ui.components.TsuDialog(
+        title = "Download ${m.label}?", onDismiss = onDismiss,
+        confirmText = "Download ${m.sizeText}", onConfirm = { onConfirm(mobile) }, dismissText = "Cancel",
+    ) {
+        Text("${m.sizeText} from Hugging Face (${m.author}, ${m.licence}). It runs only on this phone; nothing you type or do is sent anywhere.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+        Text(m.note, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        SwitchRow("Use mobile data too", if (mobile) "It may use ${m.sizeText} of your data plan." else "Off: waits for Wi-Fi.", mobile) { mobile = it }
+        Text("You can pause or cancel any time, and it picks up where it stopped.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+    }
+}
+
+/** One model: what it is, its download or state, and Download / Pause / Cancel / Use / Remove. */
+@Composable
+fun ModelRow(m: LocalModel, rec: Recommendation, onChanged: () -> Unit) {
     val context = LocalContext.current
     val ai = context.appContainer.ai
     val scope = rememberCoroutineScope()
-    var status by remember { mutableIntStateOf(AssetPackStatus.UNKNOWN) }
-    var pct by remember { mutableIntStateOf(0) }
-    var hasPack by remember { mutableStateOf(true) }
+    val prefs = remember { mobileDataPref(context) }
+    val state by remember(m) { ModelDownloadWorker.state(context, m) { prefs.getBoolean("mobile_${m.name}", false) } }.collectAsState(DownloadState.Idle)
+    var asking by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(tick) {
-        while (true) {
-            val s = if (ai.fromPlay()) ai.packState() else null
-            hasPack = s != null
-            status = s?.status() ?: AssetPackStatus.UNKNOWN
-            pct = s?.transferProgressPercentage() ?: 0
-            if (status == AssetPackStatus.COMPLETED) onReady()
-            if (status !in setOf(AssetPackStatus.PENDING, AssetPackStatus.DOWNLOADING, AssetPackStatus.TRANSFERRING, AssetPackStatus.WAITING_FOR_WIFI)) break
-            delay(600)
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val text = when {
-            !hasPack -> "Gemma: this install has no Play download (USB build). Install from Google Play to get it."
-            status == AssetPackStatus.COMPLETED -> "Gemma: on your phone, and in use."
-            status == AssetPackStatus.PENDING -> "Gemma: starting the download…"
-            status == AssetPackStatus.DOWNLOADING || status == AssetPackStatus.TRANSFERRING -> "Gemma: downloading, $pct%"
-            status == AssetPackStatus.WAITING_FOR_WIFI -> "Gemma: waiting for Wi-Fi."
-            status == AssetPackStatus.REQUIRES_USER_CONFIRMATION -> "Gemma: about ${AiCoach.SIZE_MB} MB over mobile data. Allow it?"
-            status == AssetPackStatus.FAILED -> "Gemma: the download didn't finish. Try again."
-            compact -> "Free, runs on your phone, about ${AiCoach.SIZE_MB} MB (Wi-Fi recommended)."
-            else -> "Gemma: not downloaded. Free, runs on your phone, about ${AiCoach.SIZE_MB} MB (Wi-Fi recommended)."
-        }
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when {
-                !hasPack -> Unit
-                status == AssetPackStatus.REQUIRES_USER_CONFIRMATION -> SecondaryButton("Allow", onClick = {
-                    context.activity()?.let { a -> scope.launch { ai.confirmMobileData(a); tick++ } }
-                }, height = 44.dp)
-                status in setOf(AssetPackStatus.NOT_INSTALLED, AssetPackStatus.CANCELED, AssetPackStatus.FAILED, AssetPackStatus.UNKNOWN) ->
-                    PrimaryButton("Download the AI coach", onClick = { scope.launch { ai.fetchPack(); tick++ } }, height = 44.dp)
-                status == AssetPackStatus.COMPLETED && !compact -> SecondaryButton("Remove (free ${AiCoach.SIZE_MB} MB)", onClick = { scope.launch { ai.removePack(); tick++ } }, height = 44.dp)
+    val active = remember(state, tick) { ai.activeModel() }
+    val aside = remember(state, tick) { ai.setAsideReason(m) }
+    val recommended = rec.model == m
+    LaunchedEffect(state) { if (state == DownloadState.Done) onChanged() }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(m.label + if (recommended) " · suggested for this phone" else "", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
+        Text("${m.note} ${m.sizeText}.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        when (val s = state) {
+            DownloadState.Done -> {
+                Text(
+                    when {
+                        aside != null -> "Set aside: $aside The app uses the next option instead."
+                        active == m -> "On your phone, and writing the coach's messages."
+                        else -> "On your phone."
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = if (aside != null) TsuyokuColors.Muted else TsuyokuColors.Lime,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (aside != null) SecondaryButton("Try again", onClick = { ai.tryAgain(m); tick++; onChanged() }, height = 44.dp)
+                    else if (active != m) SecondaryButton("Use this one", onClick = { ai.chosen = m; scope.launch { ai.release() }; tick++; onChanged() }, height = 44.dp)
+                    SecondaryButton("Remove (free ${m.sizeText})", onClick = { scope.launch { ai.remove(m); tick++; onChanged() } }, height = 44.dp)
+                }
+            }
+            is DownloadState.Running -> {
+                Text("Downloading: ${LocalModel.sizeText(s.bytes)} of ${LocalModel.sizeText(s.total)}", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                LinearProgressIndicator(progress = { (s.bytes.toFloat() / s.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = TsuyokuColors.Lime)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton("Pause", onClick = { ModelDownloadWorker.stop(context, m, keepPart = true) }, height = 44.dp)
+                    SecondaryButton("Cancel", onClick = { ModelDownloadWorker.stop(context, m, keepPart = false); tick++ }, height = 44.dp)
+                }
+            }
+            is DownloadState.Checking -> {
+                Text("Checking the file is genuine…", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                LinearProgressIndicator(progress = { (s.bytes.toFloat() / s.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = TsuyokuColors.Lime)
+            }
+            is DownloadState.Waiting -> {
+                Text(if (s.forWifi) "Waiting for Wi-Fi." else "Waiting for a connection.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (s.forWifi) SecondaryButton("Use mobile data", onClick = { prefs.edit().putBoolean("mobile_${m.name}", true).apply(); ModelDownloadWorker.start(context, m, true) }, height = 44.dp)
+                    SecondaryButton("Cancel", onClick = { ModelDownloadWorker.stop(context, m, keepPart = false); tick++ }, height = 44.dp)
+                }
+            }
+            is DownloadState.Failed, DownloadState.Idle -> {
+                val part = remember(state, tick) { ai.files.partBytes(m) }
+                if (s is DownloadState.Failed) Text(s.reason, style = MaterialTheme.typography.bodyMedium, color = com.tsuyoku.ui.components.RefreshFailed)
+                else if (part > 0) Text("Paused at ${LocalModel.sizeText(part)} of ${m.sizeText}.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+                val free = remember(tick) { ai.deviceFacts().freeBytes }
+                val need = com.tsuyoku.ai.DeviceCheck.needed(m) - part
+                if (free < need) Text("Not enough space: needs ${LocalModel.sizeText(need)}, ${LocalModel.sizeText(free)} free.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val label = when { s is DownloadState.Failed -> "Retry"; part > 0 -> "Resume"; else -> "Download ${m.sizeText}" }
+                    if (recommended) PrimaryButton(label, enabled = free >= need, onClick = { asking = true }, height = 44.dp)
+                    else SecondaryButton(label, enabled = free >= need, onClick = { asking = true }, height = 44.dp)
+                    if (part > 0) SecondaryButton("Delete part", onClick = { ModelDownloadWorker.stop(context, m, keepPart = false); tick++ }, height = 44.dp)
+                }
             }
         }
     }
+    if (asking) DownloadConfirm(m, onDismiss = { asking = false }) { mobile ->
+        asking = false
+        prefs.edit().putBoolean("mobile_${m.name}", mobile).apply()
+        ModelDownloadWorker.start(context, m, mobile)
+    }
 }
 
-/** Settings > AI coach: the Gemma download (on the phone only), the licence and (debug) a file import. */
+/** Settings > AI coach: the suggestion and why, both models, old files, Auto find, licences. */
 @Composable
 fun AiCoachSettings() {
     val context = LocalContext.current
     val ai = context.appContainer.ai
-    val scope = rememberCoroutineScope()
-    var imported by remember { mutableStateOf(ai.gemmaFile.exists()) }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var noPack by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { noPack = !ai.fromPlay() }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        busy = "Copying the model…"
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val tmp = java.io.File(ai.gemmaFile.path + ".part")
-                    context.contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                    tmp.renameTo(ai.gemmaFile)
-                }.getOrDefault(false)
-            }
-            imported = ai.gemmaFile.exists(); busy = if (ok) null else "Couldn't copy that file."
-        }
-    }
+    var tick by remember { mutableIntStateOf(0) }
+    val rec = remember(tick) { ai.recommend() }
+    val active = remember(tick) { ai.activeModel() }
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "The coach's messages can be written by an AI model that runs on this phone: free, no account, nothing leaves the phone. The plan itself always comes from simple, tested rules.",
+            "The coach's messages can be reworded by an AI model that runs on this phone: free, no account, nothing leaves the phone. The plan and every number always come from the app's tested rules; the model only rewords them.",
             style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
         )
-        val dropped = remember { ai.droppedModel() != null }
-        if (dropped) Text("Gemma: found model.task on this phone, and in use.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
-        else if (!noPack) GemmaPackRow()
-        if (BuildConfig.DEBUG || noPack) {
-            // USB installs have no Play pack: load the same file by hand.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(if (imported) "Replace Gemma file" else "Import Gemma file", onClick = { picker.launch(arrayOf("*/*")) }, height = 44.dp)
-                if (imported) SecondaryButton("Remove", onClick = { ai.removeGemma(); imported = false }, height = 44.dp)
+        Text(
+            "Now: " + (active?.label ?: "built-in messages") + ". " + when (rec.tier) {
+                Tier.GEMMA -> "Suggested here: Gemma 4 E2B."
+                Tier.QWEN -> "Suggested here: Qwen3 0.6B."
+                Tier.BUILT_IN -> "Suggested here: the built-in messages."
+            },
+            style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White,
+        )
+        rec.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted) }
+        // The suggested model first; the other one is there to switch to.
+        val order = listOfNotNull(rec.model) + LocalModel.entries.filter { it != rec.model }
+        order.forEach { m -> ModelRow(m, rec) { tick++ } }
+
+        val old = remember(tick) { ai.oldFiles() }
+        if (old.isNotEmpty()) {
+            Text("An old Gemma 3 file from an earlier version (${LocalModel.sizeText(old.sumOf { it.length() })}) is no longer used.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            SecondaryButton("Remove the old file", onClick = { ai.removeOldFiles(); tick++ }, height = 44.dp)
+        }
+
+        AiAutoFind(onFound = { tick++ }) // temporary (Part 3)
+
+        Text("Models: Gemma 4 E2B by Google and Qwen3 0.6B by the Qwen team, both under the Apache License 2.0, run by LiteRT-LM (Apache-2.0). AI can make mistakes.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LocalModel.entries.forEach { m ->
+                Text("${m.label} source", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable { open(m.licenceUrl) }.padding(vertical = 6.dp))
             }
         }
-        busy?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime) }
-        // Gemma licence notice (required when the app ships Gemma).
-        Text(
-            "This app can download Gemma, an open model by Google. Gemma is provided under and subject to the Gemma Terms of Use, and its use is subject to the Gemma Prohibited Use Policy.",
-            style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Gemma Terms of Use", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable { open("https://gemma.ai/resources/terms") }.padding(vertical = 6.dp))
-            Text("Prohibited Use Policy", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, modifier = Modifier.clickable { open("https://gemma.ai/resources/prohibited-use") }.padding(vertical = 6.dp))
-        }
     }
+}
+
+/**
+ * The Trainer's one-time offer: the suggested model with its size and a Download button that
+ * asks first. Weak phones aren't offered anything.
+ */
+@Composable
+fun AiDownloadOffer(onDone: () -> Unit) {
+    val ai = LocalContext.current.appContainer.ai
+    val rec = remember { ai.recommend() }
+    val m = rec.model
+    if (m == null) {
+        Text("This phone works best with the built-in messages.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+        return
+    }
+    rec.reasons.lastOrNull()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted) }
+    ModelRow(m, rec, onChanged = { if (ai.files.ready(m)) onDone() })
 }
 
 /**

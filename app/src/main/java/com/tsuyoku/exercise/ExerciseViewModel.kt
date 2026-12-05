@@ -17,6 +17,7 @@ import com.tsuyoku.data.WorkoutSession
 import com.tsuyoku.muscleup.MuscleUpTracker
 import com.tsuyoku.pullup.PullUpTracker
 import com.tsuyoku.pushup.PushUpTracker
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -593,7 +594,14 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         fps = if (fps == 0.0) instant else fps * 0.9 + instant * 0.1
     }
 
+    // Part 3: the local AI never runs while the camera is open, and its memory is freed now.
+    init {
+        com.tsuyoku.trainer.AiCoach.cameraOpened()
+        viewModelScope.launch { runCatching { app.appContainer.ai.release() } }
+    }
+
     override fun onCleared() {
+        com.tsuyoku.trainer.AiCoach.cameraClosed()
         // Leaving the screen saves the set; queued before shutdown so it runs after pending frames.
         // While recording, the recording's finish callback saves it instead, with the video.
         onTracker { if (!recordingInProgress) saveCurrentSet() }

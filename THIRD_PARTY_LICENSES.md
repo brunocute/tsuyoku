@@ -4,7 +4,7 @@ Tsuyoku is built with the open source and Google libraries, data and assets belo
 
 ## Not code
 
-- **Gemma** (the optional on-phone AI coach model, downloaded from Google Play as an asset pack, never bundled in the base app). Gemma is provided under and subject to the Gemma Terms of Use found at gemma.ai/resources/terms. Use of Gemma is also subject to the Gemma Prohibited Use Policy at gemma.ai/resources/prohibited-use. Source: https://gemma.ai/resources/terms (formerly ai.google.dev/gemma/terms).
+- **AI models** (optional, downloaded only when you tap Download, never bundled in the app): **Gemma 4 E2B** by Google, Apache License 2.0, from https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm ; **Qwen3 0.6B** (int4, thinking off) by the Qwen team at Alibaba, Apache License 2.0, converted for LiteRT-LM by litert-community, from https://huggingface.co/litert-community/Qwen3-0.6B-int4 . Each download is checked against its published SHA-256 before use.
 - **Map data**: © OpenStreetMap contributors, available under the Open Database License (ODbL), https://www.openstreetmap.org/copyright. Tiles and styles from OpenFreeMap (https://openfreemap.org, no key, MIT-licensed project) using the OpenMapTiles schema (© OpenMapTiles). Credited on the live map (MapLibre's attribution button) and on the finish animation.
 - **Space Grotesk** font: Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk), SIL Open Font License 1.1. Full text at the end of Settings > Licences (app/src/main/assets/licenses/SpaceGrotesk-OFL.txt).
 - **Weather**: data from WeatherAPI.com, credited on Home ("Weather by WeatherAPI.com").
@@ -33,9 +33,9 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.camera:camera-lifecycle:1.4.1
 - androidx.camera:camera-video:1.4.1
 - androidx.camera:camera-view:1.4.1
-- androidx.collection:collection-jvm:1.4.4
-- androidx.collection:collection-ktx:1.4.4
-- androidx.collection:collection:1.4.4
+- androidx.collection:collection-jvm:1.5.0
+- androidx.collection:collection-ktx:1.5.0
+- androidx.collection:collection:1.5.0
 - androidx.compose.animation:animation-android:1.7.6
 - androidx.compose.animation:animation-core-android:1.7.6
 - androidx.compose.animation:animation-core:1.7.6
@@ -50,28 +50,31 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.compose.material:material-icons-core:1.7.6
 - androidx.compose.material:material-ripple-android:1.7.6
 - androidx.compose.material:material-ripple:1.7.6
-- androidx.compose.runtime:runtime-android:1.7.6
-- androidx.compose.runtime:runtime-saveable-android:1.7.6
-- androidx.compose.runtime:runtime-saveable:1.7.6
-- androidx.compose.runtime:runtime:1.7.6
-- androidx.compose.ui:ui-android:1.7.6
-- androidx.compose.ui:ui-geometry-android:1.7.6
-- androidx.compose.ui:ui-geometry:1.7.6
-- androidx.compose.ui:ui-graphics-android:1.7.6
-- androidx.compose.ui:ui-graphics:1.7.6
-- androidx.compose.ui:ui-text-android:1.7.6
-- androidx.compose.ui:ui-text:1.7.6
-- androidx.compose.ui:ui-tooling-preview-android:1.7.6
-- androidx.compose.ui:ui-tooling-preview:1.7.6
-- androidx.compose.ui:ui-unit-android:1.7.6
-- androidx.compose.ui:ui-unit:1.7.6
-- androidx.compose.ui:ui-util-android:1.7.6
-- androidx.compose.ui:ui-util:1.7.6
-- androidx.compose.ui:ui:1.7.6
+- androidx.compose.runtime:runtime-android:1.9.0
+- androidx.compose.runtime:runtime-annotation-android:1.9.0
+- androidx.compose.runtime:runtime-annotation:1.9.0
+- androidx.compose.runtime:runtime-saveable-android:1.9.0
+- androidx.compose.runtime:runtime-saveable:1.9.0
+- androidx.compose.runtime:runtime:1.9.0
+- androidx.compose.ui:ui-android:1.9.0
+- androidx.compose.ui:ui-geometry-android:1.9.0
+- androidx.compose.ui:ui-geometry:1.9.0
+- androidx.compose.ui:ui-graphics-android:1.9.0
+- androidx.compose.ui:ui-graphics:1.9.0
+- androidx.compose.ui:ui-text-android:1.9.0
+- androidx.compose.ui:ui-text:1.9.0
+- androidx.compose.ui:ui-tooling-preview-android:1.9.0
+- androidx.compose.ui:ui-tooling-preview:1.9.0
+- androidx.compose.ui:ui-unit-android:1.9.0
+- androidx.compose.ui:ui-unit:1.9.0
+- androidx.compose.ui:ui-util-android:1.9.0
+- androidx.compose.ui:ui-util:1.9.0
+- androidx.compose.ui:ui:1.9.0
 - androidx.concurrent:concurrent-futures-ktx:1.2.0
 - androidx.concurrent:concurrent-futures:1.2.0
 - androidx.core:core-ktx:1.15.0
 - androidx.core:core-remoteviews:1.1.0
+- androidx.core:core-viewtree:1.0.0
 - androidx.core:core:1.15.0
 - androidx.credentials:credentials-play-services-auth:1.5.0
 - androidx.credentials:credentials:1.5.0
@@ -83,8 +86,8 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.datastore:datastore-preferences:1.0.0
 - androidx.datastore:datastore:1.0.0
 - androidx.drawerlayout:drawerlayout:1.0.0
-- androidx.emoji2:emoji2-views-helper:1.3.0
-- androidx.emoji2:emoji2:1.3.0
+- androidx.emoji2:emoji2-views-helper:1.4.0
+- androidx.emoji2:emoji2:1.4.0
 - androidx.exifinterface:exifinterface:1.3.2
 - androidx.fragment:fragment:1.8.2
 - androidx.glance:glance-appwidget-proto:1.1.1
@@ -94,26 +97,27 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.health.connect:connect-client-proto:1.1.0
 - androidx.health.connect:connect-client:1.1.0
 - androidx.interpolator:interpolator:1.0.0
-- androidx.lifecycle:lifecycle-common-java8:2.8.7
-- androidx.lifecycle:lifecycle-common-jvm:2.8.7
-- androidx.lifecycle:lifecycle-common:2.8.7
-- androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.7
-- androidx.lifecycle:lifecycle-livedata-core:2.8.7
-- androidx.lifecycle:lifecycle-livedata:2.8.7
-- androidx.lifecycle:lifecycle-process:2.8.7
-- androidx.lifecycle:lifecycle-runtime-android:2.8.7
-- androidx.lifecycle:lifecycle-runtime-compose-android:2.8.7
-- androidx.lifecycle:lifecycle-runtime-compose:2.8.7
-- androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.7
-- androidx.lifecycle:lifecycle-runtime-ktx:2.8.7
-- androidx.lifecycle:lifecycle-runtime:2.8.7
-- androidx.lifecycle:lifecycle-service:2.8.7
-- androidx.lifecycle:lifecycle-viewmodel-android:2.8.7
-- androidx.lifecycle:lifecycle-viewmodel-compose-android:2.8.7
-- androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7
-- androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7
-- androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.7
-- androidx.lifecycle:lifecycle-viewmodel:2.8.7
+- androidx.lifecycle:lifecycle-common-java8:2.10.0
+- androidx.lifecycle:lifecycle-common-jvm:2.10.0
+- androidx.lifecycle:lifecycle-common:2.10.0
+- androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0
+- androidx.lifecycle:lifecycle-livedata-core:2.10.0
+- androidx.lifecycle:lifecycle-livedata:2.10.0
+- androidx.lifecycle:lifecycle-process:2.10.0
+- androidx.lifecycle:lifecycle-runtime-android:2.10.0
+- androidx.lifecycle:lifecycle-runtime-compose-android:2.10.0
+- androidx.lifecycle:lifecycle-runtime-compose:2.10.0
+- androidx.lifecycle:lifecycle-runtime-ktx-android:2.10.0
+- androidx.lifecycle:lifecycle-runtime-ktx:2.10.0
+- androidx.lifecycle:lifecycle-runtime:2.10.0
+- androidx.lifecycle:lifecycle-service:2.10.0
+- androidx.lifecycle:lifecycle-viewmodel-android:2.10.0
+- androidx.lifecycle:lifecycle-viewmodel-compose-android:2.10.0
+- androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0
+- androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0
+- androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0
+- androidx.lifecycle:lifecycle-viewmodel-savedstate:2.10.0
+- androidx.lifecycle:lifecycle-viewmodel:2.10.0
 - androidx.loader:loader:1.0.0
 - androidx.localbroadcastmanager:localbroadcastmanager:1.0.0
 - androidx.navigation:navigation-common-ktx:2.8.5
@@ -127,8 +131,11 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.room:room-common:2.7.0
 - androidx.room:room-runtime-android:2.7.0
 - androidx.room:room-runtime:2.7.0
-- androidx.savedstate:savedstate-ktx:1.2.1
-- androidx.savedstate:savedstate:1.2.1
+- androidx.savedstate:savedstate-android:1.4.0
+- androidx.savedstate:savedstate-compose-android:1.4.0
+- androidx.savedstate:savedstate-compose:1.4.0
+- androidx.savedstate:savedstate-ktx:1.4.0
+- androidx.savedstate:savedstate:1.4.0
 - androidx.sqlite:sqlite-android:2.5.0
 - androidx.sqlite:sqlite-framework-android:2.5.0
 - androidx.sqlite:sqlite-framework:2.5.0
@@ -143,14 +150,18 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.work:work-multiprocess:2.11.2
 - androidx.work:work-runtime-ktx:2.11.2
 - androidx.work:work-runtime:2.11.2
+- com.google.ai.edge.litert:litert-api:2.4.1
+- com.google.ai.edge.litert:litert-gpu:2.4.1
+- com.google.ai.edge.litert:litert:2.4.1
+- com.google.ai.edge.litertlm:litertlm-android:0.19.1
 - com.google.android.datatransport:transport-api:2.2.1
 - com.google.android.datatransport:transport-backend-cct:2.3.3
 - com.google.android.datatransport:transport-runtime:2.2.6
 - com.google.android:annotations:4.1.1.4
 - com.google.auto.value:auto-value-annotations:1.6.3
 - com.google.code.findbugs:jsr305:3.0.2
-- com.google.code.gson:gson:2.10.1
-- com.google.errorprone:error_prone_annotations:2.26.0
+- com.google.code.gson:gson:2.14.0
+- com.google.errorprone:error_prone_annotations:2.48.0
 - com.google.firebase:firebase-annotations:16.2.0
 - com.google.firebase:firebase-appcheck-interop:17.0.0
 - com.google.firebase:firebase-common-ktx:21.0.0
@@ -161,9 +172,9 @@ https://www.apache.org/licenses/LICENSE-2.0
 - com.google.firebase:firebase-encoders:17.0.0
 - com.google.firebase:firebase-firestore:25.1.4
 - com.google.firebase:protolite-well-known-types:18.0.1
-- com.google.guava:failureaccess:1.0.1
-- com.google.guava:guava:32.1.3-android
-- com.google.mediapipe:tasks-genai:0.10.27
+- com.google.guava:failureaccess:1.0.3
+- com.google.guava:guava:33.5.0-android
+- com.google.j2objc:j2objc-annotations:3.1
 - com.jakewharton.timber:timber:5.0.1
 - com.squareup.okhttp3:okhttp:4.12.0
 - com.squareup.okio:okio-jvm:3.6.0
@@ -178,15 +189,16 @@ https://www.apache.org/licenses/LICENSE-2.0
 - io.grpc:grpc-util:1.62.2
 - io.perfmark:perfmark-api:0.26.0
 - javax.inject:javax.inject:1
-- org.jetbrains.kotlin:kotlin-stdlib-common:2.1.20
+- org.jetbrains.kotlin:kotlin-reflect:2.4.0
+- org.jetbrains.kotlin:kotlin-stdlib-common:2.4.0
 - org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10
 - org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10
-- org.jetbrains.kotlin:kotlin-stdlib:2.1.20
-- org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0
-- org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0
-- org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0
-- org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.9.0
-- org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0
+- org.jetbrains.kotlin:kotlin-stdlib:2.4.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.11.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0
 - org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3
 - org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3
 - org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.7.3
@@ -235,13 +247,13 @@ https://opensource.org/licenses/BSD-3-Clause
 
 - androidx.glance:glance-appwidget-external-protobuf:1.1.1
 - androidx.health.connect:connect-client-external-protobuf:1.1.0
-- com.google.protobuf:protobuf-javalite:4.26.1
+- com.google.protobuf:protobuf-javalite:3.25.5
 
 ### Play Core Software Development Kit Terms of Service
 
 https://developer.android.com/guide/playcore/license
 
-- com.google.android.play:asset-delivery-ktx:2.3.0
+- com.google.android.play:ai-delivery:0.1.1-alpha01
 - com.google.android.play:asset-delivery:2.3.0
 - com.google.android.play:core-common:2.0.4
 
@@ -252,18 +264,17 @@ https://opensource.org/licenses/BSD-2-Clause
 - org.maplibre.gl:android-sdk:11.13.5
 - org.maplibre.gl:maplibre-android-gestures:0.0.4
 
-### MIT License
-
-https://opensource.org/licenses/MIT
-
-- org.checkerframework:checker-qual:3.37.0
-- org.codehaus.mojo:animal-sniffer-annotations:1.23
-
 ### Apache License 2.0, and BSD (libyuv, bundled)
 
 https://www.apache.org/licenses/LICENSE-2.0 and https://chromium.googlesource.com/libyuv/libyuv/+/refs/heads/main/LICENSE
 
 - androidx.camera:camera-core:1.4.1
+
+### MIT License
+
+https://opensource.org/licenses/MIT
+
+- org.codehaus.mojo:animal-sniffer-annotations:1.23
 
 ### Play Integrity API Terms of Service
 

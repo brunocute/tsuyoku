@@ -22,4 +22,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Tsuyoku"
 include(":app")
-include(":gemma_pack")

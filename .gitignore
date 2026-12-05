@@ -29,5 +29,6 @@ keystore.properties
 # Kotlin compiler session data
 .kotlin/
 
-# Gemma model file (too big for git; see gemma_pack/README.md)
-gemma_pack/src/main/assets/gemma/model.task
+# Old Gemma 3 model file left on this PC (module removed in Part 3; safe to delete by hand)
+gemma_pack/
+*.litertlm

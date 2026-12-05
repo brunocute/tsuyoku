@@ -20,7 +20,6 @@ fun local(key: String): String = localProps.getProperty(key, "")
 android {
     namespace = "com.tsuyoku"
     // Gemma for the AI coach, downloaded by Play on demand (not in APKs).
-    assetPacks += listOf(":gemma_pack")
     compileSdk = 36
 
     defaultConfig {
@@ -62,13 +61,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 dependencies {
@@ -91,9 +91,9 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
-    // On-phone AI coach messages (item 22): local only, Gemma through MediaPipe LLM Inference.
-    implementation("com.google.mediapipe:tasks-genai:0.10.27")
-    implementation("com.google.android.play:asset-delivery-ktx:2.3.0")
+    // On-phone AI coach messages (Part 3): LiteRT-LM (Apache-2.0) runs Gemma 4 E2B or Qwen3 0.6B
+    // downloaded on request. Fully local; no cloud AI, no keys.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

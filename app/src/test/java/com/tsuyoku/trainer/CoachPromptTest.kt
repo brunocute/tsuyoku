@@ -15,7 +15,8 @@ class CoachPromptTest {
         assertTrue(facts.contains("Push-ups 3 sets of 11 reps"))
         assertTrue(facts.contains("last time: 10, 10, 10"))
         assertTrue(facts.contains("goes up a little"))
-        assertTrue(CoachPrompt.intro(facts).contains("Never invent numbers"))
+        assertTrue(CoachPrompt.STYLE.contains("Never invent numbers")) // sent as the system instruction
+        assertTrue(CoachPrompt.intro(facts).contains(facts))
         assertTrue(CoachPrompt.facts(CoachDay(emptyList(), true, "Rest day in your timetable."), Feel.TIRED, emptyMap()).startsWith("Today is a rest day"))
     }
 

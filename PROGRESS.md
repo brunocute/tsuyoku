@@ -1375,3 +1375,19 @@ Checklist: 1a done · 1b built, not verified on screen · 1c done (logic), dialo
 - [x] Stop always visible ("Stop flying" while waiting, Stop button in game). Teens: 3 min / 15 reps, adults 5 min / 40 reps, then it ends itself. Practice mode saves no set, so nothing counts toward bests or badges.
 - [x] Haptics on pass/bump/crash, local high score per mode, trail off with "remove animations".
 - Tests: TsuyoFlightTest (10). All 391 tests pass. Emulator: setup link, waiting text and tap game checked. Rep mode with a real body is not checked (the emulator camera sees no person).
+
+## New list, Part 3: local AI (built; real-model run blocked)
+- [x] Removed MediaPipe LLM Inference, the gemma_pack Play asset pack and Gemma 3 (Gemini Nano was already gone). The old Gemma 3 file on a phone isn't deleted automatically; Settings offers "Remove the old file". Your local gemma_pack/model.task on this PC is left in place (now gitignored).
+- [x] LiteRT-LM 0.19.1 (Apache-2.0). Not 0.20.x: it ships Java 25 classes that AGP 8.10 can't dex. Kotlin went from 2.0.21 to 2.3.21 to read the library; that also brings Compose runtime 1.9.0 in through dependencies (check the UI on the phone).
+- [x] Tiers chosen by code (DeviceCheck): ≥8 GB phones on Android 12+ get Gemma 4 E2B (2.6 GB), 4–6 GB phones Qwen3 0.6B int4 with thinking off (347 MB), 32-bit, low-RAM or <4 GB phones the built-in messages. The reasons are shown on screen. Not enough space drops to Qwen or blocks the download with a message.
+- [x] Downloads: size shown and confirmed first, Wi-Fi only unless allowed, WorkManager with a progress notification, Pause/Resume (HTTP Range), Cancel, SHA-256 check before use, Remove, Use this one (switch).
+- [x] Fallback: a crash while loading or writing (checked against Android's exit reason, so swiping the app away doesn't count), a failed load, or two slow replies (>15 s, 25 s cap) sets that model aside; GPU failure falls back to CPU. "Try again" undoes it.
+- [x] The model never runs while a camera screen is open, and its memory is freed there.
+- [x] Sources verified: litert-community on Hugging Face (Apache-2.0, not gated); sizes and SHA-256 sums come from the HF API, and the files I downloaded matched them.
+- [x] Auto find (temporary, AiAutoFind.kt, one line to remove): searches the app's folders, or a file you pick, matches by size and checksum and checks compatibility; otherwise it gives the suggestion. Shows searching, found, not found, failed and no space, with Retry and Cancel.
+- [x] 50 mock prompts: LocalAiTest checks the prompts carry only the code's numbers and the filter drops invented numbers, persona claims and long replies. All 403 tests pass.
+- [ ] BLOCKER: the real-model run (tools/ai-check, both models over the same 50 prompts) needs Java 21; this PC has only JDK 17. Install JDK 21, then run tools/ai-check (see its README). The models were downloaded to the session scratchpad and verified.
+- Emulator: AI settings show the suggestion, reasons and download buttons. The download, the model running and Auto find were not tested on the emulator or a phone.
+
+## Paused here to save usage (2026-12-05)
+Still to do: Part 4 (GPL-3.0 audit, LICENSE, history scan, README), remaining TONIGHT items 13–21, MORNING.md and the Nord 5 test list.
