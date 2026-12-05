@@ -332,6 +332,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 if (on) { com.tsuyoku.ui.components.Haptics.enabled = true; Haptics.tick(view) }
                 scope.launch { container.settings.update { it.copy(haptics = on) } }
             }
+            Text("Ghost races", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White, modifier = Modifier.padding(top = 6.dp))
+            Text("When you or the ghost take the lead, and at its finish. The screen and notification always show the race.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.tsuyoku.data.GhostAlert.entries.forEach { a ->
+                    ToggleButton(a.label, settings.ghostAlert == a, Modifier.weight(1f), description = "Ghost race alerts: ${a.label}") {
+                        scope.launch { container.settings.setGhostAlert(a) }
+                    }
+                }
+            }
             SwitchRow("Tsuyo", "The little lime character beside the rep ring. It only breathes and blinks, and never gets in the way.", settings.tsuyo) { on ->
                 scope.launch { container.settings.update { it.copy(tsuyo = on) } }
             }

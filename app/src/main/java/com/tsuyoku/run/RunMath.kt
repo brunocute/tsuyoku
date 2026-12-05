@@ -82,6 +82,9 @@ data class RunCheckpoint(
     val rawLogFile: String? = null,
     /** Walk, brisk walk or run (older checkpoints: run). */
     val kind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
+    /** Item 11: the activity being raced, and when you crossed its finish (active ms). */
+    val ghostId: String? = null,
+    val ghostFinishedAtMs: Long? = null,
 )
 
 /**

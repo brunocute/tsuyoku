@@ -74,6 +74,10 @@ data class RunSnapshot(
     val kind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
     /** A kind your recent speed clearly matches better, offered on screen (never switched without asking). */
     val suggestion: com.tsuyoku.data.ActivityKind? = null,
+    /** Item 11: the race against a past activity, if one was picked. */
+    val ghost: GhostStatus? = null,
+    /** The ghost's whole route, for the faint line on the map. */
+    val ghostRoute: List<List<RunPoint>> = emptyList(),
 )
 
 /** Process-wide holder so the screen can observe a run that the service owns. */
@@ -112,7 +116,7 @@ object RunFiles {
     }
 
     /** A saved run built from an interrupted run's checkpoint ("Save it"). */
-    fun runFrom(cp: RunCheckpoint, kcal: Double?): SavedRun = SavedRun(
+    fun runFrom(cp: RunCheckpoint, kcal: Double?, runs: List<SavedRun> = emptyList()): SavedRun = SavedRun(
         id = cp.runId,
         startedAtMs = cp.startedAtWallMs,
         endedAtMs = cp.savedAtWallMs,
@@ -124,6 +128,10 @@ object RunFiles {
         kcal = kcal,
         rawLogFile = cp.rawLogFile,
         kind = cp.kind,
+        ghostOf = cp.ghostId,
+        ghostResultS = cp.ghostFinishedAtMs?.let { at ->
+            runs.firstOrNull { it.id == cp.ghostId }?.let { GhostRace(Ghost(it)).resultFor(at) }
+        },
     )
 }
 
@@ -163,6 +171,10 @@ class RunService : Service(), LocationListener {
     private var kind = com.tsuyoku.data.ActivityKind.RUN
     /** Suggestions you turned down, not offered again during this recording. */
     private val declined = mutableSetOf<com.tsuyoku.data.ActivityKind>()
+    private var race: GhostRace? = null
+    private var pendingGhost: String? = null
+    private var ghostStatus: GhostStatus? = null
+    private var speaker: com.tsuyoku.exercise.RepSpeaker? = null
 
     private val session get() = appContainer.runSession
     private val locationManager get() = getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -176,6 +188,7 @@ class RunService : Service(), LocationListener {
                     kind = intent.getStringExtra(EXTRA_KIND)?.let { k -> com.tsuyoku.data.ActivityKind.entries.firstOrNull { it.name == k } }
                         ?: com.tsuyoku.data.ActivityKind.RUN
                     declined.clear()
+                    pendingGhost = intent.getStringExtra(EXTRA_GHOST)
                 }
                 start(resumeFrom = null)
             }
@@ -219,13 +232,18 @@ class RunService : Service(), LocationListener {
             startedAtWallMs = resumeFrom.startedAtWallMs
             restored = true
             log = GpsLog.Writer(RunFiles.log(this, resumeFrom.rawLogFile ?: "$runId.csv"))
+            race = ghostFor(resumeFrom.ghostId)?.also { it.restore(resumeFrom.ghostFinishedAtMs) }
         } else {
             tracker = RunTracker().also { it.start(now()) }
             runId = UUID.randomUUID().toString()
             startedAtWallMs = System.currentTimeMillis()
             restored = false
             log = GpsLog.Writer(RunFiles.log(this, "$runId.csv"))
+            race = ghostFor(pendingGhost)
         }
+        pendingGhost = null
+        ghostStatus = null
+        if (race != null && appContainer.settings.value.ghostAlert == com.tsuyoku.data.GhostAlert.VOICE) speaker = com.tsuyoku.exercise.RepSpeaker(this)
         error = null
         gpsOn = runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(true)
         if (!gpsOn) error = GPS_OFF
@@ -254,7 +272,7 @@ class RunService : Service(), LocationListener {
             // Nothing running in this process (e.g. the notification outlived it): save any checkpoint.
             RunFiles.readCheckpoint(this)?.let { cp ->
                 val container = appContainer
-                container.appScope.launch { container.runs.add(RunFiles.runFrom(cp, RunCalories.forCheckpoint(cp, container.profile.value))) }
+                container.appScope.launch { container.runs.add(RunFiles.runFrom(cp, RunCalories.forCheckpoint(cp, container.profile.value), container.runs.log.value.runs)) }
                 io.execute { RunFiles.clearCheckpoint(this) }
             }
             stopEverything()
@@ -273,6 +291,8 @@ class RunService : Service(), LocationListener {
             kcal = kcalFor(t),
             rawLogFile = log?.file?.name,
             kind = kind,
+            ghostOf = race?.ghost?.run?.id,
+            ghostResultS = ghostStatus?.resultS,
         )
         val container = appContainer
         container.appScope.launch { container.runs.add(run) }
@@ -288,6 +308,8 @@ class RunService : Service(), LocationListener {
         getSystemService(NotificationManager::class.java).cancel(LOCK_NOTIFICATION_ID)
         runCatching { locationManager.removeUpdates(this) }
         tracker = null
+        race = null
+        speaker?.shutdown(); speaker = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -339,11 +361,43 @@ class RunService : Service(), LocationListener {
         return com.tsuyoku.data.ActivitySuggest.suggest(kind, t.recentSpeedMps(), t.movingMs)?.takeIf { it !in declined }
     }
 
+    private fun ghostFor(id: String?): GhostRace? {
+        val run = id?.let { i -> appContainer.runs.log.value.runs.firstOrNull { it.id == i } } ?: return null
+        return Ghost(run).takeIf { it.usable }?.let { GhostRace(it) }
+    }
+
+    /** Moves the race on; a lead change buzzes or speaks, as chosen in Settings. */
+    private fun updateGhost(t: RunTracker, n: Long, smoothed: RunPoint?) {
+        val r = race ?: return
+        // Only while running: a paused clock isn't racing, and the ghost waits too.
+        if (t.state != RunState.RUNNING && ghostStatus != null) return
+        val before = ghostStatus?.resultS
+        val st = r.update(t.activeDurationMs(n), GhostRace.routeLength(t.segments), smoothed)
+        ghostStatus = st
+        val finishedNow = before == null && st.resultS != null
+        if (r.leadChange == 0 && !finishedNow) return
+        when (appContainer.settings.value.ghostAlert) {
+            com.tsuyoku.data.GhostAlert.OFF -> Unit
+            com.tsuyoku.data.GhostAlert.BUZZ -> buzz(if (finishedNow) longArrayOf(0, 120, 90, 120, 90, 240) else if (r.leadChange > 0) longArrayOf(0, 80, 70, 80) else longArrayOf(0, 260))
+            // Made on first use too, so switching to Voice mid-race works (it's ready from the next alert).
+            com.tsuyoku.data.GhostAlert.VOICE -> (speaker ?: com.tsuyoku.exercise.RepSpeaker(this).also { speaker = it }).speak(
+                if (finishedNow) st.line() else if (r.leadChange > 0) "You've passed the ghost" else "The ghost is ahead"
+            )
+        }
+    }
+
+    private fun buzz(pattern: LongArray) {
+        val v = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+            else @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
+        runCatching { v?.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1)) }
+    }
+
     private fun publish(savedRunId: String? = null) {
         val t = tracker ?: return
         val n = now()
         val age = lastRawFixMs?.let { n - it }
         val smoothed = t.position?.let { RunPoint(it.lat, it.lon, 0L) }
+        if (savedRunId == null) updateGhost(t, n, smoothed)
         session.mutable.value = RunSnapshot(
             state = t.state,
             activeMs = t.activeDurationMs(n),
@@ -368,6 +422,8 @@ class RunService : Service(), LocationListener {
             savedRunId = savedRunId,
             kind = kind,
             suggestion = if (savedRunId == null) suggestionNow() else null,
+            ghost = ghostStatus,
+            ghostRoute = race?.ghost?.route ?: emptyList(),
         )
     }
 
@@ -376,7 +432,7 @@ class RunService : Service(), LocationListener {
         val n = now()
         if (!force && n - lastCheckpointMs < 5_000) return
         lastCheckpointMs = n
-        val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), n, log?.file?.name).copy(kind = kind)
+        val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), n, log?.file?.name).copy(kind = kind, ghostId = race?.ghost?.run?.id, ghostFinishedAtMs = race?.finishedAtMs)
         io.execute { RunFiles.writeCheckpoint(this@RunService, cp) }
     }
 
@@ -477,7 +533,7 @@ class RunService : Service(), LocationListener {
         val now = RunMath.formatPace(snap.currentPace)
         val text = "${RunMath.formatKm(snap.distanceM)} km   ${formatDuration(snap.activeMs)}   $now /km now"
         val big = "$text\nAverage ${RunMath.formatPace(snap.averagePace)} ${com.tsuyoku.data.Units.paceUnit}" +
-            (snap.kcal?.let { "   about ${it.toInt()} kcal" } ?: "") + "\n${snap.error ?: snap.quality}"
+            (snap.kcal?.let { "   about ${it.toInt()} kcal" } ?: "") + (snap.ghost?.let { "\n${it.line()}" } ?: "") + "\n${snap.error ?: snap.quality}"
         // Public: these stats (no location) show in full on the lock screen.
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_run)
@@ -510,7 +566,7 @@ class RunService : Service(), LocationListener {
     override fun onDestroy() {
         // Killed or stopped: a run still in progress keeps its checkpoint for resume/save.
         tracker?.let { t ->
-            val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), now(), log?.file?.name).copy(kind = kind)
+            val cp = t.checkpoint(runId, startedAtWallMs, System.currentTimeMillis(), now(), log?.file?.name).copy(kind = kind, ghostId = race?.ghost?.run?.id, ghostFinishedAtMs = race?.finishedAtMs)
             io.execute { RunFiles.writeCheckpoint(this, cp) }
         }
         io.shutdown()
@@ -530,15 +586,18 @@ class RunService : Service(), LocationListener {
         /** Keep the current kind: don't offer this suggestion again. */
         const val ACTION_KEEP_KIND = "com.tsuyoku.run.KEEP_KIND"
         const val EXTRA_KIND = "kind"
+        /** Item 11: id of a past walk or run to race. */
+        const val EXTRA_GHOST = "ghost"
         private const val CHANNEL_ID = "run"
         private const val NOTIFICATION_ID = 42
         const val LOCK_NOTIFICATION_ID = 43
         private const val LOCK_CHANNEL_ID = "run_lock"
         private const val GPS_OFF = "GPS was turned off. Turn location back on to keep tracking."
 
-        fun send(context: Context, action: String, kind: com.tsuyoku.data.ActivityKind? = null) {
+        fun send(context: Context, action: String, kind: com.tsuyoku.data.ActivityKind? = null, ghostId: String? = null) {
             val intent = Intent(context, RunService::class.java).setAction(action)
             kind?.let { intent.putExtra(EXTRA_KIND, it.name) }
+            ghostId?.let { intent.putExtra(EXTRA_GHOST, it) }
             if (action == ACTION_START || action == ACTION_RESUME_SAVED) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
         }
     }

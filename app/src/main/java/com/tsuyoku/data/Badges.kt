@@ -96,6 +96,7 @@ object Badges {
         listOf(3, 7, 30).forEachIndexed { i, d -> add(BadgeDef("streak_$d", "$d-day streak", "Be active $d days in a row. Rest days in your timetable don't break it.", BadgeKind.STREAK, tiers[i])) }
         listOf(3, 7, 30).forEachIndexed { i, d -> add(BadgeDef("water_$d", "Water, $d days", "Reach your water goal $d days in a row.", BadgeKind.WATER, tiers[i])) }
         add(BadgeDef("early_bird", "Early bird", "Start a workout, walk or run before 7 am.", BadgeKind.TIME, BadgeTier.SILVER))
+        add(BadgeDef("ghost_beaten", "Ghostbuster", "Race the ghost of a past walk or run, and beat it.", BadgeKind.TIME, BadgeTier.SILVER))
         add(BadgeDef("secret_hundred", "Exactly 100", "Exactly 100 reps of one exercise in a day.", BadgeKind.SECRET, BadgeTier.GOLD, secret = true))
         add(BadgeDef("secret_weekend", "Weekend warrior", "Be active on both days of one weekend.", BadgeKind.SECRET, BadgeTier.SILVER, secret = true))
         add(BadgeDef("secret_new_year", "First of the year", "Be active on 1 January.", BadgeKind.SECRET, BadgeTier.GOLD, secret = true))
@@ -189,6 +190,11 @@ object Badges {
         // Early bird: started before 7 am (sets and GPS activities).
         val early = (gen.map { it.startedAtMs } + runs.map { it.startedAtMs }).sorted().firstOrNull { java.time.Instant.ofEpochMilli(it).atZone(z).hour < 7 }
         put("early_bird", early?.let { day(it) }, early?.let { "Started at ${java.time.Instant.ofEpochMilli(it).atZone(z).toLocalTime().withSecond(0).withNano(0)}." } ?: "", if (early != null) 1 else 0, 1)
+
+        // Item 11: beat a ghost (any recording with a positive race result; not only "reliable" ones,
+        // the race is its own measure).
+        val ghost = input.runs.filter { (it.ghostResultS ?: 0) > 0 }.minByOrNull { it.startedAtMs }
+        put("ghost_beaten", ghost?.let { day(it.startedAtMs) }, ghost?.let { "Beat your ghost by ${if (it.ghostResultS!! >= 60) "${it.ghostResultS / 60}:%02d".format(it.ghostResultS % 60) else "${it.ghostResultS} s"}." } ?: "", if (ghost != null) 1 else 0, 1)
 
         // Secrets.
         val hundred = gen.groupBy { day(it.startedAtMs) to it.type }.entries.filter { (k, v) -> k.second.measure == Measure.REPS && v.sumOf { it.reps } == 100 }.minByOrNull { it.key.first }

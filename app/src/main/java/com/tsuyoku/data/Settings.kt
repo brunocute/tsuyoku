@@ -88,11 +88,17 @@ data class AppSettings(
     val waterAmountMl: Int = 250,
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
     val haptics: Boolean = true,
+    /** Item 11: how a lead change in a ghost race is told (the screen always shows it). */
+    val ghostAlert: GhostAlert = GhostAlert.BUZZ,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
     }
 }
+
+/** Item 11: off, a short buzz, or a spoken line when you or the ghost take the lead. */
+@Serializable
+enum class GhostAlert(val label: String) { OFF("Off"), BUZZ("Buzz"), VOICE("Voice") }
 
 class SettingsRepository(private val store: JsonStore<AppSettings>) {
     val state: StateFlow<AppSettings> = store.data
@@ -131,6 +137,8 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun dismissAccountOffer() = update { it.copy(accountOfferSeen = true) }
 
     suspend fun setBackupRoutes(on: Boolean) = update { it.copy(backupRoutes = on) }
+
+    suspend fun setGhostAlert(a: GhostAlert) = update { it.copy(ghostAlert = a) }
 
     suspend fun setUnits(u: UnitSystem) = update { it.copy(units = u) }
 

@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,6 +139,9 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
     var lastFollowMode by rememberSaveable { mutableStateOf(CameraMode.FOLLOW) }
     var recenterTick by remember { mutableIntStateOf(0) }
     var waitingMessage by remember { mutableStateOf(false) }
+    // Item 11: a past walk or run to race, picked before starting.
+    var ghostId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickGhost by remember { mutableStateOf(false) }
 
     val active = snapshot.state == RunState.RUNNING || snapshot.state == RunState.PAUSED
     // Before a run, the screen listens for location itself (the service only runs during a run).
@@ -153,7 +157,8 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
         selected = null
         showMapWhileRunning = false
         if (settings.lastActivityKind != kind) scope0(container) { container.settings.update { it.copy(lastActivityKind = kind) } }
-        RunService.send(context, RunService.ACTION_START, kind)
+        RunService.send(context, RunService.ACTION_START, kind, ghostId = ghostId?.takeIf { id -> runs.runs.any { it.id == id } })
+        ghostId = null
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -241,7 +246,9 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (selectedRun != null) {
-                    SavedRunDetail(selectedRun, profile, onClose = { selected = null }, onExport = { exportLog(context, selectedRun) }, onReplay = {
+                    SavedRunDetail(selectedRun, profile, runs.runs, canRace = !active && Ghost(selectedRun).usable, onRace = {
+                        ghostId = selectedRun.id; selected = null
+                    }, onClose = { selected = null }, onExport = { exportLog(context, selectedRun) }, onReplay = {
                         com.tsuyoku.ui.finish.FinishShow.requests.value = com.tsuyoku.ui.finish.FinishShow.Request(
                             selectedRun, com.tsuyoku.run.FinishLines.pick(selectedRun, runs.runs), replay = true,
                         )
@@ -260,6 +267,9 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                 } else {
                     LiveStats(snapshot, debug, onToggleDebug = { debug = !debug })
                     if (!active) KindPicker(kind, onPick = ::pickKind)
+                    if (!active) GhostChoice(runs.runs.firstOrNull { it.id == ghostId }, hasAny = runs.runs.any { Ghost(it).usable },
+                        onPick = { pickGhost = true }, onClear = { ghostId = null })
+                    snapshot.ghost?.takeIf { active || snapshot.state == RunState.FINISHED }?.let { GhostBanner(it) }
                     snapshot.suggestion?.takeIf { active }?.let { SuggestKind(snapshot.kind, it, context) }
                     Controls(snapshot, kind, onStart = ::startRun, onShowStats = { showMapWhileRunning = false }, context = context)
                     if (snapshot.state == RunState.FINISHED) {
@@ -276,7 +286,7 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                         onResumeSaved = { RunService.send(context, RunService.ACTION_RESUME_SAVED); checkpoint = null },
                         onSaveSaved = {
                             checkpoint?.let { cp ->
-                                scope.launch { container.runs.add(RunFiles.runFrom(cp, RunCalories.forCheckpoint(cp, profile))) }
+                                scope.launch { container.runs.add(RunFiles.runFrom(cp, RunCalories.forCheckpoint(cp, profile), container.runs.log.value.runs)) }
                                 RunFiles.clearCheckpoint(context)
                             }
                             checkpoint = null
@@ -306,6 +316,12 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                 bottomPaddingPx = with(density) { peek.roundToPx() },
                 recenterTick = recenterTick,
                 modifier = Modifier.fillMaxSize(),
+                ghostRoute = when {
+                    selectedRun != null -> emptyList()
+                    active -> snapshot.ghostRoute
+                    else -> runs.runs.firstOrNull { it.id == ghostId }?.segments ?: emptyList()
+                },
+                ghostPosition = if (selectedRun == null && active) snapshot.ghost?.ghostPosition else null,
             )
             // Top bar over the map.
             Row(
@@ -337,6 +353,22 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
         }
     }
 
+    if (pickGhost) {
+        val here = position
+        val options = remember(runs.runs, here == null) { GhostRace.suggestions(runs.runs, here) }
+        TsuDialog(title = "Race a ghost", onDismiss = { pickGhost = false }, confirmText = "Cancel") {
+            Text(
+                "Pick a past walk or run. Its ghost sets off when you press Start and moves exactly as you did then; you see who's ahead as you go.",
+                style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle,
+            )
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.take(30).forEach { (r, away) ->
+                    GhostOption(r, away) { ghostId = r.id; pickGhost = false }
+                }
+            }
+        }
+    }
+
     if (confirmDiscard) {
         TsuDialog(
             title = "Discard the interrupted run?",
@@ -358,6 +390,76 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
 /** Fire-and-forget on the app scope (settings writes that should outlive this screen). */
 private fun scope0(container: com.tsuyoku.AppContainer, block: suspend () -> Unit) {
     container.appScope.launch { block() }
+}
+
+/** Item 11: "Race a ghost", or the one picked, with a way to drop it. */
+@Composable
+private fun GhostChoice(picked: SavedRun?, hasAny: Boolean, onPick: () -> Unit, onClear: () -> Unit) {
+    if (picked == null) {
+        if (!hasAny) return
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).background(TsuyokuColors.White.copy(alpha = 0.06f), Corners.Chip)
+                .clickable(role = Role.Button, onClick = onPick).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Race a ghost", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+            Text("a past walk or run", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        }
+        return
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).background(TsuyokuColors.Lime.copy(alpha = 0.14f), Corners.Chip)
+            .clickable(role = Role.Button, onClick = onPick).padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text("Racing your ghost", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.Lime)
+            Text(ghostSummary(picked), style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.BarIdle, maxLines = 1)
+        }
+        RoundIconButton(IconPaths.CLOSE, "Don't race a ghost", onClick = onClear)
+    }
+}
+
+private fun ghostSummary(r: SavedRun): String =
+    "${r.kind.label}, " + Instant.ofEpochMilli(r.startedAtMs).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) +
+        " · ${RunMath.formatKm(r.distanceM)} ${com.tsuyoku.data.Units.distUnit} in ${formatDuration(r.activeDurationMs)}"
+
+@Composable
+private fun GhostOption(r: SavedRun, away: Double?, onPick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().glass(Corners.Card).clickable(role = Role.Button, onClick = onPick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(ghostSummary(r), style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White)
+            r.ghostResultS?.let { s ->
+                Text(if (s >= 0) "You beat its own ghost by ${GhostRace.time(s)}" else "Its ghost was ${GhostRace.time(-s)} faster",
+                    style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            }
+        }
+        if (away != null && away <= GhostRace.NEARBY_M) {
+            Text("Starts here", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.Ink,
+                modifier = Modifier.padding(start = 8.dp).background(TsuyokuColors.Lime, Corners.Chip).padding(horizontal = 10.dp, vertical = 4.dp))
+        } else if (away != null) {
+            Text(if (away < 10_000) "${GhostRace.metres(away).let { if (away >= 1000) "${RunMath.formatKm(away)} ${com.tsuyoku.data.Units.distUnit}" else it }} away" else "far away",
+                style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.Muted, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** The race in one line, lime while you lead. */
+@Composable
+private fun GhostBanner(g: GhostStatus, big: Boolean = false) {
+    val winning = (g.resultS ?: 0) > 0 || (g.resultS == null && g.leader > 0)
+    val color by androidx.compose.animation.animateColorAsState(if (winning) TsuyokuColors.Lime else TsuyokuColors.White.copy(alpha = 0.9f), label = "ghost")
+    Row(
+        Modifier.fillMaxWidth().background(TsuyokuColors.White.copy(alpha = 0.06f), Corners.Card).padding(horizontal = 16.dp, vertical = if (big) 14.dp else 10.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).background(TsuyokuColors.White.copy(alpha = 0.7f), androidx.compose.foundation.shape.CircleShape))
+        Text(g.line(), style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, color = color, modifier = Modifier.padding(start = 12.dp))
+    }
 }
 
 /** Walk, brisk walk or run, chosen before starting. */
@@ -562,7 +664,10 @@ private fun SavedRunRow(run: SavedRun, profile: com.tsuyoku.data.Profile, onOpen
 }
 
 @Composable
-private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onClose: () -> Unit, onExport: () -> Unit, onReplay: () -> Unit, onDelete: () -> Unit) {
+private fun SavedRunDetail(
+    run: SavedRun, profile: com.tsuyoku.data.Profile, all: List<SavedRun>, canRace: Boolean, onRace: () -> Unit,
+    onClose: () -> Unit, onExport: () -> Unit, onReplay: () -> Unit, onDelete: () -> Unit,
+) {
     var confirm by remember { mutableStateOf(false) }
     val openShare = com.tsuyoku.share.LocalOpenShare.current
     val kcal = run.kcal ?: Calories.forDay(com.tsuyoku.data.WorkoutStats.localDate(run.startedAtMs), profile, listOf(run), emptyList(), 0)?.runs
@@ -586,6 +691,20 @@ private fun SavedRunDetail(run: SavedRun, profile: com.tsuyoku.data.Profile, onC
         kcal?.let { Calories.format(it) + " active, from GPS speed" } ?: "Add your details in Settings to see calories.",
         style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle,
     )
+    run.ghostOf?.let { gid ->
+        val of = all.firstOrNull { it.id == gid }
+        val r = run.ghostResultS
+        Text(
+            when {
+                r == null -> "Raced a ghost" + (of?.let { " (${ghostSummary(it)})" } ?: "") + " but stopped before its finish."
+                r > 0 -> "Beat the ghost by ${GhostRace.time(r)}" + (of?.let { " · ${ghostSummary(it)}" } ?: "")
+                r < 0 -> "The ghost was ${GhostRace.time(-r)} faster" + (of?.let { " · ${ghostSummary(it)}" } ?: "")
+                else -> "Dead heat with the ghost" + (of?.let { " · ${ghostSummary(it)}" } ?: "")
+            },
+            style = MaterialTheme.typography.bodyMedium, color = if ((r ?: 0) > 0) TsuyokuColors.Lime else TsuyokuColors.White,
+        )
+    }
+    if (canRace) SecondaryButton("Race this ${run.kind.noun}'s ghost", onClick = onRace, modifier = Modifier.fillMaxWidth(), height = 48.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton("Share", onClick = { openShare(com.tsuyoku.share.ShareRoutes.run(run.id)) }, modifier = Modifier.weight(1f), height = 48.dp)
         SecondaryButton("Replay finish", onClick = onReplay, modifier = Modifier.weight(1f), height = 48.dp)
@@ -637,6 +756,7 @@ private fun RunningStats(s: RunSnapshot, profileMissing: Boolean, onShowMap: () 
                 modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFFFB4A8), Corners.Card).padding(horizontal = 16.dp, vertical = 12.dp))
         }
         s.suggestion?.let { SuggestKind(s.kind, it, context) }
+        s.ghost?.let { GhostBanner(it, big = true) }
         Spacer(Modifier.weight(0.3f))
         BigStat(RunMath.formatPace(s.currentPace), "min per ${com.tsuyoku.data.Units.distUnit} now")
         BigStat(RunMath.formatKm(s.distanceM), com.tsuyoku.data.Units.distUnit)

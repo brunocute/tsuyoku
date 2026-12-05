@@ -24,6 +24,10 @@ data class SavedRun(
     val rawLogFile: String? = null,
     /** Walk, brisk walk or run. Runs saved before kinds existed load as runs. */
     val kind: ActivityKind = ActivityKind.RUN,
+    /** Item 11: the past activity this one raced, if any. */
+    val ghostOf: String? = null,
+    /** Seconds you beat that ghost by (negative: it was faster); null if you didn't reach its finish. */
+    val ghostResultS: Long? = null,
 )
 
 @Serializable

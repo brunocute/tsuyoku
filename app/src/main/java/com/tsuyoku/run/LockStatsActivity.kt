@@ -166,6 +166,13 @@ private fun LockStats(onStopped: () -> Unit, onBack: () -> Unit) {
             Box(Modifier.weight(1f)) { Big(formatDuration(s.activeMs), "time", 44) }
             Box(Modifier.weight(1f)) { Big(s.kcal?.let { Calories.format(it).removePrefix("about ") } ?: "–", "active, estimate", 44) }
         }
+        s.ghost?.let { g ->
+            // Item 11: the race in one line, lime while you lead.
+            Text(
+                g.line(), style = MaterialTheme.typography.titleMedium, maxLines = 2,
+                color = if ((g.resultS ?: 0) > 0 || (g.resultS == null && g.leader > 0)) TsuyokuColors.Lime else TsuyokuColors.White,
+            )
+        }
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (s.state == RunState.RUNNING) {

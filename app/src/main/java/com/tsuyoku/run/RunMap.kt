@@ -55,6 +55,8 @@ const val MAP_ATTRIBUTION = "© OpenFreeMap © OpenMapTiles © OpenStreetMap con
 private const val ROUTE_SOURCE = "tsuyoku-route"
 private const val ME_SOURCE = "tsuyoku-me"
 private const val ACCURACY_SOURCE = "tsuyoku-accuracy"
+private const val GHOST_ROUTE_SOURCE = "tsuyoku-ghost-route"
+private const val GHOST_SOURCE = "tsuyoku-ghost"
 private const val FOLLOW_ZOOM = 16.5
 private const val FOLLOW_TILT = 55.0
 
@@ -79,6 +81,9 @@ fun RunMap(
     fitRoute: Boolean = false,
     bottomPaddingPx: Int = 0,
     recenterTick: Int = 0,
+    /** Item 11: the raced activity's route (faint) and where its ghost is now. */
+    ghostRoute: List<List<RunPoint>> = emptyList(),
+    ghostPosition: RunPoint? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -123,7 +128,20 @@ fun RunMap(
             m.cameraPosition = position?.let { CameraPosition.Builder().target(LatLng(it.lat, it.lon)).zoom(FOLLOW_ZOOM).build() }
                 ?: CameraPosition.Builder().target(LatLng(20.0, 0.0)).zoom(1.0).build()
             m.setStyle(Style.Builder().fromUri(MAP_STYLE_URL)) { s ->
+                s.addSource(GeoJsonSource(GHOST_ROUTE_SOURCE))
                 s.addSource(GeoJsonSource(ROUTE_SOURCE))
+                s.addSource(GeoJsonSource(GHOST_SOURCE))
+                // Under your own line: the ghost's route, faint and dashed.
+                s.addLayer(
+                    LineLayer("tsuyoku-ghost-line", GHOST_ROUTE_SOURCE).withProperties(
+                        PropertyFactory.lineColor(TsuyokuColors.White.toArgb()),
+                        PropertyFactory.lineOpacity(0.45f),
+                        PropertyFactory.lineWidth(4f),
+                        PropertyFactory.lineDasharray(arrayOf(1.5f, 1.5f)),
+                        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                    )
+                )
                 s.addSource(GeoJsonSource(ACCURACY_SOURCE))
                 s.addSource(GeoJsonSource(ME_SOURCE))
                 s.addLayer(
@@ -139,6 +157,16 @@ fun RunMap(
                         PropertyFactory.fillColor(TsuyokuColors.Blue.toArgb()),
                         PropertyFactory.fillOpacity(0.15f),
                         PropertyFactory.fillOutlineColor(TsuyokuColors.Blue.toArgb()),
+                    )
+                )
+                s.addLayer(
+                    CircleLayer("tsuyoku-ghost-dot", GHOST_SOURCE).withProperties(
+                        PropertyFactory.circleRadius(7f),
+                        PropertyFactory.circleColor(TsuyokuColors.White.toArgb()),
+                        PropertyFactory.circleOpacity(0.7f),
+                        PropertyFactory.circleStrokeColor(TsuyokuColors.Ink.toArgb()),
+                        PropertyFactory.circleStrokeWidth(2f),
+                        PropertyFactory.circleStrokeOpacity(0.7f),
                     )
                 )
                 s.addLayer(
@@ -171,6 +199,22 @@ fun RunMap(
         s.getSourceAs<GeoJsonSource>(ACCURACY_SOURCE)?.setGeoJson(
             if (position == null || accuracyM == null || fitRoute || accuracyM > 500f) FeatureCollection.fromFeatures(emptyList())
             else FeatureCollection.fromFeature(Feature.fromGeometry(circle(position, accuracyM.toDouble())))
+        )
+    }
+
+    LaunchedEffect(style, ghostRoute) {
+        val s = style ?: return@LaunchedEffect
+        val lines = ghostRoute.filter { it.size >= 2 }.map { seg -> seg.map { Point.fromLngLat(it.lon, it.lat) } }
+        s.getSourceAs<GeoJsonSource>(GHOST_ROUTE_SOURCE)?.setGeoJson(
+            if (lines.isEmpty()) FeatureCollection.fromFeatures(emptyList())
+            else FeatureCollection.fromFeature(Feature.fromGeometry(MultiLineString.fromLngLats(lines)))
+        )
+    }
+    LaunchedEffect(style, ghostPosition) {
+        val s = style ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>(GHOST_SOURCE)?.setGeoJson(
+            if (ghostPosition == null) FeatureCollection.fromFeatures(emptyList())
+            else FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(ghostPosition.lon, ghostPosition.lat)))
         )
     }
 

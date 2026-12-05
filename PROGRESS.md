@@ -1329,3 +1329,12 @@ Decisions made without asking are marked **Decision**.
 - 1.6.2: Sets dialog uses the drag wheels (sets, reps or seconds, break length, break after every N sets).
 - 1.6.3: Workout summary shows the time taken and how it compares with your last workout of that exercise (reps or seconds, time per rep, best ever), from the sets saved on the phone (WorkoutHistory).
 - 1.6.4: Developer AI test menu (Settings, debug/USB builds); the coach always says if a message is AI (which model) or built-in; slider on the summary to pick which past workout to compare with; number animations about a third faster, and a change arriving mid-change blurs into focus instead of overlapping; setup crossfade 300 ms.
+
+## Item 11: ghost race (done)
+- Pick "Race a ghost" before starting (past walks and runs, ones starting near you first) or "Race this walk's ghost" from a saved one.
+- The ghost replays that activity on its own timestamps, using active time only, so pauses take none. Both sides are measured by route-line length. The finish line is 2.5% (at most 30 m) before the ghost's end.
+- Live: a banner on the stats and map screens, the lock screen and the notification ("119 m (2:44) ahead of the ghost", "off its route"). The map shows the ghost's dashed route and a faint dot.
+- A lead change buzzes or speaks (Settings › Feel › Ghost races: Off / Buzz / Voice). Nothing in the first 20 s; there's hysteresis on the lead and on being off the route.
+- Saved with the result (ghostOf, ghostResultS). Survives Android closing the app (checkpoint). New badge: Ghostbuster.
+- Verified on the emulator with geo fixes that carry speed: picker, live banner, map ghost, result, badge. 10 GhostTest cases with replayed fixtures.
+- Built, not verified: the buzz and the voice (can't feel or hear them on the emulator), and the lock-screen line.
