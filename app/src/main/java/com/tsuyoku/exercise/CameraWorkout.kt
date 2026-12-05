@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -170,6 +171,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     var sets by rememberSaveable { mutableIntStateOf(preset?.sets ?: 3) }
     var perSet by rememberSaveable { mutableIntStateOf(preset?.perSet ?: SetPlan.forToday(planTotal).perSet) }
     var restSec by rememberSaveable { mutableIntStateOf(com.tsuyoku.data.AgeRules.restSeconds(profile)) }
+    // Item 14: playing block stack in the break (stays on for the next break once picked).
+    var stacking by rememberSaveable { mutableStateOf(false) }
     // Time and improvement (summary): when this workout's first set began, and when it ended.
     var workoutStartMs by rememberSaveable { mutableLongStateOf(0L) }
     var workoutEndMs by rememberSaveable { mutableLongStateOf(0L) }
@@ -560,13 +563,35 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
         if (phase == Phase.REST) FullScreen {
             val full = max(1, restSec)
+            val left by animateFloatAsState(restLeft.toFloat() / full, tween(if (reduce) 0 else 900), label = "rest")
+            if (stacking) {
+                // Item 14: block stack for the break; the timer shrinks to the top and the game ends with the break.
+                Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = 24.dp, bottom = 120.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val sw = 6.dp.toPx()
+                                drawCircle(Color.White.copy(alpha = 0.16f), size.minDimension / 2 - sw / 2, style = Stroke(sw))
+                                drawArc(TsuyokuColors.Lime, -90f, 360f * left.coerceIn(0f, 1f), false, Offset(sw / 2, sw / 2), Size(size.width - sw, size.height - sw), style = Stroke(sw, cap = StrokeCap.Round))
+                            }
+                            Text("$restLeft", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Break", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Next: set ${setIndex + 1} of $sets", color = SoftText, fontSize = 14.sp)
+                        }
+                        Text("Timer", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)).clickable(role = Role.Button) { stacking = false }.padding(horizontal = 16.dp, vertical = 10.dp))
+                    }
+                    com.tsuyoku.ui.games.BlockStackGame(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp))
+                }
+            } else
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (settings.tsuyo) Tsuyo(mood, width = 52.dp)
                     Text("Break", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
-                    val left by animateFloatAsState(restLeft.toFloat() / full, tween(if (reduce) 0 else 900), label = "rest")
                     Canvas(Modifier.fillMaxSize()) {
                         val sw = 13.dp.toPx()
                         drawCircle(RingInk, size.minDimension / 2 - sw / 2)
@@ -580,6 +605,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                 }
                 Text("Next: set ${setIndex + 1} of $sets · $perSet ${if (seconds) "seconds" else if (perSet == 1) "rep" else "reps"}", color = SoftText, fontSize = 17.sp)
                 SetCards(sets, perSet, done, doneTargets, nextIndex = setIndex + 1)
+                Text("Stack blocks while you rest", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable(role = Role.Button) { stacking = true }.padding(horizontal = 20.dp, vertical = 12.dp))
             }
             Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("+15 seconds", lime = false, modifier = Modifier.weight(1f)) { restEndsAt += 15_000; restSec += 0 }

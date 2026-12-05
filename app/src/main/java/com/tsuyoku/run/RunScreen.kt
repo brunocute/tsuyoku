@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -341,6 +342,18 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                     }
                     MapChip(text = "Re-center", description = "Re-center on my position") { recenter() }
                 }
+            }
+            // Item 14: bubble pop while GPS finds you before a walk or run. Gone the moment a fix
+            // arrives, and never while recording.
+            AnimatedVisibility(
+                visible = !active && selectedRun == null && hasLocation && locationOn && screenFix == null,
+                enter = fadeIn(tween(500)), exit = fadeOut(tween(450)) + androidx.compose.animation.scaleOut(targetScale = 0.96f),
+                modifier = Modifier.fillMaxSize().padding(bottom = peek - 24.dp),
+            ) {
+                com.tsuyoku.ui.games.BubblePop(
+                    Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(TsuyokuColors.Ink.copy(alpha = 0.82f))
+                )
             }
             AnimatedVisibility(waitingMessage, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)) {
                 Text(

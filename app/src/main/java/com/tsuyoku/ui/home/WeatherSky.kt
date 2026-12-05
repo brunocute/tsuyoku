@@ -33,9 +33,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
 import com.tsuyoku.ui.components.TsuDialog
 import com.tsuyoku.ui.components.rememberReduceMotion
 import com.tsuyoku.ui.settings.ToggleButton
@@ -108,15 +105,15 @@ object SkyLooks {
 }
 
 /**
- * Seconds for the sky's motion, counted only while Home is on screen (resumed) and something
- * moves. Paused or "remove animations": a still frame, so the sky costs nothing.
+ * Seconds for the sky's motion, counted only while it's on screen and something moves. Paused or "remove animations": a still frame, so the sky costs nothing.
  */
 @Composable
 fun rememberSkyClock(look: SkyLook): State<Float> {
     val t = remember { mutableFloatStateOf(0f) }
     val reduce = rememberReduceMotion()
-    val resumed by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val run = !reduce && look.animated && resumed.isAtLeast(Lifecycle.State.RESUMED)
+    // Compose's frame clock stops by itself while the app is in the background, so frames only
+    // run while the sky is on screen (and moves).
+    val run = !reduce && look.animated
     LaunchedEffect(run) {
         if (!run) return@LaunchedEffect
         var last = 0L

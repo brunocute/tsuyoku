@@ -1345,3 +1345,11 @@ Decisions made without asking are marked **Decision**.
 - Frames run only while Home is resumed and something moves (a clear calm day draws none). "Remove animations" shows a still frame. The weather sits under the middle disc, so the text stays readable.
 - Debug builds: Settings › "Preview the weather sky" steps through every condition, wind, night and moon phases, changing no data.
 - Verified on the emulator: the preview in every condition, and the real Home dial with London's mist. WeatherSkyTest has 5 tests.
+
+## Item 14: mini games (done)
+- Bubble pop: slow bubbles in the water colours rise behind a dark panel over the map while GPS finds you before a walk or run. Tap one to pop it (a burst ring and a tick). It fades away the moment a fix arrives and never shows while recording.
+- Block stack: during a break between sets, "Stack blocks while you rest" swaps the big timer for a small one at the top plus the game. Lime blocks slide; tap to drop; the overhang is cut off and falls; near-perfect drops snap on, and every third perfect in a row grows the block back. A miss starts the tower again and keeps your best. It speeds up as the tower grows and ends with the break. The existing break timer was already adjustable (Sets and breaks wheels, +15 seconds, Skip).
+- Debug builds: Settings has Bubble pop and Block stack previews.
+- Fixed while checking: the game loop was stepping a stale copy of the bubble game, and frame clocks no longer depend on a dialog's lifecycle (the sky clock too).
+- Verified on the emulator in the previews: bubbles rise and pop; blocks cut, miss and reset. MiniGamesTest has 6 tests.
+- Built, not verified: the bubble panel on the real run screen (the emulator always has a location fix) and the block stack inside a real break (the emulator camera never sees a person).
