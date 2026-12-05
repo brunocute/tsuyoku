@@ -102,33 +102,52 @@ object PersonalRanges {
 /**
  * Watches the main angle for three comfortable reps and keeps each rep's extreme (the lowest
  * angle for deeper-is-lower exercises). A rep is a move of at least [minMoveDeg] away from the
- * top and back to within [backDeg] of it; noise smaller than that is ignored.
+ * top and back to within [backDeg] of it; noise smaller than that is ignored. With timestamps
+ * (Part 1f), reps quicker than [MIN_REP_MS] top to top aren't taken: the reference should be a
+ * slow, controlled rep, not a bounce.
  */
 class RangeRecorder(private val deeperIsLower: Boolean, private val minMoveDeg: Double = 25.0, private val backDeg: Double = 12.0) {
+    enum class Result { NONE, REP, TOO_FAST }
+
     val extremes = mutableListOf<Double>()
     private var top: Double? = null
     private var extreme: Double? = null
+    private var leftTopAt: Long? = null
+    private var lastAtTop: Long? = null
 
     /** Feeds one smoothed angle; returns true when a rep finished on this frame. */
-    fun add(angle: Double): Boolean {
+    fun add(angle: Double): Boolean = add(angle, null) == Result.REP
+
+    /** Feeds one smoothed angle at [tMs]; a rep quicker than [MIN_REP_MS] returns [Result.TOO_FAST] and isn't kept. */
+    fun add(angle: Double, tMs: Long?): Result {
         val v = if (deeperIsLower) angle else -angle // work as "smaller is deeper"
         val t = top
-        if (t == null || (extreme == null && v > t)) { top = v; return false }
+        if (t == null || (extreme == null && v > t)) { top = v; lastAtTop = tMs; return Result.NONE }
         if (extreme == null) {
-            if (v < t - minMoveDeg) extreme = v
-            return false
+            if (v >= t - backDeg / 2) lastAtTop = tMs
+            if (v < t - minMoveDeg) { extreme = v; leftTopAt = lastAtTop }
+            return Result.NONE
         }
         if (v < extreme!!) extreme = v
         if (v >= t - backDeg) {
-            extremes += if (deeperIsLower) extreme!! else -extreme!!
+            val took = if (tMs != null && leftTopAt != null) tMs - leftTopAt!! else null
+            val e = extreme!!
             extreme = null
             top = v
-            return true
+            lastAtTop = tMs
+            if (took != null && took < MIN_REP_MS) return Result.TOO_FAST
+            extremes += if (deeperIsLower) e else -e
+            return Result.REP
         }
-        return false
+        return Result.NONE
     }
 
-    fun reset() { extremes.clear(); top = null; extreme = null }
+    fun reset() { extremes.clear(); top = null; extreme = null; leftTopAt = null; lastAtTop = null }
+
+    companion object {
+        /** A slow reference rep: at least this long from leaving the top to getting back. */
+        const val MIN_REP_MS = 1_500L
+    }
 }
 
 /** Rest between sets (item 26), gentler for under-18s (item 23). */

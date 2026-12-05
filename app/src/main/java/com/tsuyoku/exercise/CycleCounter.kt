@@ -31,6 +31,12 @@ data class CycleConfig(
     val startHoldMs: Long = 1_000,
     /** After tracking loss the start stays accepted this long, so no new hold is needed. */
     val rememberStartMs: Long = 5_000,
+    /**
+     * Frames the target must hold. Fast movements (jumping jacks at 2 a second, seen at 12-15
+     * frames a second) may show the open position for a single frame, so trackers that latch the
+     * target from smoothed signals can confirm it in one.
+     */
+    val targetFramesToConfirm: Int = framesToConfirm,
 )
 
 /**
@@ -104,7 +110,7 @@ class CycleCounter(
         poseStreak = if (pose) poseStreak + 1 else 0
         targetStreak = if (atTarget) targetStreak + 1 else 0
         val startConfirmed = startStreak >= config.framesToConfirm
-        val targetConfirmed = targetStreak >= config.framesToConfirm
+        val targetConfirmed = targetStreak >= config.targetFramesToConfirm
 
         when (phase) {
             CyclePhase.WAITING_FOR_START -> when {
@@ -145,6 +151,9 @@ class CycleCounter(
         dropRep()
         hold.reset()
     }
+
+    /** Throws away the rep in progress (it didn't count) but keeps the remembered start. */
+    fun cancelRep() = dropRep()
 
     /** Drops any rep in progress but keeps the remembered start. */
     private fun dropRep() {

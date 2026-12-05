@@ -133,8 +133,11 @@ class StartPoseTest {
         var i = 0
         fun pose(k: Double): Map<Int, Keypoint> {
             val far = if (i++ % 3 == 2) 0.93f else 0.97f
-            val knee = 300.0 to 600.0
-            val hip = knee.first - 100 * sin(rad(180 - k)) to knee.second - 100 * cos(rad(180 - k))
+            // A real squat: the shin leans forward (40% of the bend) so the hips stay over the feet. Upright shins
+            // with an upright back and hips a thigh behind the heels is sitting on a chair (Part 1g).
+            val shinLean = (180 - k) * 0.4
+            val knee = 300.0 + 100 * sin(rad(shinLean)) to 700.0 - 100 * cos(rad(shinLean))
+            val hip = knee.first - 100 * sin(rad(180 - k - shinLean)) to knee.second - 100 * cos(rad(180 - k - shinLean))
             return mapOf(
                 Landmarks.LEFT_HIP to kp(hip.first, hip.second, z = -50f), Landmarks.LEFT_KNEE to kp(knee.first, knee.second, z = -50f),
                 Landmarks.LEFT_ANKLE to kp(300.0, 700.0, z = -50f), Landmarks.LEFT_SHOULDER to kp(hip.first + 10, hip.second - 120, z = -50f),

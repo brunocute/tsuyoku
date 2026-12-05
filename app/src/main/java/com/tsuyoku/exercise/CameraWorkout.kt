@@ -213,6 +213,15 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             }
         }
     }
+    // Part 1c/1d: when the last set is changed after saving (added missed reps, or fixed by hand), its card follows.
+    var seenSetId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.lastSet) {
+        val ls = state.lastSet ?: return@LaunchedEffect
+        if (ls.id == seenSetId && done.isNotEmpty() && done.last() != ls.reps) done = done.dropLast(1) + ls.reps
+        seenSetId = ls.id
+    }
+    var fixingCount by remember { mutableStateOf(false) }
+    var editingDepth by remember { mutableStateOf(false) }
     var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
     var debug by rememberSaveable { mutableStateOf(false) }
     var recalibrating by rememberSaveable { mutableStateOf(false) }
@@ -406,7 +415,12 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                             SheetText(if (setIndex > 1) "Set $setIndex: back in position" else "Fit in the frame", update?.status ?: state.setupHint)
                             if (retest && setIndex == 1) Text("You've been getting stronger. Retest your range", color = TsuyokuColors.Lime, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(bottom = 10.dp).clickable { recalibrating = true; viewModel.startCalibration(); phase = Phase.CALIBRATE })
+                            else if (setIndex == 1 && viewModel.canCalibrate && state.usesRange) Text("Redo my range check", color = SoftText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { recalibrating = true; viewModel.startCalibration(); phase = Phase.CALIBRATE }.padding(4.dp))
                             BigButton("$sets × $perSet ${if (seconds) "s" else "reps"} · ${restSec}s break${if (breakEvery > 1) " every $breakEvery" else ""} · Edit") { editingPlan = true }
+                            // Change the rep angle right here (same figure and sliders as Settings).
+                            if (!state.auto) Text("Depth: ${com.tsuyoku.data.RepDepths.describe(type, state.depth)} · Change", color = SoftText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { editingDepth = true }.padding(6.dp))
                         }
                         Phase.CALIBRATE -> {
                             val c = state.calibration ?: Calibration()
@@ -414,6 +428,17 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                                 c.tooSmall -> {
                                     SheetText("A small range for now", "Too small to count safely. Try ${PersonalRanges.easierVariation(type) ?: "an easier version"} (logged by hand) and retest later.")
                                     BigButton("Use the standard depth") { viewModel.skipCalibration(); phase = Phase.SETUP }
+                                }
+                                c.timedOut -> {
+                                    // Part 1f: the check stops after 2 minutes; nothing was saved.
+                                    SheetText("Out of time", "I saw ${c.reps} of 3 slow reps in 2 minutes. Redo it, or skip and count at your chosen depth.")
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        BigButton("Redo", modifier = Modifier.weight(1f)) { viewModel.startCalibration() }
+                                        BigButton("Skip", lime = false, modifier = Modifier.weight(1f)) {
+                                            if (!recalibrating) scope.launch { container.settings.skipAbilityCheck(type) }
+                                            viewModel.skipCalibration(); recalibrating = false; phase = Phase.SETUP
+                                        }
+                                    }
                                 }
                                 else -> {
                                     Text(if (c.done) "Got it" else if (!inPosition) "Fit in the frame" else "Show me your range", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -426,7 +451,9 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                                         }
                                     }
                                     Text(
-                                        if (c.done) "Reps count just inside your best point." else if (!inPosition) (update?.status ?: state.setupHint) else "3 comfortable reps. No need to force it. Stop if it hurts.",
+                                        if (c.done) "Reps count just inside your best point." else if (!inPosition) (update?.status ?: state.setupHint)
+                                        else if (c.tooFast) "A bit slower: that one was too quick to measure. About 2 seconds down and up."
+                                        else "3 slow, comfortable reps. No need to force it. Stop if it hurts.",
                                         color = SoftText, fontSize = 14.sp, textAlign = TextAlign.Center,
                                     )
                                     Spacer(Modifier.height(14.dp))
@@ -483,6 +510,23 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                         else -> Spacer(Modifier.height(1.dp))
                     }
                 }
+            }
+        }
+
+        // Part 1b and 1e: framing warning and the live angle, small, under the top bar while counting.
+        if (phase == Phase.COUNT && cue == null && !state.paused) Column(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(top = 80.dp, start = 18.dp, end = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.compose.animation.AnimatedVisibility(state.framingNote != null, enter = fadeIn(tween(if (reduce) 0 else 250)), exit = fadeOut(tween(if (reduce) 0 else 250))) {
+                var note by remember { mutableStateOf("") }
+                state.framingNote?.let { note = it }
+                Text(note, color = Color.White, fontSize = 14.sp, lineHeight = 19.sp,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(com.tsuyoku.ui.components.RefreshFailed.copy(alpha = 0.9f)).padding(horizontal = 14.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            if (settings.liveAngle && update?.startProgress == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                LiveAngleChip(type, update?.gauge?.value, state.depth)
             }
         }
 
@@ -605,6 +649,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                 }
                 Text("Next: set ${setIndex + 1} of $sets · $perSet ${if (seconds) "seconds" else if (perSet == 1) "rep" else "reps"}", color = SoftText, fontSize = 17.sp)
                 SetCards(sets, perSet, done, doneTargets, nextIndex = setIndex + 1)
+                FixCountLink(state.lastSet, seconds) { fixingCount = true }
                 Text("Stack blocks while you rest", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).clickable(role = Role.Button) { stacking = true }.padding(horizontal = 20.dp, vertical = 12.dp))
             }
@@ -625,10 +670,15 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                     color = SoftText, fontSize = 16.sp,
                 )
                 if (done.isNotEmpty()) SetCards(done.size, perSet, done, doneTargets, nextIndex = -1)
+                FixCountLink(state.lastSet, seconds) { fixingCount = true }
                 if (workoutStartMs > 0 && done.sum() > 0) {
                     val log by container.workouts.log.collectAsStateWithLifecycle()
                     val took = (workoutEndMs.takeIf { it > 0 } ?: System.currentTimeMillis()) - workoutStartMs
-                    val past = remember(workoutStartMs, log) { com.tsuyoku.data.WorkoutHistory.before(log.sessions, type, workoutStartMs) }
+                    // Part 1e: only workouts at this same depth are compared, so an easier depth never looks like progress.
+                    val depthKey = remember(settings, type) { com.tsuyoku.data.RepDepths.keyFor(type, settings) }
+                    val past = remember(workoutStartMs, log, depthKey) { com.tsuyoku.data.WorkoutHistory.before(log.sessions, type, workoutStartMs, depthKey) }
+                    // Part 1d: reps added after a set can't make a new best.
+                    val verified = remember(log, workoutStartMs) { log.sessions.filter { it.type == type && it.startedAtMs >= workoutStartMs }.sumOf { it.verifiedReps } }
                     // Slider: which earlier workout to compare with (rightmost = last time).
                     var pick by remember(past.size) { mutableIntStateOf(past.lastIndex) }
                     val against = past.getOrNull(pick)
@@ -636,7 +686,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                         java.time.Instant.ofEpochMilli(it.startMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                             .format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
                     } ?: "last time"
-                    val lines = com.tsuyoku.data.WorkoutHistory.compare(done.sum(), took, past, seconds, against, whenText)
+                    val lines = com.tsuyoku.data.WorkoutHistory.compare(done.sum(), took, past, seconds, against, whenText, verified = verified)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.1f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Time ${com.tsuyoku.ui.components.formatDuration(took)}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         lines.forEachIndexed { i, l -> Text(l, color = if (i == 0 && l.startsWith("+") || l.startsWith("Your best")) TsuyokuColors.Lime else SoftText, fontSize = 15.sp) }
@@ -655,6 +705,18 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
     }
 
+    // Part 1c: possible missed reps, offered at the break or the summary (never over counting).
+    val review = state.review
+    if (review != null && !review.working && review.candidates.isNotEmpty() && (phase == Phase.REST || phase == Phase.DONE)) {
+        MissedRepsDialog(review, type, onDecide = { i, a -> viewModel.decideMissed(i, a); Haptics.tick(view) }, onSkip = { viewModel.skipReview() })
+    }
+    val last = state.lastSet
+    if (fixingCount && last != null) FixCountDialog(last, onEdit = { viewModel.editLastSet(it); Haptics.tick(view) }, onDismiss = { fixingCount = false })
+
+    if (editingDepth) TsuDialog(title = "${type.label}: rep depth", onDismiss = { editingDepth = false }) {
+        DepthEditor(type, state.depth) { d -> viewModel.changeDepth(d); Haptics.tick(view) }
+    }
+
     if (editingPlan) TsuDialog(title = "Sets and breaks", onDismiss = { editingPlan = false }, confirmText = "Done") {
         // The same drag wheels as age, height and weight in setup.
         val minRest = com.tsuyoku.data.AgeRules.minRestSeconds(profile)
@@ -667,6 +729,16 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             PlanWheel("Break after every", (1..10).toList(), breakEvery, { "$it" }, if (breakEvery == 1) "set" else "sets") { breakEvery = it }
         }
     }
+}
+
+/** "Last set 12 · Fix count" under the set cards (reps only; timed sets are timed, not counted). */
+@Composable
+private fun FixCountLink(last: com.tsuyoku.data.WorkoutSession?, seconds: Boolean, onClick: () -> Unit) {
+    if (last == null || seconds || last.byHand) return
+    Text(
+        "Last set ${last.reps}${if (last.adjusted) " (changed)" else ""} · Fix count", color = SoftText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    )
 }
 
 /**

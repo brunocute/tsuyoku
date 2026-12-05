@@ -39,9 +39,12 @@ class BodyweightTrackersTest {
 
     // ---- Squats: knee angle k, upright torso unless [lying] ----
     private fun squat(k: Double, lying: Boolean = false): Map<Int, Keypoint> {
-        val knee = 300.0 to 600.0
+        // A real squat: the shin leans forward (40% of the bend) so the hips stay over the feet. Upright shins
+        // with an upright back and hips a thigh behind the heels is sitting on a chair (Part 1g).
+        val shinLean = (180 - k) * 0.4
+        val knee = 300.0 + 100 * sin(rad(shinLean)) to 700.0 - 100 * cos(rad(shinLean))
         val ankle = 300.0 to 700.0
-        val hip = knee.first - 100 * sin(rad(180 - k)) to knee.second - 100 * cos(rad(180 - k))
+        val hip = knee.first - 100 * sin(rad(180 - k - shinLean)) to knee.second - 100 * cos(rad(180 - k - shinLean))
         val shoulder = if (lying) hip.first - 120 to hip.second else hip.first + 10 to hip.second - 120
         return mapOf(
             Landmarks.LEFT_HIP to kp(hip.first, hip.second), Landmarks.LEFT_KNEE to kp(knee.first, knee.second),

@@ -63,8 +63,9 @@ class StrictnessTest {
             // (The start tolerance is part of the level too: how close to your own start counts as back at the start.)
             assertEquals(PushUpConfig().copy(upThresholdDeg = 0.0, downThresholdDeg = -1.0, startToleranceDeg = 0.0),
                 PushUpConfig.forLevel(l).copy(upThresholdDeg = 0.0, downThresholdDeg = -1.0, startToleranceDeg = 0.0))
-            assertEquals(PullUpConfig().copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0, startToleranceDeg = 0.0),
-                PullUpConfig.forLevel(l).copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0, startToleranceDeg = 0.0))
+            // (Part 1h: Lenient also accepts a small clear pull, a rule about what counts, like the thresholds.)
+            assertEquals(PullUpConfig().copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0, startToleranceDeg = 0.0, smallPull = false),
+                PullUpConfig.forLevel(l).copy(extendedDeg = 0.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.0, startToleranceDeg = 0.0, smallPull = false))
             assertEquals(MuscleUpConfig().copy(extendedDeg = 0.0, topShouldersAbove = 0.0, startToleranceDeg = 0.0),
                 MuscleUpConfig.forLevel(l).copy(extendedDeg = 0.0, topShouldersAbove = 0.0, startToleranceDeg = 0.0))
         }

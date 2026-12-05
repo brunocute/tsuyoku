@@ -175,7 +175,7 @@ private fun ExerciseScreen(viewModel: ExerciseViewModel, onBack: () -> Unit, onV
     val view = LocalView.current
     val log by context.appContainer.workouts.log.collectAsStateWithLifecycle()
     val setsToday = log.sessions.count { it.type == viewModel.type && WorkoutStats.localDate(it.startedAtMs) == java.time.LocalDate.now() && it.reps > 0 }
-    val bestSet = WorkoutStats.bestSet(log.sessions, viewModel.type)
+    val bestSet = WorkoutStats.bestSet(log.sessions, viewModel.type, com.tsuyoku.data.RepDepths.keyFor(viewModel.type, context.appContainer.settings.value))
     val recorder = remember(controller) { SetRecorder(context, controller) }
     var recordingSinceMs by remember { mutableStateOf<Long?>(null) }
     var recordingNotice by remember { mutableStateOf<String?>(null) }

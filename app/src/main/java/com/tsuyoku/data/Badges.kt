@@ -112,7 +112,8 @@ object Badges {
     fun evaluate(input: BadgeInput): List<BadgeStatus> {
         val z = input.zone
         fun day(ms: Long) = WorkoutStats.localDate(ms, z)
-        val sessions = input.sessions.filter { it.reps > 0 }.sortedBy { it.startedAtMs }
+        // Part 1d: reps added after a set (estimated or edited) never earn badges.
+        val sessions = input.sessions.map { if (it.adjusted) it.copy(reps = it.verifiedReps) else it }.filter { it.reps > 0 }.sortedBy { it.startedAtMs }
         val gen = sessions.filter(::general)
         val runs = input.runs.filter { RunBests.reliable(it) }.sortedBy { it.startedAtMs }
         val out = HashMap<String, BadgeStatus>()

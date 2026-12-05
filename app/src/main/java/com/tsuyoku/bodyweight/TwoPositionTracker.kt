@@ -33,6 +33,8 @@ abstract class TwoPositionTracker(cycle: CycleConfig, steadyBand: Double = 8.0) 
         val startPose: Boolean? = null,
         /** The value calibrated while the start is held (null = [value]). */
         val startValue: Double? = null,
+        /** Throw away the rep in progress, saying why (e.g. sitting on a chair). */
+        val cancel: String? = null,
     )
 
     private val counter = CycleCounter(cycle, steadyBand)
@@ -56,11 +58,15 @@ abstract class TwoPositionTracker(cycle: CycleConfig, steadyBand: Double = 8.0) 
     protected open fun onCounted() = Unit
     protected open fun extraStatus(): String? = null
     protected open fun resetSignals() = Unit
+    /** After [Reading.cancel]: clears per-rep state (default: nothing). */
+    protected open fun resetSignalsOnCancel() = Unit
 
     override fun onFrame(frame: PoseFrame): TrackerUpdate {
         val r = read(frame)
+        val cancelled = r?.cancel?.takeIf { counter.phase != CyclePhase.WAITING_FOR_START }
+        if (cancelled != null) { counter.cancelRep(); resetSignalsOnCancel() }
         val before = counter.phase
-        val event = when (val e = counter.update(r?.atStart, r?.atTarget, frame.timestampMs, r?.startPose ?: r?.atStart, r?.startValue ?: r?.value)) {
+        val event = if (cancelled != null) TrackerEvent.Feedback(cancelled, rejected = true) else when (val e = counter.update(r?.atStart, r?.atTarget, frame.timestampMs, r?.startPose ?: r?.atStart, r?.startValue ?: r?.value)) {
             CycleEvent.Ready -> TrackerEvent.ready()
             is CycleEvent.Counted -> { onCounted(); TrackerEvent.Counted(e.count, countedMessage(e.count), e.durationMs) }
             CycleEvent.Incomplete -> TrackerEvent.Feedback(incompleteMessage(), rejected = true)

@@ -93,7 +93,22 @@ data class WorkoutSession(
     val strictness: Strictness? = null,
     /** Counted against your personal range (item 15) rather than the standard depth. */
     val personalRange: Boolean = false,
-)
+    /** Reps added after the set from "possible missed reps" you accepted (Part 1c). Not camera-verified. */
+    val estimated: Int = 0,
+    /** Reps you added (+) or took away (−) after the set (Part 1d). */
+    val edited: Int = 0,
+    /** A custom rep depth ("95/160": target/start degrees); null = the [strictness] level. */
+    val customDepth: String? = null,
+) {
+    /**
+     * The reps the camera actually counted and you didn't add to: what badges and bests use.
+     * Taking reps away still lowers it (the set was smaller than counted).
+     */
+    val verifiedReps: Int get() = (reps - estimated - maxOf(0, edited)).coerceAtLeast(0)
+
+    /** Changed after the camera counted it. */
+    val adjusted: Boolean get() = estimated != 0 || edited != 0
+}
 
 @Serializable
 data class WorkoutLog(val sessions: List<WorkoutSession> = emptyList())
@@ -110,6 +125,11 @@ class WorkoutRepository(private val store: JsonStore<WorkoutLog>) {
     suspend fun logByHand(type: ExerciseType, amount: Int, atMs: Long = System.currentTimeMillis()) {
         if (amount <= 0) return
         add(WorkoutSession(type = type, startedAtMs = atMs, endedAtMs = atMs, reps = amount, byHand = true))
+    }
+
+    /** Replaces a saved set (after the missed-rep review or an edit), keeping its place. */
+    suspend fun replace(session: WorkoutSession) {
+        store.update { log -> log.copy(sessions = log.sessions.map { if (it.id == session.id) session else it }) }
     }
 
     suspend fun delete(id: String) {
@@ -130,8 +150,12 @@ object WorkoutStats {
     fun repsOn(sessions: List<WorkoutSession>, type: ExerciseType, day: LocalDate, zone: ZoneId = ZoneId.systemDefault()) =
         sessions.filter { it.type == type && localDate(it.startedAtMs, zone) == day }.sumOf { it.reps }
 
-    fun bestSet(sessions: List<WorkoutSession>, type: ExerciseType): Int =
-        sessions.filter { it.type == type }.maxOfOrNull { it.reps } ?: 0
+    /**
+     * Best set of [type] from verified reps only (Part 1d), and when [depthKey] is given, only
+     * among sets counted at that same depth (Part 1e), so an easier depth never sets the bar.
+     */
+    fun bestSet(sessions: List<WorkoutSession>, type: ExerciseType, depthKey: String? = null): Int =
+        sessions.filter { it.type == type && (depthKey == null || RepDepths.key(it) == depthKey) }.maxOfOrNull { it.verifiedReps } ?: 0
 
     fun totalReps(sessions: List<WorkoutSession>, type: ExerciseType): Int =
         sessions.filter { it.type == type }.sumOf { it.reps }

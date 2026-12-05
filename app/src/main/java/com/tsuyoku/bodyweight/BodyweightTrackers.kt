@@ -32,6 +32,14 @@ data class SquatConfig(
     val standFloorDeg: Double = 150.0,
     val startToleranceDeg: Double = 10.0,
     val cycle: CycleConfig = CycleConfig(),
+    /** Sitting (Part 1g): back at least this upright... */
+    val sitTorsoDeg: Double = 72.0,
+    /** ...with the hips this many thigh lengths behind the heel, for [sitConfirmMs]. */
+    val sitHipsBehind: Double = 0.6,
+    val sitConfirmMs: Long = 400,
+    /** Or a stop at the bottom this long with the hips moving less than [sitStillBand] thigh lengths. */
+    val sitStillMs: Long = 8_000,
+    val sitStillBand: Double = 0.04,
 ) {
     companion object {
         fun forLevel(l: Strictness) = when (l) {
@@ -48,27 +56,61 @@ class SquatTracker(internal val config: SquatConfig = SquatConfig()) : TwoPositi
     private val smoother = AngleSmoother(SMOOTH_MS)
     private val sides = SideLock()
     private var deepest = 180.0
+    /** When the supported (chair) pose started, and when the bottom stop started, with the hip height there. */
+    private var supportedSince: Long? = null
+    private var stillSince: Long? = null
+    private var stillHipY = 0.0
     override val requiredJoints = FrameCheck.bothSides { FrameCheck.leg(it) + FrameCheck.arm(it).take(1) }
 
     override fun read(frame: PoseFrame): Reading? {
         val p = frame.keypoints
+        val t = frame.timestampMs
         val side = BodySignals.lockedLegSide(sides, p, LK) ?: return null
         val raw = BodySignals.knee(p, side, LK) ?: return null
         // Upright torso: rules out counting knee bends while lying or sitting on the floor.
         val torso = BodySignals.torsoRaise(p, side, LK) ?: return null
-        val knee = smoother.add(raw, frame.timestampMs)
+        val knee = smoother.add(raw, t)
         deepest = minOf(deepest, knee)
         val upright = torso >= 45
         val stand = StartHold.calibrateHigh(config.standDeg, calibration, config.startToleranceDeg, config.standFloorDeg)
+        val sitting = sittingCheck(p, side, knee, torso, t)
         return Reading(
             atStart = upright && knee >= stand,
-            atTarget = upright && knee <= config.depthDeg,
+            atTarget = upright && knee <= config.depthDeg && sitting == null,
             startPose = upright && knee >= config.standFloorDeg,
             value = knee, raw = raw, marks = listOf(config.depthDeg, config.standDeg),
             chains = listOf(BodySignals.leg(side)), anchor = Landmarks.knee(side),
-            debug = listOf("knee ${knee.roundToInt()}° (stand ≥ ${config.standDeg.roundToInt()}, depth ≤ ${config.depthDeg.roundToInt()})", "torso ${torso.roundToInt()}°"),
+            debug = listOf("knee ${knee.roundToInt()}° (stand ≥ ${config.standDeg.roundToInt()}, depth ≤ ${config.depthDeg.roundToInt()})", "torso ${torso.roundToInt()}°") +
+                listOfNotNull(sitting?.let { "sitting: $it" }),
             blocker = if (!upright) "Stand up tall to start" else null,
+            cancel = sitting?.let { "Not counted: $it" },
         )
+    }
+
+    /**
+     * Part 1g: a chair or bench takes your weight, which the camera can't see. Two signs that
+     * can be seen, neither of which a free squat (slow or paused) shows:
+     *  - balance: hips far behind your heels while your back stays upright. Without support you
+     *    would fall backwards; a free squat leans forward to keep its weight over the feet.
+     *  - a long, motionless stop at the bottom ([SquatConfig.sitStillMs], much longer than a paused squat).
+     * Returns why it looks like sitting, or null.
+     */
+    private fun sittingCheck(p: Map<Int, com.tsuyoku.pushup.Keypoint>, side: com.tsuyoku.pushup.BodySide, knee: Double, torso: Double, t: Long): String? {
+        val thigh = BodySignals.thigh(p, side, LK) ?: return null
+        val hipX = BodySignals.x(p, Landmarks.hip(side), LK) ?: return null
+        val hipY = BodySignals.y(p, Landmarks.hip(side), LK) ?: return null
+        val kneeX = BodySignals.x(p, Landmarks.knee(side), LK) ?: return null
+        val ankleX = BodySignals.x(p, Landmarks.ankle(side), LK) ?: return null
+        val low = knee <= config.depthDeg + 15
+        val fwd = if (kneeX >= hipX) 1.0 else -1.0
+        val behind = (ankleX - hipX) * fwd / thigh
+        val supported = low && torso >= config.sitTorsoDeg && behind >= config.sitHipsBehind
+        supportedSince = if (supported) supportedSince ?: t else null
+        if (supportedSince != null && t - supportedSince!! >= config.sitConfirmMs) return "that looks like sitting on something. Squat without support"
+        if (low && stillSince != null && kotlin.math.abs(hipY - stillHipY) <= config.sitStillBand * thigh) {
+            if (t - stillSince!! >= config.sitStillMs) return "a long still stop at the bottom looks like sitting. Keep pauses under ${config.sitStillMs / 1000} s"
+        } else if (low) { stillSince = t; stillHipY = hipY } else stillSince = null
+        return null
     }
 
     override val notVisibleStatus = "Turn side-on so your hip, knee and ankle are in frame"
@@ -77,7 +119,8 @@ class SquatTracker(internal val config: SquatConfig = SquatConfig()) : TwoPositi
     override val returnStatus = "Good depth, stand up"
     override fun incompleteMessage() = "Not counted: reached ${deepest.roundToInt()}°, go below ${config.depthDeg.roundToInt()}°".also { deepest = 180.0 }
     override fun countedMessage(n: Int) = "Squat $n".also { deepest = 180.0 }
-    override fun resetSignals() { smoother.reset(); deepest = 180.0; sides.reset() }
+    override fun resetSignalsOnCancel() { deepest = 180.0; supportedSince = null; stillSince = null }
+    override fun resetSignals() { smoother.reset(); deepest = 180.0; sides.reset(); supportedSince = null; stillSince = null }
 }
 
 // ---------------- Sit-ups ----------------

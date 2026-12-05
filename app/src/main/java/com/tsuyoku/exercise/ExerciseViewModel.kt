@@ -50,12 +50,43 @@ data class ExerciseUiState(
     val calibration: Calibration? = null,
     /** This exercise counts against your personal range. */
     val usesRange: Boolean = false,
+    /** Part 1b: body parts out of frame, so the count may be off (and how to fix it). */
+    val framingNote: String? = null,
+    /** Part 1c: possible missed reps found in the last set's pose points, waiting for a decision. */
+    val review: MissedReview? = null,
+    /** The last saved set (Part 1d: add or remove up to 5 reps). */
+    val lastSet: WorkoutSession? = null,
+    /** This set's rep depth (Part 1e), for the live angle figure. */
+    val depth: com.tsuyoku.data.RepDepth = com.tsuyoku.data.RepDepth(),
 ) {
     val count: Int get() = update?.count ?: 0
 }
 
-/** Range check progress: [reps] of 3 seen; [tooSmall] when the range was below the safe minimum. */
-data class Calibration(val reps: Int = 0, val done: Boolean = false, val tooSmall: Boolean = false)
+/**
+ * Range check progress: [reps] of 3 seen; [tooSmall] when the range was below the safe minimum.
+ * [tooFast]: the last rep was quicker than [com.tsuyoku.data.RangeRecorder.MIN_REP_MS] and wasn't
+ * taken. [timedOut]: 3 slow reps didn't come within [CALIBRATION_MAX_MS] (Redo or Skip).
+ */
+data class Calibration(val reps: Int = 0, val done: Boolean = false, val tooSmall: Boolean = false, val tooFast: Boolean = false, val timedOut: Boolean = false, val startedAtMs: Long = 0L)
+
+/** The range check gives up after this long (Part 1f: max 2 minutes). */
+const val CALIBRATION_MAX_MS = 120_000L
+
+/**
+ * Part 1c: what the after-set check found. [decided] holds the candidates' indices you
+ * accepted (true) or rejected (false); [working] while it's still looking.
+ */
+data class MissedReview(
+    val sessionId: String,
+    val setStartMs: Long,
+    val candidates: List<SetReview.Candidate> = emptyList(),
+    val decided: Map<Int, Boolean> = emptyMap(),
+    val working: Boolean = true,
+    val openedAtMs: Long = System.currentTimeMillis(),
+) {
+    val accepted: Int get() = decided.count { it.value }
+    val allDecided: Boolean get() = !working && decided.size == candidates.size
+}
 
 /** One-off moments the screen animates. Unlike [ExerciseUiState], none of these are dropped. */
 sealed interface CounterSignal {
@@ -68,9 +99,20 @@ sealed interface CounterSignal {
 
 /**
  * The tracker for [type]. With a [range] (item 15) the depth threshold becomes your own: a set
- * margin inside your measured best, within safe limits. Start positions are unaffected.
+ * margin inside your measured best, within safe limits. A custom [depth] (Part 1e) sets the start
+ * and depth angles directly (inside their safe limits) and wins over the range.
  */
-fun trackerFor(type: ExerciseType, strictness: Strictness = Strictness.STANDARD, range: com.tsuyoku.data.PersonalRange? = null): ExerciseTracker {
+fun trackerFor(
+    type: ExerciseType,
+    strictness: Strictness = Strictness.STANDARD,
+    range: com.tsuyoku.data.PersonalRange? = null,
+    depth: com.tsuyoku.data.RepDepth? = null,
+): ExerciseTracker {
+    val spec = com.tsuyoku.data.RepDepths.specs[type]
+    if (depth != null && depth.level == com.tsuyoku.data.DepthLevel.CUSTOM && spec != null) {
+        val (st, tg) = spec.safe(depth.startDeg, depth.targetDeg)
+        return customTracker(type, st, tg)
+    }
     val d = range?.let { com.tsuyoku.data.PersonalRanges.threshold(type, it, strictness) }
     return when (type) {
         ExerciseType.PUSH_UP -> PushUpTracker(PushUpConfig.forLevel(strictness).let { if (d != null) it.copy(downThresholdDeg = d) else it })
@@ -80,6 +122,48 @@ fun trackerFor(type: ExerciseType, strictness: Strictness = Strictness.STANDARD,
         ExerciseType.SIT_UP -> com.tsuyoku.bodyweight.SitUpTracker(com.tsuyoku.bodyweight.SitUpConfig.forLevel(strictness).let { if (d != null) it.copy(upDeg = d) else it })
         ExerciseType.GLUTE_BRIDGE -> com.tsuyoku.bodyweight.GluteBridgeTracker(com.tsuyoku.bodyweight.GluteBridgeConfig.forLevel(strictness).let { if (d != null) it.copy(upDeg = d) else it })
         else -> trackerStandard(type, strictness)
+    }
+}
+
+/** Normal thresholds with the custom start [s] and depth [t] angles (already made safe by [com.tsuyoku.data.DepthSpec.safe]). */
+private fun customTracker(type: ExerciseType, s: Double?, t: Double?): ExerciseTracker {
+    val n = Strictness.STANDARD
+    return when (type) {
+        ExerciseType.PUSH_UP -> PushUpTracker(PushUpConfig.forLevel(n).let { c ->
+            val up = s ?: c.upThresholdDeg
+            c.copy(upThresholdDeg = up, downThresholdDeg = t ?: c.downThresholdDeg, startFloorDeg = minOf(c.startFloorDeg, up - 5))
+        })
+        ExerciseType.SQUAT -> com.tsuyoku.bodyweight.SquatTracker(com.tsuyoku.bodyweight.SquatConfig.forLevel(n).let { c ->
+            val st = s ?: c.standDeg
+            c.copy(standDeg = st, standFloorDeg = minOf(c.standFloorDeg, st - 5), depthDeg = t ?: c.depthDeg)
+        })
+        ExerciseType.LUNGE -> com.tsuyoku.bodyweight.LungeTracker(com.tsuyoku.bodyweight.LungeConfig.forLevel(n).let { c ->
+            val st = s ?: c.standDeg
+            c.copy(standDeg = st, standFloorDeg = minOf(c.standFloorDeg, st - 5), depthDeg = t ?: c.depthDeg)
+        })
+        ExerciseType.DIP -> com.tsuyoku.bodyweight.DipTracker(com.tsuyoku.bodyweight.DipConfig.forLevel(n).let { c ->
+            val lo = s ?: c.lockoutDeg
+            c.copy(lockoutDeg = lo, lockoutFloorDeg = minOf(c.lockoutFloorDeg, lo - 5), depthDeg = t ?: c.depthDeg)
+        })
+        ExerciseType.SIT_UP -> com.tsuyoku.bodyweight.SitUpTracker(com.tsuyoku.bodyweight.SitUpConfig.forLevel(n).let { c ->
+            val dn = s ?: c.downDeg
+            c.copy(downDeg = dn, downCeilingDeg = maxOf(c.downCeilingDeg, dn + 5), upDeg = t ?: c.upDeg)
+        })
+        ExerciseType.GLUTE_BRIDGE -> com.tsuyoku.bodyweight.GluteBridgeTracker(com.tsuyoku.bodyweight.GluteBridgeConfig.forLevel(n).let { c ->
+            val dn = s ?: c.downDeg
+            val up = t ?: c.upDeg
+            c.copy(downDeg = dn, downCeilingDeg = maxOf(c.downCeilingDeg, dn + 5), upDeg = up, minUpDeg = minOf(c.minUpDeg, up))
+        })
+        ExerciseType.PULL_UP -> PullUpTracker(PullUpConfig.forLevel(n).let { c ->
+            val ex = s ?: c.extendedDeg
+            c.copy(extendedDeg = ex, extendedFloorDeg = minOf(c.extendedFloorDeg, ex - 5))
+        })
+        ExerciseType.WALL_SIT -> com.tsuyoku.bodyweight.WallSitTracker(com.tsuyoku.bodyweight.WallSitConfig.forLevel(n).let { c ->
+            val mx = t ?: c.maxKneeDeg
+            c.copy(maxKneeDeg = mx, minKneeDeg = minOf(c.minKneeDeg, mx - 20))
+        })
+        ExerciseType.PLANK -> com.tsuyoku.bodyweight.PlankTracker(com.tsuyoku.bodyweight.PlankConfig.forLevel(n).let { c -> c.copy(straightDeg = t ?: c.straightDeg) })
+        else -> trackerStandard(type, n)
     }
 }
 
@@ -108,10 +192,18 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
     /** Single thread that owns the tracker: camera frames, ML Kit results and user actions. */
     val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
-    /** Read once: a set is counted at one level from start to finish, and saved with it. */
-    val strictness: Strictness = app.appContainer.settings.value.strictness
+    /** Read once: a set is counted at one depth from start to finish, and saved with it (Part 1e). */
+    var depth: com.tsuyoku.data.RepDepth = com.tsuyoku.data.RepDepths.of(initialType, app.appContainer.settings.value)
+        private set
+    var strictness: Strictness = depth.level.strictness
+        private set
+    private var customDepth: String? = com.tsuyoku.data.RepDepths.customText(initialType, depth)
     private var range: com.tsuyoku.data.PersonalRange? = app.appContainer.settings.value.ranges[initialType]
-    private var tracker: ExerciseTracker = if (auto) com.tsuyoku.detect.AutoTracker(strictness) else trackerFor(initialType, strictness, range)
+    private var tracker: ExerciseTracker = if (auto) com.tsuyoku.detect.AutoTracker(strictness) else trackerFor(initialType, strictness, range, depth)
+    /** Part 1c: this set's pose points (no images) and the times reps were counted. Tracker thread only. */
+    private val setFrames = ArrayList<PoseFrame>()
+    private val setCounts = ArrayList<Long>()
+    private val framing = FramingWatch()
     private val settingsRepo = app.appContainer.settings
     @Volatile private var paused = false
     private var recorder: com.tsuyoku.data.RangeRecorder? = null
@@ -145,10 +237,31 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
     private var lastCount = 0
 
     private val _state = MutableStateFlow(ExerciseUiState(initialType, tracker.setupHint, tracker.betaNote, strictness, auto = auto,
-        usesRange = range != null && com.tsuyoku.data.PersonalRanges.rules.containsKey(initialType)))
+        usesRange = range != null && depth.level != com.tsuyoku.data.DepthLevel.CUSTOM && com.tsuyoku.data.PersonalRanges.rules.containsKey(initialType),
+        model = if (initialType in FAST_MOVES) PoseModel.FAST else PoseModel.ACCURATE, depth = depth))
 
     /** Whether [type] can be calibrated to a personal range (angle-based exercises). */
     val canCalibrate: Boolean get() = !auto && com.tsuyoku.data.PersonalRanges.rules.containsKey(type)
+
+    /**
+     * Changes this exercise's rep depth from the camera screen (between sets): saved like the
+     * Settings choice, and the counter is rebuilt with it. The set in progress, if any, keeps
+     * nothing half-counted.
+     */
+    fun changeDepth(d: com.tsuyoku.data.RepDepth?) {
+        val t = type
+        val next = d ?: com.tsuyoku.data.RepDepth(com.tsuyoku.data.DepthLevel.of(settingsRepo.value.strictness))
+        appScope.launch { settingsRepo.setDepth(t, d) }
+        onTracker {
+            depth = next
+            strictness = next.level.strictness
+            customDepth = com.tsuyoku.data.RepDepths.customText(t, next)
+            if (recorder == null) tracker = trackerFor(t, strictness, range, next)
+            lastCount = 0
+            _state.update { it.copy(depth = next, strictness = strictness, update = null,
+                usesRange = range != null && next.level != com.tsuyoku.data.DepthLevel.CUSTOM && com.tsuyoku.data.PersonalRanges.rules.containsKey(t)) }
+        }
+    }
 
     /** Pause stops counting and timers; resuming drops any half rep and checks the start again. */
     fun setPaused(on: Boolean) {
@@ -164,12 +277,13 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         tracker = trackerStandard(type, strictness)
         lastCount = 0
         _state.update { it.copy(calibration = Calibration(), update = null) }
+        calibrationStartMs = null
     }
 
     /** Leaves the range check without a result (Skip: keep the standard depth, or the old range). */
     fun skipCalibration() = onTracker {
         recorder = null
-        tracker = trackerFor(type, strictness, range)
+        tracker = trackerFor(type, strictness, range, depth)
         _state.update { it.copy(calibration = null, update = null) }
     }
 
@@ -184,7 +298,7 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         range = r
         val t = type
         appScope.launch { settingsRepo.update { s -> s.copy(ranges = s.ranges + (t to r), abilities = s.abilities + (t to com.tsuyoku.data.Ability.CAN)) } }
-        tracker = trackerFor(type, strictness, r).also { it.skipStartHold() } // still in position
+        tracker = trackerFor(type, strictness, r, depth).also { it.skipStartHold() } // still in position
         lastCount = 0
         _state.update { it.copy(calibration = Calibration(3, done = true), usesRange = true, update = null) }
     }
@@ -202,7 +316,7 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
     private val _signals = MutableSharedFlow<CounterSignal>(extraBufferCapacity = 16)
     val signals: SharedFlow<CounterSignal> = _signals.asSharedFlow()
 
-    val analyzer = PoseAnalyzer(analysisExecutor, ::onFrame)
+    val analyzer = PoseAnalyzer(analysisExecutor, ::onFrame).also { if (initialType in FAST_MOVES) it.model = PoseModel.FAST }
 
     /** Saves the current set (if it has any reps) to history and starts a fresh one. */
     fun newSet() = onTracker {
@@ -246,15 +360,94 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
     // Runs on analysisExecutor. Returns the number of reps saved.
     private fun saveCurrentSet(recording: String? = null): Int {
         val reps = tracker.count
+        val frames = ArrayList(setFrames); val counts = ArrayList(setCounts)
+        setFrames.clear(); setCounts.clear()
         val session = setClock.finish(type, reps, recording, System.currentTimeMillis(), strictness)
-            ?.copy(personalRange = _state.value.usesRange) ?: return 0
+            ?.copy(personalRange = _state.value.usesRange, customDepth = customDepth) ?: return 0
         appScope.launch { workouts.add(session) }
+        _state.update { it.copy(lastSet = session, review = null) }
+        if (reps > 0) review(session, frames, counts)
         return reps
+    }
+
+    /**
+     * Part 1c: looks for possible missed reps in the set's pose points, off the tracker thread,
+     * for at most [SetReview.MAX_MS]. Nothing is shown when nothing is found.
+     */
+    private fun review(session: WorkoutSession, frames: List<PoseFrame>, counts: List<Long>) {
+        val t = session.type
+        val th = reviewThresholds(t) ?: return
+        if (!SetReview.supports(t) || frames.size < 10) return
+        _state.update { it.copy(review = MissedReview(session.id, frames.first().timestampMs)) }
+        appScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val started = System.currentTimeMillis()
+            val found = SetReview.findMissed(t, frames, counts, th, deadlineMs = started + SetReview.MAX_MS) { System.currentTimeMillis() }
+            _state.update { s ->
+                if (s.review?.sessionId != session.id) s
+                else if (found.isEmpty()) s.copy(review = null)
+                else s.copy(review = s.review.copy(candidates = found, working = false, openedAtMs = System.currentTimeMillis()))
+            }
+        }
+    }
+
+    /** The angles the after-set check judges by: this set's depth (the start a little lenient, as the live start is calibrated to you). */
+    private fun reviewThresholds(t: ExerciseType): SetReview.Thresholds? {
+        val spec = com.tsuyoku.data.RepDepths.specs[t] ?: return null
+        val startAngle = spec.start ?: return null
+        val start = spec.startAt(depth) ?: return null
+        val rangeTarget = if (depth.level != com.tsuyoku.data.DepthLevel.CUSTOM) range?.let { com.tsuyoku.data.PersonalRanges.threshold(t, it, strictness) } else null
+        val target = rangeTarget ?: spec.targetAt(depth) ?: when (strictness) {
+            // Pull-ups: the top is chin to bar; from the pose points alone, a clearly bent elbow stands in for it.
+            Strictness.RELAXED -> 110.0
+            Strictness.STANDARD -> 100.0
+            Strictness.STRICT -> 90.0
+        }
+        val lenient = if (startAngle.deeperIsLower) start + 8 else start - 8
+        return SetReview.Thresholds(lenient, target, deeperIsLower = spec.target?.deeperIsLower ?: true)
+    }
+
+    /** Accept or reject one possible missed rep; once all are decided, the set is updated. */
+    fun decideMissed(index: Int, accept: Boolean) {
+        val r = _state.value.review ?: return
+        val next = r.copy(decided = r.decided + (index to accept))
+        _state.update { it.copy(review = next) }
+        if (next.allDecided) finishReview(next)
+    }
+
+    /** Skip (or the 2-minute limit): undecided candidates are rejected. */
+    fun skipReview() {
+        val r = _state.value.review ?: return
+        finishReview(r.copy(working = false, decided = r.candidates.indices.associateWith { r.decided[it] == true }))
+    }
+
+    private fun finishReview(r: MissedReview) {
+        _state.update { it.copy(review = null) }
+        val n = r.accepted
+        if (n <= 0) return
+        val last = _state.value.lastSet?.takeIf { it.id == r.sessionId } ?: return
+        val updated = last.copy(reps = last.reps + n, estimated = last.estimated + n)
+        _state.update { it.copy(lastSet = updated) }
+        appScope.launch { workouts.replace(updated) }
+    }
+
+    /**
+     * Part 1d: add or take away reps from the last set, 1 to 5 in total either way. Edited reps
+     * never earn badges or bests ([WorkoutSession.verifiedReps]).
+     */
+    fun editLastSet(delta: Int) {
+        val last = _state.value.lastSet ?: return
+        val edited = (last.edited + delta).coerceIn(-MAX_EDIT, MAX_EDIT)
+        val reps = (last.reps - last.edited + edited).coerceAtLeast(0)
+        if (edited == last.edited) return
+        val updated = last.copy(reps = reps, edited = reps - (last.reps - last.edited))
+        _state.update { it.copy(lastSet = updated) }
+        appScope.launch { workouts.replace(updated) }
     }
 
     private fun resetCount() {
         tracker.reset()
         lastCount = 0
+        framing.reset()
     }
 
     /**
@@ -320,16 +513,36 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         // Range check: once in position, each rep's deepest point is kept; counts aren't used.
         recorder?.let { rec ->
             val v = update.gauge?.value
-            if (update.startProgress == null && v != null && rec.add(v)) {
-                _signals.tryEmit(CounterSignal.Rep(rec.extremes.size))
-                if (!muted) speaker.speak(rec.extremes.size.toString())
-                if (rec.extremes.size >= 3) finishCalibration(rec.extremes.toList())
-                else _state.update { it.copy(calibration = Calibration(rec.extremes.size)) }
+            val now = System.currentTimeMillis()
+            // Part 1f: at most 2 minutes, counted from getting into position.
+            if (update.startProgress == null && calibrationStartMs == null) calibrationStartMs = now
+            val since = calibrationStartMs
+            if (since != null && now - since > CALIBRATION_MAX_MS) {
+                recorder = null
+                _state.update { it.copy(calibration = Calibration(rec.extremes.size, timedOut = true), update = update.copy(count = 0, event = null)) }
+                return
+            }
+            if (update.startProgress == null && v != null) when (rec.add(v, frame.timestampMs)) {
+                com.tsuyoku.data.RangeRecorder.Result.REP -> {
+                    _signals.tryEmit(CounterSignal.Rep(rec.extremes.size))
+                    if (!muted) speaker.speak(rec.extremes.size.toString())
+                    if (rec.extremes.size >= 3) finishCalibration(rec.extremes.toList())
+                    else _state.update { it.copy(calibration = Calibration(rec.extremes.size)) }
+                }
+                com.tsuyoku.data.RangeRecorder.Result.TOO_FAST -> {
+                    if (!muted) speaker.speak("Slower")
+                    _state.update { it.copy(calibration = Calibration(rec.extremes.size, tooFast = true)) }
+                }
+                com.tsuyoku.data.RangeRecorder.Result.NONE -> Unit
             }
             _state.update { it.copy(update = update.copy(count = 0, event = null), frame = frame, fps = fps) }
             return
         }
         lastCount = tracker.count
+        // Part 1c: keep the pose points (no image) for the after-set check, up to ~10 minutes.
+        if (setFrames.size < MAX_SET_FRAMES) setFrames += frame.copy(sourceTransform = null)
+        if (update.event is TrackerEvent.Counted) setCounts += frame.timestampMs
+        val note = if (update.startProgress == null) framing.update(FramingNote.check(type, frame), frame.timestampMs) else framing.update(null, frame.timestampMs)
         when (val event = update.event) {
             is TrackerEvent.Counted -> {
                 if (!muted) speaker.speak(event.count.toString())
@@ -352,7 +565,7 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
                 (update.event?.let { " EVENT=$it" } ?: ""))
         }
         val detected = (tracker as? com.tsuyoku.detect.AutoTracker)?.detected
-        _state.update { it.copy(update = update, frame = frame, lastFeedback = lastFeedback, fps = fps, type = detected ?: it.type, detected = detected) }
+        _state.update { it.copy(update = update, frame = frame, lastFeedback = lastFeedback, fps = fps, type = detected ?: it.type, detected = detected, framingNote = note) }
     }
 
     private fun updateFps(timestampMs: Long) {
@@ -372,8 +585,17 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         speaker.shutdown()
     }
 
+    /** When the range check saw you in position (its 2-minute clock starts there). Tracker thread only. */
+    private var calibrationStartMs: Long? = null
+
     companion object {
         const val TRACE_TAG = "ExerciseTrace"
+        /** Fast movements get the fast pose model: more frames a second, so quick reps aren't missed (Part 1a). */
+        val FAST_MOVES = setOf(ExerciseType.JUMPING_JACK, ExerciseType.HIGH_KNEES)
+        /** Most reps added or taken away after a set (Part 1d). */
+        const val MAX_EDIT = 5
+        /** About 10 minutes at 30 frames a second. */
+        const val MAX_SET_FRAMES = 18_000
 
         fun factory(type: ExerciseType, auto: Boolean = false): ViewModelProvider.Factory = viewModelFactory {
             initializer {

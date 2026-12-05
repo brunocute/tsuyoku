@@ -10,6 +10,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class Strictness(val label: String, val about: String) {
     RELAXED("Relaxed", "Slightly soft lockouts and a bit less depth still count."),
-    STANDARD("Standard", "Full range of motion. Good for most people."),
+    STANDARD("Normal", "Full range of motion. Good for most people."),
     STRICT("Strict", "Full lockout and full depth, or it does not count."),
 }

@@ -30,51 +30,104 @@ private const val LK = 0.5f
 /**
  * Closed: hands below the shoulders, feet within [closedFeet] shoulder widths. Open: hands
  * [handsAbove] shoulder widths above the shoulders, feet at least [openFeet] widths apart.
+ *
+ * Fast jacks (2 a second) can show the open position for a single camera frame, and the hands
+ * usually peak a moment before the feet. So the open position is latched: once the hands and the
+ * feet have each reached open since you left the closed stance, the rep is open, even if they
+ * never did so in the same frame. Jitter can't fake that: both signals are median-filtered and
+ * smoothed, and both must travel the whole way (hands from below the shoulders to overhead, feet
+ * from together to wide).
  */
-data class JumpingJackConfig(val handsAbove: Double = 0.6, val openFeet: Double = 1.5, val closedFeet: Double = 1.0, val cycle: CycleConfig = CycleConfig(minRepDurationMs = 400, minAttemptMs = 250)) {
+data class JumpingJackConfig(
+    val handsAbove: Double = 0.6,
+    val openFeet: Double = 1.5,
+    val closedFeet: Double = 1.0,
+    /**
+     * The rep time is measured from leaving the closed stance to getting back to it, which is only
+     * about half of a jack; 400 ms there dropped every jack faster than about 0.7 s. 200 ms is still
+     * far quicker than anyone can jump out and back in.
+     */
+    val cycle: CycleConfig = CycleConfig(framesToConfirm = 1, minRepDurationMs = 200, minAttemptMs = 150),
+) {
     companion object {
         fun forLevel(l: Strictness) = when (l) {
             Strictness.RELAXED -> JumpingJackConfig(handsAbove = 0.3, openFeet = 1.3)
             Strictness.STANDARD -> JumpingJackConfig()
             Strictness.STRICT -> JumpingJackConfig(handsAbove = 0.9, openFeet = 1.8)
         }
+
+        /** Knees sit about two thirds as far apart as the ankles in a jack: the scale used when the feet are out of frame. */
+        const val KNEE_TO_ANKLE = 1.5
+        /** The elbow is about half way from shoulder to hand: the scale used for a blurred hand. */
+        const val ELBOW_TO_HAND = 2.0
     }
 }
 
 class JumpingJackTracker(internal val config: JumpingJackConfig = JumpingJackConfig()) : TwoPositionTracker(config.cycle, steadyBand = 0.15) {
     override val type = ExerciseType.JUMPING_JACK
     override val setupHint = "Face the phone from 2-3 m away so your whole body, hands and feet, is in frame."
-    private val hands = AngleSmoother(60.0)
-    private val feet = AngleSmoother(60.0)
+    private val hands = AngleSmoother(45.0)
+    private val feet = AngleSmoother(45.0)
     private var bestHands = -9.0
     private var bestFeet = 0.0
+    /** Highest hands / widest feet since leaving the closed stance (the latch). */
+    private var peakHands = -9.0
+    private var peakFeet = 0.0
+    /** Which body parts this frame was read from, for the "count may be off" note. */
+    var source: String = ""
+        private set
     override val requiredJoints = listOf(
         listOf(Landmarks.LEFT_SHOULDER, Landmarks.RIGHT_SHOULDER, Landmarks.LEFT_WRIST, Landmarks.RIGHT_WRIST, Landmarks.LEFT_ANKLE, Landmarks.RIGHT_ANKLE),
+        listOf(Landmarks.LEFT_SHOULDER, Landmarks.RIGHT_SHOULDER, Landmarks.LEFT_ELBOW, Landmarks.RIGHT_ELBOW, Landmarks.LEFT_KNEE, Landmarks.RIGHT_KNEE),
     )
+
+    /** One arm's raise in shoulder widths above the shoulders: the hand, or the elbow (scaled) when the hand is blurred. */
+    private fun armRaise(p: Map<Int, com.tsuyoku.pushup.Keypoint>, side: BodySide, sy: Double, width: Double): Pair<Double, Boolean>? {
+        BodySignals.y(p, Landmarks.wrist(side), LK)?.let { return (sy - it) / width to true }
+        BodySignals.y(p, Landmarks.elbow(side), LK)?.let { return (sy - it) / width * JumpingJackConfig.ELBOW_TO_HAND to false }
+        return null
+    }
 
     override fun read(frame: PoseFrame): Reading? {
         val p = frame.keypoints
-        val wy = PoseSignals.wristY(p, LK) ?: return null
-        val sy = PoseSignals.shoulderY(p, LK) ?: return null
         val ls = p[Landmarks.LEFT_SHOULDER]?.takeIf { it.likelihood >= LK } ?: return null
         val rs = p[Landmarks.RIGHT_SHOULDER]?.takeIf { it.likelihood >= LK } ?: return null
+        val sy = (ls.y + rs.y) / 2.0
         val width = abs(ls.x - rs.x).toDouble().takeIf { it > 1 } ?: return null
-        val la = BodySignals.x(p, Landmarks.LEFT_ANKLE, LK) ?: return null
-        val ra = BodySignals.x(p, Landmarks.RIGHT_ANKLE, LK) ?: return null
-        val h = hands.add((sy - wy) / width, frame.timestampMs)
-        val f = feet.add(abs(la - ra) / width, frame.timestampMs)
+        val arms = BodySide.entries.mapNotNull { armRaise(p, it, sy, width) }
+        if (arms.isEmpty()) return null
+        val la = BodySignals.x(p, Landmarks.LEFT_ANKLE, LK)
+        val ra = BodySignals.x(p, Landmarks.RIGHT_ANKLE, LK)
+        val lk = BodySignals.x(p, Landmarks.LEFT_KNEE, LK)
+        val rk = BodySignals.x(p, Landmarks.RIGHT_KNEE, LK)
+        val fromFeet = la != null && ra != null
+        val spread = when {
+            fromFeet -> abs(la!! - ra!!)
+            lk != null && rk != null -> abs(lk - rk) * JumpingJackConfig.KNEE_TO_ANKLE
+            else -> return null // no legs in view: never count from the arms alone
+        }
+        val h = hands.add(arms.map { it.first }.average(), frame.timestampMs)
+        val f = feet.add(spread / width, frame.timestampMs)
+        source = buildString {
+            if (arms.any { !it.second }) append("elbows")
+            if (!fromFeet) { if (isNotEmpty()) append(" and "); append("knees") }
+        }
         bestHands = maxOf(bestHands, h); bestFeet = maxOf(bestFeet, f)
         // Your own closed stance (calibrated while you stood still) may be a little wider than the default.
         val closedCeiling = minOf(1.25, config.openFeet - 0.25)
         val closed = StartHold.calibrateLow(config.closedFeet, calibration, 0.2, closedCeiling)
+        val atStart = h < 0 && f <= closed
+        if (atStart) { peakHands = -9.0; peakFeet = 0.0 } else { peakHands = maxOf(peakHands, h); peakFeet = maxOf(peakFeet, f) }
+        val open = peakHands >= config.handsAbove && peakFeet >= config.openFeet
         return Reading(
-            atStart = h < 0 && f <= closed,
+            atStart = atStart,
             startPose = h < 0 && f <= closedCeiling,
             startValue = f,
-            atTarget = h >= config.handsAbove && f >= config.openFeet,
+            atTarget = open && !atStart,
             value = (h.coerceIn(-1.0, 2.0) + 1) * 60, raw = null, marks = listOf((config.handsAbove + 1) * 60),
             chains = PoseSignals.bothArms + listOf(BodySignals.leg(BodySide.LEFT), BodySignals.leg(BodySide.RIGHT)), anchor = Landmarks.LEFT_WRIST,
-            debug = listOf("hands ${"%.2f".format(h)} (open ≥ ${config.handsAbove})", "feet ${"%.2f".format(f)} (open ≥ ${config.openFeet}, closed ≤ ${config.closedFeet})"),
+            debug = listOf("hands ${"%.2f".format(h)} (open ≥ ${config.handsAbove})", "feet ${"%.2f".format(f)} (open ≥ ${config.openFeet}, closed ≤ ${config.closedFeet})",
+                "peak ${"%.2f".format(peakHands)} / ${"%.2f".format(peakFeet)}") + listOfNotNull(source.takeIf { it.isNotEmpty() }?.let { "from $it" }),
         )
     }
 
@@ -85,7 +138,7 @@ class JumpingJackTracker(internal val config: JumpingJackConfig = JumpingJackCon
     override fun incompleteMessage() = (if (bestHands < config.handsAbove) "Not counted: get your hands higher overhead"
         else "Not counted: jump your feet wider").also { bestHands = -9.0; bestFeet = 0.0 }
     override fun countedMessage(n: Int) = "Jumping jack $n".also { bestHands = -9.0; bestFeet = 0.0 }
-    override fun resetSignals() { hands.reset(); feet.reset(); bestHands = -9.0; bestFeet = 0.0 }
+    override fun resetSignals() { hands.reset(); feet.reset(); bestHands = -9.0; bestFeet = 0.0; peakHands = -9.0; peakFeet = 0.0; source = "" }
 }
 
 // ---------------- Glute bridges (side view, lying) ----------------

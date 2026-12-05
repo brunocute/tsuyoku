@@ -64,6 +64,10 @@ data class AppSettings(
     val stepGoalSince: Map<Long, Int> = emptyMap(),
     /** Personal ranges per exercise (item 15); missing means the standard depth. */
     val ranges: Map<ExerciseType, PersonalRange> = emptyMap(),
+    /** Rep depth per exercise (Part 1e); missing means [strictness] as a level. */
+    val depths: Map<ExerciseType, RepDepth> = emptyMap(),
+    /** Show the small live angle and target figure during a set (Part 1e). */
+    val liveAngle: Boolean = true,
     /** Ability check results (item 21); missing means not tested. */
     val abilities: Map<ExerciseType, Ability> = emptyMap(),
     /** Exercises whose ability check was offered and skipped (item 21): never asked again by itself. */
@@ -145,6 +149,8 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun setWaterAmount(ml: Int) = update { it.copy(waterAmountMl = ml.coerceIn(50, 1000)) }
 
     suspend fun setStrictness(level: Strictness) = update { it.copy(strictness = level) }
+    suspend fun setDepth(type: ExerciseType, depth: RepDepth?) = update { it.copy(depths = if (depth == null) it.depths - type else it.depths + (type to depth)) }
+    suspend fun setLiveAngle(on: Boolean) = update { it.copy(liveAngle = on) }
 
     suspend fun setWeatherOn(on: Boolean) = update { it.copy(weatherOn = on) }
 

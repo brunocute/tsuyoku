@@ -174,7 +174,9 @@ fun WorkoutScreen(
     val value = selected?.let { periods[it].reps } ?: periods.sumOf { it.reps }
     val setsInView = selected?.let { periods[it].sets } ?: periods.sumOf { it.sets }
     val sets = sessions.filter { it.type == type }
-    val best = WorkoutStats.bestSet(sessions, type)
+    // Part 1e: the best at the depth you count at now (camera sets), so an easier depth never sets the bar.
+    val best = (if (type.camera) WorkoutStats.bestSet(sessions, type, com.tsuyoku.data.RepDepths.keyFor(type, settings)) else 0)
+        .takeIf { it > 0 } ?: WorkoutStats.bestSet(sessions.filter { it.byHand || !type.camera }, type)
     val streak = WorkoutStats.streakDays(sets.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet(), today, settings.plan::isRest)
     val todayAmount = WorkoutStats.repsOn(sessions, type, today)
     val plan = progress.trainer.startedOnEpochDay?.let {

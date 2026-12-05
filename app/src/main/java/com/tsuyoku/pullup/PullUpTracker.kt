@@ -39,6 +39,16 @@ data class PullUpConfig(
     /** Lowest elbow accepted as a straight-arm hang to start; your own hang can lower [extendedDeg] to this. */
     val extendedFloorDeg: Double = 115.0,
     val startToleranceDeg: Double = 10.0,
+    /**
+     * Lenient (Part 1h): a small, clear pull also counts: the shoulders rise at least [pullRise]
+     * (body-scale units) towards the bar from your hang AND the elbows bend at least
+     * [pullFlexDeg] from it. A shrug lifts the shoulders with straight arms, so it never counts.
+     */
+    val smallPull: Boolean = false,
+    val pullRise: Double = 0.35,
+    val pullFlexDeg: Double = 30.0,
+    /** Knees bending and straightening more than this during a rep means the legs drove it (a jump): 0. */
+    val legDriveDeg: Double = 45.0,
 ) {
     /** Lowest shoulder-to-bar gap accepted as the hang; kept clear of the top so jitter can't flip between them. */
     val bottomGapFloor: Double get() = maxOf(0.5, topShoulderGap + 0.2)
@@ -46,7 +56,7 @@ data class PullUpConfig(
     companion object {
         /** Bottom elbow, nose vs bar and the shoulders-near-bar alternative per strictness (NEXT.md). */
         fun forLevel(level: Strictness): PullUpConfig = when (level) {
-            Strictness.RELAXED -> PullUpConfig(extendedDeg = 120.0, headAboveHandsMargin = -0.25, topShoulderGap = 0.55, startToleranceDeg = StartHold.toleranceDeg(level))
+            Strictness.RELAXED -> PullUpConfig(extendedDeg = 120.0, headAboveHandsMargin = -0.25, topShoulderGap = 0.55, startToleranceDeg = StartHold.toleranceDeg(level), smallPull = true)
             Strictness.STANDARD -> PullUpConfig()
             Strictness.STRICT -> PullUpConfig(extendedDeg = 145.0, headAboveHandsMargin = 0.0, topShoulderGap = 0.35, startToleranceDeg = StartHold.toleranceDeg(level))
         }
@@ -72,6 +82,14 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
     /** Shoulder-to-bar gaps seen while the start hang is held; their median calibrates the bottom. */
     private val gapSamples = ArrayList<Double>()
     private var gapCalibration: Double? = null
+    /** Knee angles seen since leaving the hang (jump check), and whether this attempt was leg-driven. */
+    private var kneeLow = 999.0
+    private var kneeHigh = -1.0
+    private var legDriven = false
+    private val kneeHistory = ArrayDeque<Pair<Long, Double>>()
+    /** This attempt's top was reached by a small pull only (see the bottom rule). */
+    private var viaSmallPull = false
+    private var fullThisRep = false
 
     override val count get() = counter.count
 
@@ -115,13 +133,40 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
                 // Measured against the remembered bar, not the current wrists: only body travel counts.
                 shoulderGap = gapSmoother.add((shoulderY - bar) / scale, t)
                 headMargin = noseY?.let { headSmoother.add((bar - it) / scale, t) }
-                val bottom = elbow >= extendedNeeded && shoulderGap >= gapNeeded
+                // After a top reached only by a small pull (Lenient), back at the bottom means back near
+                // your own hang (within half a small pull): the soft-lockout line can sit right where
+                // a small pull peaks. A full pull-up keeps the usual soft lockout.
+                val ownHang = counter.hold.calibration
+                val ownGap = gapCalibration
+                val bottomElbow = if (viaSmallPull && ownHang != null) maxOf(extendedNeeded, ownHang - config.pullFlexDeg / 2) else extendedNeeded
+                val bottomGap = if (viaSmallPull && ownGap != null) maxOf(gapNeeded, ownGap - config.pullRise / 2) else gapNeeded
+                val bottom = elbow >= bottomElbow && shoulderGap >= bottomGap
                 startPose = elbow >= config.extendedFloorDeg && shoulderGap >= config.bottomGapFloor
                 if (startPose && counter.startProgress != null) gapSamples += shoulderGap
-                val top = (headMargin != null && headMargin >= config.headAboveHandsMargin) ||
-                    shoulderGap <= config.topShoulderGap
+                val hangElbow = counter.hold.calibration
+                val hangGap = gapCalibration
+                val smallPull = config.smallPull && hangElbow != null && hangGap != null &&
+                    hangGap - shoulderGap >= config.pullRise && elbow <= hangElbow - config.pullFlexDeg
+                val fullTop = (headMargin != null && headMargin >= config.headAboveHandsMargin) || shoulderGap <= config.topShoulderGap
+                val top = fullTop || smallPull
+                when {
+                    bottom -> { viaSmallPull = false; fullThisRep = false }
+                    fullTop -> { viaSmallPull = false; fullThisRep = true }
+                    smallPull && !fullThisRep -> viaSmallPull = true
+                }
+                // Jump check: knees that bend and straighten a lot during the rep mean the legs drove it.
+                // A jump starts while the arms are still straight, so the window reaches back
+                // [LEG_WINDOW_MS] before leaving the hang.
+                val knee = kneeAngle(p, lk)
+                if (knee != null) { kneeHistory.addLast(t to knee); while (kneeHistory.isNotEmpty() && t - kneeHistory.first().first > LEG_WINDOW_MS) kneeHistory.removeFirst() }
+                if (bottom) { kneeLow = 999.0; kneeHigh = -1.0; legDriven = false }
+                else {
+                    if (kneeHigh < 0) kneeHistory.forEach { kneeLow = minOf(kneeLow, it.second); kneeHigh = maxOf(kneeHigh, it.second) }
+                    if (knee != null) { kneeLow = minOf(kneeLow, knee); kneeHigh = maxOf(kneeHigh, knee) }
+                    if (kneeHigh - kneeLow > config.legDriveDeg) legDriven = true
+                }
                 atStart = bottom
-                atTarget = top && !bottom
+                atTarget = top && !bottom && !legDriven
             }
         }
         val hanging = barLock.locked
@@ -133,7 +178,9 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
                 TrackerEvent.ready()
             }
             is CycleEvent.Counted -> TrackerEvent.Counted(e.count, "Rep ${e.count}")
-            CycleEvent.Incomplete -> TrackerEvent.Feedback("Not counted: pull until your chin reaches the bar")
+            CycleEvent.Incomplete -> TrackerEvent.Feedback(
+                if (legDriven) "Not counted: your legs pushed that one. Hang with still legs" else "Not counted: pull until your chin reaches the bar", rejected = true,
+            ).also { legDriven = false }
             CycleEvent.TrackingLost -> {
                 barLock.release()
                 elbowSmoother.reset()
@@ -200,6 +247,11 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
 
     override fun skipStartHold() = counter.hold.skip()
 
+    private companion object {
+        /** How far back the jump check looks from the moment you leave the hang. */
+        const val LEG_WINDOW_MS = 700L
+    }
+
     override fun reset() {
         counter.reset()
         resetSignals()
@@ -210,7 +262,12 @@ class PullUpTracker(internal val config: PullUpConfig = PullUpConfig()) : Exerci
         resetSignals()
     }
 
+    /** Mean visible knee angle (hip-knee-ankle), or null when the legs are out of frame. */
+    private fun kneeAngle(p: Map<Int, com.tsuyoku.pushup.Keypoint>, lk: Float): Double? =
+        com.tsuyoku.pushup.BodySide.entries.mapNotNull { com.tsuyoku.bodyweight.BodySignals.knee(p, it, lk) }.takeIf { it.isNotEmpty() }?.average()
+
     private fun resetSignals() {
+        kneeLow = 999.0; kneeHigh = -1.0; legDriven = false; viaSmallPull = false; fullThisRep = false; kneeHistory.clear()
         gapSamples.clear()
         gapCalibration = null
         barLock.release()

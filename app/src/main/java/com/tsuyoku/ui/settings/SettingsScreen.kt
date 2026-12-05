@@ -156,16 +156,40 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             Section("Account (optional)")
             AccountSection()
 
-            Section("Rep counting strictness")
+            Section("Rep depth")
             StrictnessOptions(settings.strictness, onPick = {
                 scope.launch { container.settings.setStrictness(it) }
                 Haptics.tick(view)
             }, cardHeight = 66)
             Text(
-                "Used by the push-up, pull-up and muscle-up counters from your next set. Each saved set keeps the level it was counted at.",
+                "The default for every camera counter, from your next set. Pick a different depth for one exercise below. Each saved set keeps the depth it was counted at, and bests only compare the same depth.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TsuyokuColors.Muted,
             )
+            var depthFor by remember { mutableStateOf<com.tsuyoku.data.ExerciseType?>(null) }
+            com.tsuyoku.data.ExerciseType.entries.filter { it.camera }.forEach { t ->
+                val d = com.tsuyoku.data.RepDepths.of(t, settings)
+                val own = settings.depths.containsKey(t)
+                Row(
+                    Modifier.fillMaxWidth().clip(com.tsuyoku.ui.components.Corners.Card).background(TsuyokuColors.Glass)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { depthFor = t }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t.label, style = MaterialTheme.typography.bodyLarge, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
+                    Text(com.tsuyoku.data.RepDepths.describe(t, d) + if (own) "" else " (default)", style = MaterialTheme.typography.bodyMedium, color = if (own) TsuyokuColors.Lime else TsuyokuColors.Muted)
+                }
+            }
+            SwitchRow("Live angle during a set", "A small figure in the corner shows your angle and the target while you count.", settings.liveAngle) {
+                scope.launch { container.settings.setLiveAngle(it) }
+            }
+            depthFor?.let { t ->
+                TsuDialog(title = "${t.label}: rep depth", onDismiss = { depthFor = null }) {
+                    com.tsuyoku.exercise.DepthEditor(t, com.tsuyoku.data.RepDepths.of(t, settings)) { d ->
+                        scope.launch { container.settings.setDepth(t, d) }
+                        Haptics.tick(view)
+                    }
+                }
+            }
 
             Section("Steps from")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
