@@ -74,6 +74,10 @@ class AppContainer(private val context: Context) {
     }
     /** On-phone AI for the coach's words (Gemma, local only). */
     val ai by lazy { com.tsuyoku.trainer.AiCoach(context.applicationContext) }
+    /** The coach: setup, ladders and the week (TRAINER.md). Private like goals: never in [backupStores]. */
+    val coach by lazy {
+        com.tsuyoku.coach.CoachRepository(JsonStore(File(dir, "coach.json"), com.tsuyoku.coach.CoachSaved.serializer(), com.tsuyoku.coach.CoachSaved()), ai)
+    }
     val steps = StepsRepository(context.applicationContext, JsonStore(File(dir, "steps_phone.json"), PhoneStepLog.serializer(), PhoneStepLog()))
 
     /** Keeps the widgets, shortcuts and background work in step with the data, whoever changed it. */

@@ -80,6 +80,8 @@ class AiCoach(private val context: Context) {
     companion object {
         /** Longest wait for one reply before the built-in message stays. */
         const val TIMEOUT_MS = 25_000L
+        /** System instruction for reading a typed goal: JSON only, checked by GoalReader.fromAi. */
+        const val GOAL_SYSTEM = "You turn a typed fitness goal into JSON for an app. Reply with one JSON object only, no other text."
         /** Slower than this counts as a strike; two strikes set the model aside. */
         const val SLOW_MS = 15_000L
         /** Camera screens open (counting reps): the model must not compete for the CPU or memory. */
@@ -192,7 +194,7 @@ class AiCoach(private val context: Context) {
     }
 
     /** One reply, or null (then the built-in message shows): no model, camera counting, error, or too slow. */
-    suspend fun write(prompt: String): Pair<String, AiEngine>? {
+    suspend fun write(prompt: String, system: String = CoachPrompt.STYLE): Pair<String, AiEngine>? {
         if (cameraBusy) return null
         return lock.withLock {
             if (cameraBusy) return@withLock null
@@ -201,7 +203,7 @@ class AiCoach(private val context: Context) {
             // A reply from before is still being written (it went over time): wait, don't stack up.
             if (running?.isActive == true) return@withLock null
             val t0 = System.currentTimeMillis()
-            val job = scope.async { runCatching { generate(m, prompt) }.getOrNull() }
+            val job = scope.async { runCatching { generate(m, prompt, system) }.getOrNull() }
             running = job
             val reply = withTimeoutOrNull(TIMEOUT_MS) { job.await() }
             val timedOut = reply == null && job.isActive
@@ -216,7 +218,7 @@ class AiCoach(private val context: Context) {
         }
     }
 
-    private fun generate(m: LocalModel, prompt: String): String {
+    private fun generate(m: LocalModel, prompt: String, system: String): String {
         val e = engine?.takeIf { engineModel == m } ?: run {
             closeEngine()
             load(m)
@@ -226,8 +228,8 @@ class AiCoach(private val context: Context) {
         try {
             val conv = e.createConversation(
                 ConversationConfig(
-                    systemInstruction = Contents.of(CoachPrompt.STYLE),
-                    samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.6),
+                    systemInstruction = Contents.of(system),
+                    samplerConfig = if (system == GOAL_SYSTEM) SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0) else SamplerConfig(topK = 40, topP = 0.9, temperature = 0.6),
                 ),
             )
             return conv.use { it.sendMessage(prompt).toString() }
