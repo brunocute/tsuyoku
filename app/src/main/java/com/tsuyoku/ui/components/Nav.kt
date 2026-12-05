@@ -248,7 +248,12 @@ private fun RowScope.TabButton(tab: AppTab, weight: Float, near: Float, onClick:
             Spacer(Modifier.width((8 * near).dp))
             Text(
                 tab.label,
-                style = MaterialTheme.typography.titleSmall,
+                // Large font: the label grows at most 1.15x so it stays inside the pill (the
+                // tab's screen-reader name is the full label either way).
+                style = MaterialTheme.typography.titleSmall.let { st ->
+                    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    if (fs <= 1.15f) st else st.copy(fontSize = st.fontSize * (1.15f / fs))
+                },
                 color = fg.copy(alpha = ((near - 0.2f) / 0.6f).coerceIn(0f, 1f)),
                 maxLines = 1,
                 overflow = TextOverflow.Clip,

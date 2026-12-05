@@ -41,12 +41,27 @@ enum class TsuyoMood(val label: String) { READY("ready"), FOCUSED("focused"), CH
  * Tsuyo (from tsuyoi, strong), drawn from design/Mascot.dc.html: a lime rounded-square body,
  * pointed ears with royal blue tips, two dark eyes, the logo's loop t as a tail and four short legs
  * (the far leg of each pair darker), in three-quarter view facing right. No mouth, cheeks or
- * stripes. Slow breathing and an occasional blink (Ready eyes) only; still with "remove
- * animations". Mood changes crossfade the eyes.
+ * stripes. Slow breathing, an occasional blink and, with idle, a calm idle moment now and then;
+ * still with "remove animations". Mood changes crossfade the eyes.
  */
 @Composable
-fun Tsuyo(mood: TsuyoMood, modifier: Modifier = Modifier, width: Dp = 64.dp, still: Boolean = false) {
+fun Tsuyo(mood: TsuyoMood, modifier: Modifier = Modifier, width: Dp = 64.dp, still: Boolean = false, idle: Boolean = false) {
     val reduce = rememberReduceMotion() || still
+    // [idle]: every 25-45 s a calm idle moment from TsuyoActs (motion and eyes only, in place, no
+    // effects or sound). Never with "remove animations".
+    var idleAct by remember { mutableStateOf<TsuyoAct?>(null) }
+    val idleT = remember { Animatable(0f) }
+    if (idle && !reduce) LaunchedEffect(Unit) {
+        val rnd = kotlin.random.Random(System.nanoTime())
+        while (true) {
+            kotlinx.coroutines.delay(25_000L + rnd.nextLong(20_000L))
+            val a = TsuyoActs.pick(TsuyoTrigger.IDLE, TsuyoSituation(), rnd, idleAct?.id) ?: continue
+            idleAct = a
+            idleT.snapTo(0f)
+            idleT.animateTo(1f, tween(a.ms, easing = LinearEasing))
+            idleAct = null
+        }
+    }
     // Breathing: scale(1.012, 0.988) about the feet, 4 s ease in and out (the mockup's "calm").
     val loop = rememberInfiniteTransition(label = "tsuyo")
     val breath by loop.animateFloat(
@@ -74,7 +89,9 @@ fun Tsuyo(mood: TsuyoMood, modifier: Modifier = Modifier, width: Dp = 64.dp, sti
     Canvas(modifier.size(width, width * (TsuyoArt.VIEW_H / TsuyoArt.VIEW_W)).semantics { contentDescription = "Tsuyo, ${shown.label}" }) {
         val b = if (reduce) 0f else breath
         val k = if (reduce) 1f else blink
-        drawTsuyo(shown, previous, fade.value, b, k)
+        val a = idleAct
+        if (a == null) drawTsuyo(shown, previous, fade.value, b, k)
+        else drawTsuyo(shown, previous, fade.value, b, k, pose = TsuyoPose.of(a.motion, idleT.value), eyeStyle = a.eyes)
     }
 }
 

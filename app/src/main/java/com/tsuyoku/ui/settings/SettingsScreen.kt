@@ -365,7 +365,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                     }
                 }
             }
-            SwitchRow("Tsuyo", "The little lime character beside the rep ring. It only breathes and blinks, and never gets in the way.", settings.tsuyo) { on ->
+            SwitchRow("Tsuyo", "The little lime character beside the rep ring. It breathes, blinks and has a calm idle moment now and then, staying in its spot and never in the way.", settings.tsuyo) { on ->
                 scope.launch { container.settings.update { it.copy(tsuyo = on) } }
             }
 

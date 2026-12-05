@@ -56,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.shadow
@@ -419,14 +420,19 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             }
         }
 
-        // The blue sheet.
+        // The blue sheet: 254 dp, taller when its content needs it (large font on a small screen).
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        var sheetContent by remember { mutableStateOf(0.dp) }
+        val sheetH by androidx.compose.animation.core.animateDpAsState(maxOf(254.dp, sheetContent + 26.dp), label = "sheet")
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(254.dp)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(sheetH)
                 .shadow(24.dp, RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp))
                 .clip(RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp)).background(Sheet),
         )
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .onSizeChanged { sheetContent = with(density) { it.height.toDp() } }
+                .navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AnimatedContent(targetState = phase, transitionSpec = {
@@ -626,6 +632,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             if (w >= 40.dp) Tsuyo(
                 mood,
                 width = w,
+                idle = true,
                 // The sheet is 254 dp tall from the screen's bottom edge: feet 1 dp into its top.
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = ringLeft - w - 4.dp, bottom = 254.dp - 1.dp),
             )
@@ -690,7 +697,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             } else
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (settings.tsuyo) Tsuyo(mood, width = 52.dp)
+                    if (settings.tsuyo) Tsuyo(mood, width = 52.dp, idle = true)
                     Text("Break", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
@@ -719,7 +726,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         if (phase == Phase.DONE) FullScreen {
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 72.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (settings.tsuyo) Tsuyo(mood, width = 52.dp)
+                    if (settings.tsuyo) Tsuyo(mood, width = 52.dp, idle = true)
                     Text(if (done.size == 1) "1 set done" else "${done.size} sets done", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
                 Text("${done.sum()}", color = TsuyokuColors.Lime, fontSize = 120.sp, lineHeight = 120.sp, fontWeight = FontWeight.Bold)

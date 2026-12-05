@@ -11,7 +11,9 @@ emulator, which has no real camera subject, no GPS movement and no 120 Hz screen
 
 **Done (committed, not pushed, not installed on the phone):** Tsuyo's 101 acts and the 1-in-1000 gold lap with its secret badge; trainer tests with mock people, which found and fixed two real faults (no easing in after a break; a 0-rep set read as success); all the easter eggs; mini games while the AI works; the debug menu (debug builds only). The About you step no longer repeats age, and its height and weight boxes are larger. 424 tests pass.
 
-**Not done:** items 13–15 (Daybreak, finish, map and animation polish), and in 21 the small/large/large-font screen passes and the old-data check. The emulator hung, then crashed twice, so only the debug menu, gold lap, mock trainer and setup were seen on it.
+**Also done after that:** small screen with large font checked; fixed the cut-off tab label and the camera sheet text spilling over its edge. Old saved data still loads (tests; no saved format changed). Tsuyo has calm idle moments during workouts too, as you asked.
+
+**Not done:** items 13–15 (Daybreak, finish, map and animation polish) and a tablet-size screen check. The emulator hung, then crashed twice, and its app data was reset.
 
 **Nord 5 tests for this update:**
 1. Setup: age once, then About you shows only the larger height and weight wheels.
@@ -19,6 +21,7 @@ emulator, which has no real camera subject, no GPS movement and no 120 Hz screen
 3. Trainer after 2+ weeks off: plan is under last time and says "Welcome back".
 4. Shake on the Water tab (fish), 7 taps on the logo (overdrive; 7 again turns it off).
 5. AI download screen: the games show and Close works.
+6. During a set, wait a minute: Tsuyo does a small idle move in place and never covers the ring.
 
 ## Update: new list, Parts 1–4 (5 Dec)
 

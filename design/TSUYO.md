@@ -1,6 +1,6 @@
 # Tsuyo: variations and interactions (item 16)
 
-Every act keeps his tiny shape and colours: only his movement, eyes and a small lime or white effect change. They play on Home (tap, hold, drag, idle moments, greetings when Home opens). During a set he stays in one spot, breathing and blinking only. None of them blocks anything or guilt-trips; streak acts celebrate, they never scold. With "remove animations" he does not move; the eyes and effect change briefly.
+Every act keeps his tiny shape and colours: only his movement, eyes and a small lime or white effect change. They play on Home (tap, hold, drag, idle moments, greetings when Home opens). During a workout he stays in one spot: breathing, blinking and now and then a calm idle moment (movement and eyes only, no effects). None of them blocks anything or guilt-trips; streak acts celebrate, they never scold. With "remove animations" he does not move; the eyes and effect change briefly.
 
 101 acts, plus the rare gold lap (16b).
 
