@@ -33,6 +33,15 @@ class LicencesTest {
     }
 
     @Test
+    fun gplForOurCodeButNotClaimingEverythingIsOpen() {
+        assertTrue(File(root, "LICENSE").readText().contains("GNU GENERAL PUBLIC LICENSE") && File(root, "LICENSE").readText().contains("Version 3, 29 June 2007"))
+        val readme = File(root, "README.md").readText()
+        assertTrue(readme.contains("GNU General Public License v3.0") && readme.contains("proprietary") && readme.contains("not covered"))
+        assertTrue(repo.readText().contains("GNU General Public License v3.0"))
+        assertTrue(File(root, "LICENSE-EXCEPTION.md").readText().contains("section 7"))
+    }
+
+    @Test
     fun parsesTheFile() {
         val lines = Licences.parse(repo.readText())
         assertTrue(lines.first() is LicenceLine.Title)

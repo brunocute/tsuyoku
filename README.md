@@ -56,6 +56,23 @@ and rebuild. Without a key the app builds normally and Home shows "Weather not s
 a key built into an APK can be extracted by anyone who has the APK, so use a free key you're
 happy to rotate.
 
+## Licence
+
+Tsuyoku's own code is free software under the **GNU General Public License v3.0** (see
+[LICENSE](LICENSE)). Copyright (C) 2026 Arya Kakani.
+
+The app is **not** entirely open source: it also uses some proprietary libraries and services
+(Google ML Kit pose detection, Google Play services, Firebase, Play Core, Play Integrity, and the
+WeatherAPI.com service). A draft section 7 additional permission for linking with them is in
+[LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md). Every library and its licence is listed in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (also in the app under Settings > Licences).
+The optional AI models (Gemma 4 E2B, Qwen3 0.6B) are Apache-2.0 and downloaded separately.
+
+The **Tsuyoku name, the Tsuyo character and the app logo are not covered** by the GPL or the
+additional permission; please don't use them for your own versions.
+
+See [OWNERSHIP_AUDIT.md](OWNERSHIP_AUDIT.md) for what was checked.
+
 ## Tech
 Kotlin, Jetpack Compose, CameraX, ML Kit Pose Detection, MapLibre Native (OpenFreeMap tiles),
 kotlinx.serialization (local JSON storage), Navigation Compose.
