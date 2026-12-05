@@ -219,16 +219,23 @@ object GoalReader {
     // ---------- local AI ----------
     @Serializable
     private data class AiGoal(
-        val goals: List<String>,
-        val target: Int?,
-        val date: String?,
-        val unclear: Boolean,
-        val unsupported: String?,
-        val weight: Boolean,
-        val pain: Boolean,
+        val goals: List<String> = emptyList(),
+        val target: Int? = null,
+        val date: String? = null,
+        val unclear: Boolean = false,
+        val unsupported: String? = null,
+        val weight: Boolean = false,
+        val pain: Boolean = false,
     )
 
-    private val strict = Json { ignoreUnknownKeys = false; isLenient = false; explicitNulls = true }
+    // Unknown keys are still refused; a key the small model leaves out takes its safe default.
+    private val strict = Json { ignoreUnknownKeys = false; isLenient = false; explicitNulls = false }
+
+    /** "pull-up", "Pull Up" and "pullup" all mean pull_up. */
+    private fun goalId(raw: String): GoalId? {
+        val k = raw.trim().lowercase().replace('-', '_').replace(' ', '_')
+        return GoalId.byId(k) ?: GoalId.entries.firstOrNull { it.id.replace("_", "") == k.replace("_", "") }
+    }
 
     /** The prompt for the local model: the text, the supported ids, and the exact JSON shape. */
     fun prompt(text: String, today: LocalDate): String = buildString {
@@ -242,11 +249,13 @@ object GoalReader {
 
     /** The model's reply, if it's strict JSON that passes every check; null means use [keywords]. */
     fun fromAi(reply: String?, text: String, today: LocalDate): GoalReading? {
-        var t = reply?.trim() ?: return null
-        if (t.startsWith("```")) t = t.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        if (!t.startsWith("{") || !t.endsWith("}")) return null
+        val raw = reply?.trim() ?: return null
+        // Small models often add a line around the object: use the one JSON object in the reply.
+        val a = raw.indexOf('{'); val b = raw.lastIndexOf('}')
+        if (a < 0 || b <= a) return null
+        val t = raw.substring(a, b + 1)
         val ai = runCatching { strict.decodeFromString(AiGoal.serializer(), t) }.getOrNull() ?: return null
-        val goals = ai.goals.map { GoalId.byId(it) ?: return null }
+        val goals = ai.goals.map { goalId(it) ?: return null }
         if (goals.size > 3 || goals.distinct().size != goals.size) return null
         if (goals.isEmpty() && !ai.unclear && !ai.weight && !ai.pain) return null
         val target = ai.target

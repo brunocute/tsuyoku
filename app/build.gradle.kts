@@ -31,10 +31,10 @@ android {
         applicationId = "com.brunocute.tsuyoku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
+        versionCode = 25
         // Versions: 1.1, 1.2, 1.3 ... per feature build; small fix builds add a part (1.5.1, 1.5.2);
         // a major overhaul moves to the next number (2.1). versionCode just counts up.
-        versionName = "2.0"
+        versionName = "2.0.2"
 
         // WeatherAPI.com key from local.properties (gitignored). Empty means "Weather not set up".
         val localProps = Properties().apply {

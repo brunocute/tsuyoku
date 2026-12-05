@@ -201,6 +201,8 @@ class AiCoach(private val context: Context) {
             val m = activeModel() ?: return@withLock null
             val kind = if (m == LocalModel.GEMMA4_E2B) AiEngine.GEMMA else AiEngine.QWEN
             // A reply from before is still being written (it went over time): wait, don't stack up.
+            // A reply from before is still being written: wait for it to finish, then answer this one.
+            running?.takeIf { it.isActive }?.let { withTimeoutOrNull(TIMEOUT_MS) { it.join() } }
             if (running?.isActive == true) return@withLock null
             val t0 = System.currentTimeMillis()
             val job = scope.async { runCatching { generate(m, prompt, system) }.getOrNull() }

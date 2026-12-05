@@ -314,12 +314,12 @@ fun HomeScreen(
     }
 
     val coachSaved by container.coach.saved.collectAsStateWithLifecycle()
-    val coachDay = coachSaved.accepted?.days?.firstOrNull { it.date == today }
+    val coachDay = if (com.tsuyoku.ui.Features.COACH) coachSaved.accepted?.days?.firstOrNull { it.date == today } else null
     val recent = remember(log, runs, today, is24) { com.tsuyoku.ui.components.RecentActivity.items(log.sessions, runs.runs, today, is24, limit = 3) }
     // This week (Monday on): days you were active, out of the days the coach or timetable plans.
     val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
     val weekDays = (0..6).map { monday.plusDays(it.toLong()) }
-    val plannedThisWeek = coachSaved.accepted?.takeIf { it.weekStart == monday }?.days?.size
+    val plannedThisWeek = coachSaved.accepted?.takeIf { com.tsuyoku.ui.Features.COACH && it.weekStart == monday }?.days?.size
         ?: weekDays.count { timetable.blocksOn(it).isNotEmpty() }.takeIf { it > 0 }
     val activeThisWeek = weekDays.count { it in activeDays }
     val V = com.tsuyoku.ui.theme.V3
@@ -327,7 +327,7 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize()) {
         com.tsuyoku.ui.components.V3Header(
             "Today",
-            left = { com.tsuyoku.ui.components.V3IconButton(com.tsuyoku.ui.theme.V3Icons.Calendar, "Week plan", onClick = { onOpenRoute("coach") }) },
+            left = if (com.tsuyoku.ui.Features.COACH) ({ com.tsuyoku.ui.components.V3IconButton(com.tsuyoku.ui.theme.V3Icons.Calendar, "Week plan", onClick = { onOpenRoute("coach") }) }) else null,
             right = {
                 com.tsuyoku.ui.components.V3IconButton(
                     com.tsuyoku.ui.theme.V3Icons.Settings, "Settings", onClick = onOpenSettings,
@@ -365,7 +365,7 @@ fun HomeScreen(
                         ))
                         com.tsuyoku.ui.components.LimePill("Start", onClick = { onOpenRoute("coach/session") }, glyph = com.tsuyoku.ui.theme.V3Icons.Play)
                     }
-                    coachSaved.accepted != null && todays.isEmpty() -> {
+                    com.tsuyoku.ui.Features.COACH && coachSaved.accepted != null && todays.isEmpty() -> {
                         val next = coachSaved.accepted?.days?.firstOrNull { it.date > today && it.session != null }
                         Text("Rest day", style = MaterialTheme.typography.headlineSmall, color = V.Text)
                         Text(
@@ -394,10 +394,9 @@ fun HomeScreen(
                         com.tsuyoku.ui.components.OutlinePill("Timetable", onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth().sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE))
                     }
                     else -> {
-                        Text("Get a plan", style = MaterialTheme.typography.headlineSmall, color = V.Text)
-                        Text("Tell the coach your goal and when you're free. It plans each week around your time.", style = MaterialTheme.typography.bodyMedium, color = V.Muted)
-                        com.tsuyoku.ui.components.LimePill("Set up my coach", onClick = { onOpenRoute(if (coachSaved.state == null) "coach/setup" else "coach") })
-                        com.tsuyoku.ui.components.OutlinePill("Or use a timetable", onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth().sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE))
+                        Text("Plan your week", style = MaterialTheme.typography.headlineSmall, color = V.Text)
+                        Text("Set a timetable: blocks of activities, daily or weekly, with rest days if you like.", style = MaterialTheme.typography.bodyMedium, color = V.Muted)
+                        com.tsuyoku.ui.components.OutlinePill("Set up timetable", onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth().sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE))
                     }
                 }
             }

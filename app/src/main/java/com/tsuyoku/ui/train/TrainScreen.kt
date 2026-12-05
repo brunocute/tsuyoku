@@ -134,7 +134,7 @@ fun TrainScreen(
 
     // Today's coach move for this workout, if any: its sets, amount and rest show and Start uses them.
     val move = (pick as? TrainPick.Exercise)?.let { p ->
-        coach.accepted?.days?.firstOrNull { it.date == today }?.session?.moves?.firstOrNull { it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.REPS || it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.SECONDS }
+        coach.accepted?.takeIf { com.tsuyoku.ui.Features.COACH }?.days?.firstOrNull { it.date == today }?.session?.moves?.firstOrNull { it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.REPS || it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.SECONDS }
     }
 
     val stats: List<Pair<String, String>> = when (pick) {
@@ -216,7 +216,8 @@ fun TrainScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     RoundAction(V3Icons.Swap, "Change", 56) { sheet = true; coachTip = false }
                     RoundAction(if (pick is TrainPick.Exercise && pick.type.camera) V3Icons.Camera else V3Icons.Play, "Start", 88, lime = true, lift = true) { start() }
-                    RoundAction(V3Icons.Calendar, "Coach", 56) { coachTip = !coachTip }
+                    if (com.tsuyoku.ui.Features.COACH) RoundAction(V3Icons.Calendar, "Coach", 56) { coachTip = !coachTip }
+                    else RoundAction(V3Icons.Progress, "Goals", 56) { onOpenRoute("goals") }
                 }
             }
         }

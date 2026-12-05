@@ -133,7 +133,6 @@ class GoalReaderTest {
         assertEquals(LocalDate.of(2027, 3, 1).toEpochDay(), r.byEpochDay)
 
         val bad = listOf(
-            "Sure! Here is the JSON: $good",
             """{"goals":["backflip"],"target":null,"date":null,"unclear":false,"unsupported":null,"weight":false,"pain":false}""",
             """{"goals":["pull_up"],"target":5000,"date":null,"unclear":false,"unsupported":null,"weight":false,"pain":false}""",
             """{"goals":["pull_up"],"target":1,"date":"yesterday","unclear":false,"unsupported":null,"weight":false,"pain":false}""",
@@ -143,6 +142,8 @@ class GoalReaderTest {
             "",
         )
         for (b in bad) assertNull(b, GoalReader.fromAi(b, "first pull up", today))
+        // Small models add a line around the object: the one JSON object is used.
+        assertNotNull(GoalReader.fromAi("Sure! Here is the JSON: $good", "first pull up", today))
         // A code fence around valid JSON is fine.
         assertNotNull(GoalReader.fromAi("```json\n$good\n```", "first pull up", today))
         // The AI can't hide a pain word or a weight goal: keyword safety checks always run too.

@@ -7,6 +7,9 @@ import com.tsuyoku.data.ExerciseType
  * exercise, if any) here. Its code, screens and saved data stay as they are.
  */
 object Features {
+    /** The coach is hidden for now (its goal reading needs more work on phones); the code stays. */
+    const val COACH = false
+
     val visibleRoutes: Set<String> = setOf(
         Routes.HOME, Routes.PUSH_UPS, Routes.PULL_UPS, Routes.MUSCLE_UPS, Routes.MUSCLE_UP_COUNTER,
         Routes.TRAINER, Routes.RUN, Routes.HISTORY, Routes.REPLAY, Routes.SETTINGS, Routes.CALORIES, Routes.LICENCES, Routes.BADGES,
