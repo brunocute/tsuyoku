@@ -1389,5 +1389,10 @@ Checklist: 1a done · 1b built, not verified on screen · 1c done (logic), dialo
 - [ ] BLOCKER: the real-model run (tools/ai-check, both models over the same 50 prompts) needs Java 21; this PC has only JDK 17. Install JDK 21, then run tools/ai-check (see its README). The models were downloaded to the session scratchpad and verified.
 - Emulator: AI settings show the suggestion, reasons and download buttons. The download, the model running and Auto find were not tested on the emulator or a phone.
 
-## Paused here to save usage (2026-12-05)
-Still to do: Part 4 (GPL-3.0 audit, LICENSE, history scan, README), remaining TONIGHT items 13–21, MORNING.md and the Nord 5 test list.
+## New list, Part 4: GPL-3.0 (done)
+- [x] LICENSE (official GPL-3.0 text from gnu.org), copyright Arya Kakani. LICENSE-EXCEPTION.md drafts a section 7 linking permission for the proprietary Google libraries and lists what it can't cover.
+- [x] OWNERSHIP_AUDIT.md: authors, code, fonts, icons, models, data, full history scan (clean). WeatherAPI key in APKs noted.
+- [x] README, THIRD_PARTY_LICENSES.md and the Licences screen say our code is GPL-3.0, some parts are proprietary, and the name and logo aren't covered. Apache/all-rights-reserved/flavour plans cancelled (none were committed). History not rewritten.
+
+## Paused to save usage (2026-12-05)
+Not done: the Part 3 real-model run (needs JDK 21), and TONIGHT items 13–21.

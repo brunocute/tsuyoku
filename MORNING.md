@@ -7,6 +7,36 @@ committed on `main`. Nothing was pushed. Details for each part are in PROGRESS.m
 **Nothing has been tested on your Nord 5 yet.** Everything below was checked only on the
 emulator, which has no real camera subject, no GPS movement and no 120 Hz screen.
 
+## Update: new list, Parts 1–4 (5 Dec)
+
+**Done (committed, not pushed, not installed on the phone):**
+- Part 1 camera (c9ab169): fast jacks, framing warnings, after-set missed-rep check, fix count ±1–5 (edited reps earn no badges or bests), rep depth per exercise with the animated figure and live angle, squat calibration, chair check, pull-up rules.
+- Part 2 Tsuyo Flight (63d506d): replaces bubble pop while GPS locks; rep mode from the camera setup sheet (nothing saved).
+- Part 3 local AI (c872e45): LiteRT-LM with Gemma 4 E2B or Qwen3 0.6B picked by phone, downloads that ask first (Wi-Fi, resume, checksum, Remove, Switch), fallback, never during camera, temporary Auto find.
+- Part 4 GPL-3.0 (89a7126): LICENSE, draft section 7 permission (LICENSE-EXCEPTION.md), OWNERSHIP_AUDIT.md, README and licences updated.
+
+**Audit, key findings:** no keys, signing files, google-services.json or model files anywhere in git history. Your email appears only as commit author info. The WeatherAPI key is compiled into every APK and can be extracted, so keep it a free, limited key. ML Kit, Play services, Firebase, Play Core and Play Integrity are proprietary; that's why the section 7 draft exists. Have it checked before you rely on it.
+
+**Not done:**
+- The real-model run over 50 prompts: it needs Java 21 on this PC (only 17 is installed). See tools/ai-check/README.md.
+- TONIGHT items 13–21 (Daybreak polish, map polish and road snapping, animation polish, Tsuyo variations and the gold lap badge, trainer mock people, easter eggs, games during AI download, debug menu, screens/old data/README) were paused to save usage.
+- Google sign-in and Firebase setup: skipped as asked.
+- Kotlin went from 2.0 to 2.3 and Compose from 1.7 to 1.9 (pulled in by the AI library), so look for UI oddities.
+
+**Nord 5 tests for this update (most important first):**
+1. Install, open every tab: anything look off after the Compose upgrade?
+2. Jumping jacks fast, then slow: counts right, no counts from arm waving alone.
+3. Step out of frame partly: framing warning shows and says how to fix.
+4. Finish a set: missed-rep dialog (accept / reject / skip); Fix count +/-; a best isn't beaten by edited reps.
+5. Settings > Rep depth: levels, custom sliders, figure, Reset; "Depth · Change" on the camera sheet.
+6. Squats: the first-3-reps calibration; sit on a chair (should not count); slow paused squats (should count).
+7. Pull-ups: small clear pull on Relaxed counts; jumping or kipping doesn't.
+8. Run screen before GPS: Tsuyo Flight, closes when GPS locks. Camera: "Play Tsuyo Flight with your reps", Stop works.
+9. Settings > AI coach: the suggestion should be Gemma 4 E2B on the Nord 5. Download Qwen first (347 MB): progress, Pause/Resume, then Trainer messages say "AI-written by Qwen3". Then try Gemma (2.6 GB) and Switch.
+10. Turn Wi-Fi off mid-download: it waits, and "Use mobile data" works.
+11. Settings > Licences: shows the GPL note at the top.
+
+
 ## Update: fixes from design/FIXES.md (4 Dec)
 
 All seven items are done. Each one is committed on `main` (not pushed), with all 225 unit tests
