@@ -65,7 +65,7 @@ object PersonalRanges {
     /** An easier start when you can't do one yet (item 21). None of these have a camera counter yet: logged by hand. */
     fun easierVariation(type: ExerciseType): String? = when (type) {
         ExerciseType.PUSH_UP -> "Knee push-ups"
-        ExerciseType.PULL_UP -> "Dead hangs"
+        ExerciseType.PULL_UP -> "Dead hangs (the Dead hang exercise)"
         ExerciseType.MUSCLE_UP -> "Pull-ups and dips"
         ExerciseType.SQUAT -> "Squats holding onto a chair"
         ExerciseType.LUNGE -> "Split squats holding onto a chair"
@@ -73,6 +73,7 @@ object PersonalRanges {
         ExerciseType.SIT_UP -> "Crunches"
         ExerciseType.PLANK -> "Knee plank"
         ExerciseType.WALL_SIT -> "A higher wall sit"
+        ExerciseType.DEAD_HANG -> "Shorter hangs, 5 to 10 seconds"
         ExerciseType.GLUTE_BRIDGE -> "Smaller bridges"
         ExerciseType.JUMPING_JACK -> "Step jacks"
         ExerciseType.HIGH_KNEES -> "Marching on the spot"

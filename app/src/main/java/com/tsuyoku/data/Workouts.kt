@@ -41,6 +41,8 @@ enum class ExerciseType(
     GLUTE_BRIDGE("Glute bridges", "glute bridge", "Bridges", "Glute bridges (beta)", camera = true, defaultGoal = 30),
     WALL_SIT("Wall sit", "second of wall sit", "Wall sit", "Wall sit", camera = true, defaultGoal = 60, measure = Measure.SECONDS, plural = "seconds of wall sit"),
     HIGH_KNEES("High knees", "high knee", "High knees", "High knees", camera = true, defaultGoal = 60),
+    /** A timed hang from a bar: step 1 of the pull-up ladder (UX.md A12). Camera timed (beta) or logged by hand. */
+    DEAD_HANG("Dead hang", "second of dead hang", "Hang", "Dead hang (beta)", camera = true, defaultGoal = 60, measure = Measure.SECONDS, plural = "seconds of dead hang"),
     RUNNING("Running", "minute of running", "Running", "Running", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of running"),
     BRISK_WALK("Brisk walk", "minute of brisk walking", "Brisk walk", "Brisk walk", camera = false, defaultGoal = 30, measure = Measure.MINUTES, plural = "minutes of brisk walking");
 
@@ -48,6 +50,13 @@ enum class ExerciseType(
     val seconds: Boolean get() = measure == Measure.SECONDS
 
     val unitPlural: String get() = plural
+
+    /** How it's tracked, said plainly on every list it's picked from (UX.md A8): never claims more than the app does. */
+    val trackLabel: String get() = when {
+        !camera -> "Manual"
+        seconds -> if (this in CONFIRMED) "Camera timed" else "Camera timed (beta)"
+        else -> if (this in CONFIRMED) "Camera counted" else "Camera counted (beta)"
+    }
 
     fun amount(n: Int): String = if (n == 1) singular else unitPlural
 

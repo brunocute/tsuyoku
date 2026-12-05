@@ -68,7 +68,7 @@ object Badges {
         ExerciseType.GLUTE_BRIDGE to listOf(100, 500, 1_000),
         ExerciseType.HIGH_KNEES to listOf(100, 500, 2_000),
     )
-    private val holdTiers = mapOf(ExerciseType.PLANK to listOf(300, 1_800, 3_600), ExerciseType.WALL_SIT to listOf(300, 1_800, 3_600))
+    private val holdTiers = mapOf(ExerciseType.PLANK to listOf(300, 1_800, 3_600), ExerciseType.WALL_SIT to listOf(300, 1_800, 3_600), ExerciseType.DEAD_HANG to listOf(120, 600, 1_800))
     private val tiers = BadgeTier.entries
     private fun holdText(s: Int) = if (s % 60 == 0) "${s / 60} minutes" else "$s seconds"
 

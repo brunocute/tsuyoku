@@ -186,6 +186,7 @@ object FramingNote {
         ExerciseType.PUSH_UP to both { listOf(Landmarks.shoulder(it), Landmarks.elbow(it), Landmarks.wrist(it), Landmarks.hip(it), Landmarks.ankle(it)) },
         ExerciseType.PULL_UP to listOf(arms + PoseSignals.NOSE),
         ExerciseType.MUSCLE_UP to listOf(arms),
+        ExerciseType.DEAD_HANG to listOf(arms),
         ExerciseType.SQUAT to both { BodySignals.leg(it) + Landmarks.shoulder(it) },
         ExerciseType.LUNGE to listOf(BodySignals.leg(BodySide.LEFT) + BodySignals.leg(BodySide.RIGHT)),
         ExerciseType.DIP to both { BodySignals.arm(it) + Landmarks.hip(it) },

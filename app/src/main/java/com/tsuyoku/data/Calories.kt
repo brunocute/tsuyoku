@@ -280,7 +280,7 @@ object Calories {
                 }
                 ExerciseType.JUMPING_JACK, ExerciseType.HIGH_KNEES ->
                     strength += activeKcal(metFor(Kind.VIGOROUS, age), rest, strengthMinutes(s))
-                ExerciseType.PLANK, ExerciseType.SIT_UP, ExerciseType.WALL_SIT ->
+                ExerciseType.PLANK, ExerciseType.SIT_UP, ExerciseType.WALL_SIT, ExerciseType.DEAD_HANG ->
                     strength += activeKcal(metFor(Kind.CORE, age), rest, strengthMinutes(s))
                 else -> strength += activeKcal(metFor(Kind.STRENGTH, age), rest, strengthMinutes(s))
             }

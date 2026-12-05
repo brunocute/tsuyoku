@@ -164,6 +164,7 @@ private fun customTracker(type: ExerciseType, s: Double?, t: Double?): ExerciseT
             c.copy(maxKneeDeg = mx, minKneeDeg = minOf(c.minKneeDeg, mx - 20))
         })
         ExerciseType.PLANK -> com.tsuyoku.bodyweight.PlankTracker(com.tsuyoku.bodyweight.PlankConfig.forLevel(n).let { c -> c.copy(straightDeg = t ?: c.straightDeg) })
+        ExerciseType.DEAD_HANG -> com.tsuyoku.pullup.DeadHangTracker(com.tsuyoku.pullup.DeadHangConfig.forLevel(n).let { c -> c.copy(straightDeg = t ?: c.straightDeg) })
         else -> trackerStandard(type, n)
     }
 }
@@ -181,6 +182,7 @@ private fun trackerStandard(type: ExerciseType, strictness: Strictness): Exercis
     ExerciseType.GLUTE_BRIDGE -> com.tsuyoku.bodyweight.GluteBridgeTracker(com.tsuyoku.bodyweight.GluteBridgeConfig.forLevel(strictness))
     ExerciseType.WALL_SIT -> com.tsuyoku.bodyweight.WallSitTracker(com.tsuyoku.bodyweight.WallSitConfig.forLevel(strictness))
     ExerciseType.HIGH_KNEES -> com.tsuyoku.bodyweight.HighKneesTracker(com.tsuyoku.bodyweight.HighKneesConfig.forLevel(strictness))
+    ExerciseType.DEAD_HANG -> com.tsuyoku.pullup.DeadHangTracker(com.tsuyoku.pullup.DeadHangConfig.forLevel(strictness))
     else -> error("${type.label} is logged by hand; there is no camera counter for it")
 }
 

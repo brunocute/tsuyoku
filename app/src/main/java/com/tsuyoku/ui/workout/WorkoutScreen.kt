@@ -424,6 +424,7 @@ fun WorkoutScreen(
                 showLog = false
             },
         ) {
+            if (type.seconds) com.tsuyoku.ui.components.HoldTimer(onTime = { if (it > 0) amount = it.coerceIn(1, m.max) })
             val logValues = remember(type) { (m.logStep..m.max step m.logStep).toList() }
             com.tsuyoku.ui.components.WheelPicker(
                 values = logValues,
@@ -678,7 +679,7 @@ private fun WorkoutSheet(
                             Box(
                                 Modifier
                                     .weight(1f)
-                                    .height(52.dp)
+                                    .heightIn(min = 56.dp)
                                     .pressScale(interaction)
                                     .clip(Corners.Chip)
                                     .background(
@@ -689,10 +690,14 @@ private fun WorkoutSheet(
                                         },
                                     )
                                     .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onPick(type) }
-                                    .semantics { contentDescription = type.pickerLabel + if (inOther) markedNote else "" },
+                                    .semantics { contentDescription = type.pickerLabel + ", " + type.trackLabel + if (inOther) markedNote else "" }
+                                    .padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(type.chip, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = if (current) TsuyokuColors.Ink else TsuyokuColors.White)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(type.chip, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = if (current) TsuyokuColors.Ink else TsuyokuColors.White)
+                                    Text(type.trackLabel, style = MaterialTheme.typography.labelSmall, color = (if (current) TsuyokuColors.Ink else TsuyokuColors.White).copy(alpha = 0.7f))
+                                }
                             }
                         }
                     }

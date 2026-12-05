@@ -74,7 +74,7 @@ private fun figureFor(type: ExerciseType): Figure = when (type) {
         ),
         head = o(.13f, .7f), headR = .06f, props = listOf(o(.04f, .78f) to o(.96f, .78f)),
     )
-    ExerciseType.PULL_UP, ExerciseType.MUSCLE_UP -> Figure(
+    ExerciseType.PULL_UP, ExerciseType.MUSCLE_UP, ExerciseType.DEAD_HANG -> Figure(
         wide = false,
         chains = listOf(
             listOf(o(.33f, .08f), o(.36f, .2f), o(.4f, .32f), o(.6f, .32f), o(.64f, .2f), o(.67f, .08f)),
