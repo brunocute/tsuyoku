@@ -119,7 +119,7 @@ private val Swap = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
  * D / W / M bars that grow from the bottom and estimated distance, energy and active time.
  */
 @Composable
-fun StepsScreen() {
+fun StepsScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val container = context.appContainer
     val settings by container.settings.state.collectAsStateWithLifecycle()
@@ -190,7 +190,7 @@ fun StepsScreen() {
         scaleY = 0.97f + 0.03f * swap.value
     }
 
-    TabFrame("Steps", trailing = { RangeToggle(range, onSelect = { range = it }) }) {
+    TabFrame("Steps", onBack = onBack, trailing = { RangeToggle(range, onSelect = { range = it }) }) {
         // Source selector, the one-line explanation and any fix.
         Column {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

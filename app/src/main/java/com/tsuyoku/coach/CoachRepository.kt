@@ -94,5 +94,11 @@ class CoachRepository(private val store: JsonStore<CoachSaved>, private val ai: 
     /** Today's planned session from the accepted week, if any. */
     fun today(day: LocalDate = LocalDate.now()): PlanDay? = saved.value.accepted?.days?.firstOrNull { it.date == day }
 
+    /** "Make it easier", "Short on time" or a swap: changes only today's session in the accepted week. */
+    suspend fun setToday(session: Session, day: LocalDate = LocalDate.now()) = store.update { s ->
+        val plan = s.accepted ?: return@update s
+        s.copy(accepted = plan.copy(days = plan.days.map { if (it.date == day) it.copy(session = session) else it }))
+    }
+
     suspend fun reset() = store.update { CoachSaved() }
 }

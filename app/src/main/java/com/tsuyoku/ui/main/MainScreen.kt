@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -75,7 +76,7 @@ fun MainScreen(
             onTabHandled()
         }
     }
-    BackHandler(enabled = pager.targetPage != AppTab.HOME.ordinal) { select(AppTab.HOME) }
+    BackHandler(enabled = pager.targetPage != AppTab.TODAY.ordinal) { select(AppTab.TODAY) }
 
     // Light tick each time a tab settles.
     LaunchedEffect(pager) {
@@ -88,24 +89,20 @@ fun MainScreen(
     val navRise = remember { Animatable(if (reduce) 0f else 1f) }
     LaunchedEffect(Unit) { if (!reduce) navRise.animateTo(0f, com.tsuyoku.ui.theme.tsuSpring()) }
 
-    Box(Modifier.fillMaxSize().appBackground()) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().appBackground()) {
         HorizontalPager(
             state = pager,
             beyondViewportPageCount = AppTab.entries.size,
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = TabSpring),
             key = { AppTab.entries[it].name },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { page ->
             val tab = AppTab.entries[page]
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     if (!reduce) {
-                        // Distance of this page from the centre, -1..1 while it slides.
                         val d = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                        // Parallax: content lags its page (pushed away from the centre, never into view).
                         translationX = -d * size.width * 0.12f
-                        val s = 1f - 0.04f * abs(d)
-                        scaleX = s; scaleY = s
                         alpha = 1f - 0.35f * abs(d)
                     }
                 },
@@ -119,9 +116,7 @@ fun MainScreen(
             position = { pager.currentPage + pager.currentPageOffsetFraction },
             onSelect = { select(it, haptic = true) },
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                 .graphicsLayer {
                     translationY = navRise.value * 40.dp.toPx()
                     alpha = 1f - navRise.value

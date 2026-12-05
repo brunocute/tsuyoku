@@ -146,7 +146,7 @@ fun RunMap(
                 s.addSource(GeoJsonSource(ME_SOURCE))
                 s.addLayer(
                     LineLayer("tsuyoku-route-line", ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(TsuyokuColors.Blue.toArgb()),
+                        PropertyFactory.lineColor(TsuyokuColors.Lime.toArgb()),
                         PropertyFactory.lineWidth(6f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -154,9 +154,9 @@ fun RunMap(
                 )
                 s.addLayer(
                     FillLayer("tsuyoku-accuracy-fill", ACCURACY_SOURCE).withProperties(
-                        PropertyFactory.fillColor(TsuyokuColors.Blue.toArgb()),
+                        PropertyFactory.fillColor(TsuyokuColors.Lime.toArgb()),
                         PropertyFactory.fillOpacity(0.15f),
-                        PropertyFactory.fillOutlineColor(TsuyokuColors.Blue.toArgb()),
+                        PropertyFactory.fillOutlineColor(TsuyokuColors.Lime.toArgb()),
                     )
                 )
                 s.addLayer(

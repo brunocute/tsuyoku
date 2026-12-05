@@ -58,17 +58,21 @@ import androidx.compose.ui.unit.sp
 import com.tsuyoku.ui.theme.TsuyokuColors
 import com.tsuyoku.ui.theme.tsuSpring
 
-/** The four tabs, in nav order. Tabs to the right of the current one slide in from the right. */
-enum class AppTab(val label: String, val icon: String) {
-    HOME("Home", "M4 11L12 4L20 11V20H14V15H10V20H4Z"),
-    WORKOUT("Workout", "M3 10V14M6.5 7V17M6.5 12H17.5M17.5 7V17M21 10V14"),
-    STEPS(
-        "Steps",
-        "M8 3C10.5 3 11 6 10.5 8.5C10 11 10 12 8 12C6 12 5.5 10 5.5 8C5.5 5 6 3 8 3ZM6 15.5H9.5V17A1.75 1.75 0 0 1 6 17Z" +
-            "M16 8C18 8 18.5 10 18.5 13C18.5 15 18 17 16 17C14 17 14 16 13.5 13.5C13 11 13.5 8 16 8ZM14.5 20H18V21A1.75 1.75 0 0 1 14.5 21Z",
-    ),
-    /** Item 31: a target, two rings and a centre. */
-    GOALS("Goals", "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM16.5 12A4.5 4.5 0 1 1 7.5 12A4.5 4.5 0 1 1 16.5 12ZM12.6 12A0.6 0.6 0 1 1 11.4 12A0.6 0.6 0 1 1 12.6 12Z"),
+/** The three v3 tabs, in nav order. */
+enum class AppTab(val label: String, val glyph: com.tsuyoku.ui.theme.V3Glyph) {
+    TODAY("Today", com.tsuyoku.ui.theme.V3Icons.Today),
+    TRAIN("Train", com.tsuyoku.ui.theme.V3Icons.Train),
+    PROGRESS("Progress", com.tsuyoku.ui.theme.V3Icons.Progress);
+
+    companion object {
+        /** Tab names from older links (widgets, shortcuts, notifications): Home, Workout, Goals. */
+        fun fromName(name: String): AppTab? = when (name) {
+            "HOME" -> TODAY
+            "WORKOUT" -> TRAIN
+            "GOALS" -> PROGRESS
+            else -> entries.firstOrNull { it.name == name }
+        }
+    }
 }
 
 /** A 24-unit outline icon from an SVG path, stroked at 2.2 like the mockups. */
@@ -157,109 +161,79 @@ fun RefreshButton(label: String, failed: Boolean, onClick: () -> Unit, modifier:
 /** Soft coral for "that didn't work", readable on the blue. */
 val RefreshFailed = Color(0xFFFFB4A8)
 
-/** Space the floating nav takes at the bottom of a tab: 68 dp bar, 16 dp margin, a little air. */
-val NavClearance = 96.dp
+/** Space the nav takes at the bottom of a tab (the bar sits below the pages, so none). */
+val NavClearance = 16.dp
 
 /**
- * The floating ink nav. [position] is the pager's live position (0..3, fractional mid-swipe), so
- * the bar follows a swipe exactly. The selected tab widens (weight 1 to 1.9) to show its label.
- * The lime pill is liquid: its leading edge rushes toward the new tab on a stiff spring while the
- * trailing edge follows on a softer, bouncier one, so it stretches and then settles with a bounce.
- * Icons and labels fade between white and ink as the pill passes, a beat behind it.
+ * The v3 nav (Today.dc.html): 72 dp, black, a thin top border and three icon tabs with labels.
+ * The selected tab is lime, the others grey; colours follow a swipe ([position] is fractional).
  */
 @Composable
 fun TabBar(position: () -> Float, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
-    val count = AppTab.entries.size
-    val left = remember { androidx.compose.animation.core.Animatable(position()) }
-    val right = remember { androidx.compose.animation.core.Animatable(position()) }
-    LaunchedEffect(Unit) {
-        androidx.compose.runtime.snapshotFlow { position() }.collect { target ->
-            val movingRight = target > (left.value + right.value) / 2
-            val lead = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.9f, stiffness = 900f)
-            val trail = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.55f, stiffness = 260f)
-            launch { left.animateTo(target, if (movingRight) trail else lead) }
-            launch { right.animateTo(target, if (movingRight) lead else trail) }
-        }
-    }
     val p = position()
-    val weights = List(count) { i -> 1f + 0.9f * (1f - kotlin.math.abs(p - i)).coerceIn(0f, 1f) }
-    BoxWithConstraintsTabs(modifier, weights, left.value, right.value) {
-        for (tab in AppTab.entries) {
-            val near = (1f - kotlin.math.abs(p - tab.ordinal)).coerceIn(0f, 1f)
-            TabButton(tab, weights[tab.ordinal], near) { onSelect(tab) }
+    Column(modifier.fillMaxWidth().background(com.tsuyoku.ui.theme.V3.Black)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(com.tsuyoku.ui.theme.V3.NavBorder))
+        Row(Modifier.fillMaxWidth().height(72.dp)) {
+            for (tab in AppTab.entries) {
+                val near = (1f - kotlin.math.abs(p - tab.ordinal)).coerceIn(0f, 1f)
+                val fg = androidx.compose.ui.graphics.lerp(com.tsuyoku.ui.theme.V3.Muted, com.tsuyoku.ui.theme.V3.Lime, near)
+                val interaction = remember { MutableInteractionSource() }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .pressScale(interaction)
+                        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onSelect(tab) }
+                        .semantics { contentDescription = tab.label; selected = near > 0.5f },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    com.tsuyoku.ui.theme.V3Icon(tab.glyph, fg)
+                    Text(
+                        tab.label,
+                        style = MaterialTheme.typography.labelMedium.let { st ->
+                            val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                            if (fs <= 1.15f) st.copy(fontSize = 11.sp) else st.copy(fontSize = 11.sp * (1.15f / fs))
+                        },
+                        color = fg, maxLines = 1, softWrap = false,
+                    )
+                }
+            }
         }
     }
 }
 
-/** Lays out the tab row with the liquid pill drawn behind it, spanning [leftPos]..[rightPos]. */
+/**
+ * The v3 header (60 dp, #141517): a 44 dp slot each side and the title centred.
+ */
 @Composable
-private fun BoxWithConstraintsTabs(modifier: Modifier, weights: List<Float>, leftPos: Float, rightPos: Float, tabs: @Composable RowScope.() -> Unit) {
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.fillMaxWidth().background(TsuyokuColors.Ink, Corners.Nav).padding(8.dp),
-    ) {
-        val gap = 6.dp
-        val avail = maxWidth - gap * (weights.size - 1)
-        val total = weights.sum()
-        fun startOf(i: Int) = (0 until i).fold(0.dp) { acc, j -> acc + avail * (weights[j] / total) + gap }
-        fun widthOf(i: Int) = avail * (weights[i] / total)
-        /** x of a fractional tab position (its left edge), interpolating between tabs. */
-        fun edgeStart(pos: Float): androidx.compose.ui.unit.Dp {
-            val i = pos.coerceIn(0f, (weights.size - 1).toFloat())
-            val a = kotlin.math.floor(i).toInt(); val b = minOf(a + 1, weights.size - 1); val f = i - a
-            return startOf(a) + (startOf(b) - startOf(a)) * f
-        }
-        fun edgeEnd(pos: Float): androidx.compose.ui.unit.Dp {
-            val i = pos.coerceIn(0f, (weights.size - 1).toFloat())
-            val a = kotlin.math.floor(i).toInt(); val b = minOf(a + 1, weights.size - 1); val f = i - a
-            val ea = startOf(a) + widthOf(a); val eb = startOf(b) + widthOf(b)
-            return ea + (eb - ea) * f
-        }
-        val x0 = edgeStart(minOf(leftPos, rightPos))
-        val x1 = edgeEnd(maxOf(leftPos, rightPos))
-        Box(
-            Modifier
-                .offset(x = x0)
-                .width((x1 - x0).coerceAtLeast(52.dp))
-                .height(52.dp)
-                .background(TsuyokuColors.Lime, Corners.NavPill),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) { tabs() }
-    }
-}
-
-@Composable
-private fun RowScope.TabButton(tab: AppTab, weight: Float, near: Float, onClick: () -> Unit) {
-    val fg = androidx.compose.ui.graphics.lerp(TsuyokuColors.White, TsuyokuColors.Ink, ((near - 0.35f) / 0.4f).coerceIn(0f, 1f))
-    val interaction = remember { MutableInteractionSource() }
+fun V3Header(
+    title: String,
+    modifier: Modifier = Modifier,
+    left: (@Composable () -> Unit)? = null,
+    right: (@Composable () -> Unit)? = null,
+) {
     Row(
-        Modifier
-            .weight(weight)
-            .height(52.dp)
-            .pressScale(interaction)
-            .clip(Corners.NavPill)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = tab.label; selected = near > 0.5f },
-        horizontalArrangement = Arrangement.Center,
+        modifier.fillMaxWidth().background(com.tsuyoku.ui.theme.V3.Section).statusBarsPadding().height(60.dp).padding(start = 8.dp, end = 8.dp, top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LineIcon(tab.icon, fg)
-        if (near > 0.2f) {
-            Spacer(Modifier.width((8 * near).dp))
-            Text(
-                tab.label,
-                // Large font: the label grows at most 1.15x so it stays inside the pill (the
-                // tab's screen-reader name is the full label either way).
-                style = MaterialTheme.typography.titleSmall.let { st ->
-                    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                    if (fs <= 1.15f) st else st.copy(fontSize = st.fontSize * (1.15f / fs))
-                },
-                color = fg.copy(alpha = ((near - 0.2f) / 0.6f).coerceIn(0f, 1f)),
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                softWrap = false,
-            )
-        }
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { left?.invoke() }
+        Text(
+            title, style = MaterialTheme.typography.titleLarge, color = com.tsuyoku.ui.theme.V3.Text, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+        )
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { right?.invoke() }
     }
+}
+
+/** A 44 dp icon button with no background, for the v3 header. */
+@Composable
+fun V3IconButton(glyph: com.tsuyoku.ui.theme.V3Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = com.tsuyoku.ui.theme.V3.Text) {
+    Box(
+        modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { com.tsuyoku.ui.theme.V3Icon(glyph, tint) }
 }
 
 /**
@@ -318,6 +292,7 @@ fun HeaderChip(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit
 fun TabFrame(
     title: String,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
     spacing: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit,
@@ -330,7 +305,7 @@ fun TabFrame(
             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = NavClearance),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        TsuHeader(title, trailing = trailing)
+        TsuHeader(title, onBack = onBack, trailing = trailing)
         content()
     }
 }

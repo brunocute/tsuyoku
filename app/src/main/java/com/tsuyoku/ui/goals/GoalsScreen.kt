@@ -88,7 +88,7 @@ private fun amount(type: ExerciseType, n: Int) = if (type.measure == Measure.SEC
  * plan with the trainer ([GoalCoach]) and everything stays on the phone.
  */
 @Composable
-fun GoalsScreen(onStart: (GoalStep) -> Unit) {
+fun GoalsScreen(onStart: (GoalStep) -> Unit, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val container = context.appContainer
     val log by container.goals.log.collectAsStateWithLifecycle()
@@ -113,7 +113,7 @@ fun GoalsScreen(onStart: (GoalStep) -> Unit) {
         )
     }
 
-    TabFrame("Goals", trailing = {
+    TabFrame("Goals", onBack = onBack, trailing = {
         if (private) Row(
             Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 8.dp)
                 .semantics(mergeDescendants = true) {},

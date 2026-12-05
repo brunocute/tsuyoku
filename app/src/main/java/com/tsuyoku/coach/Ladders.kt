@@ -83,6 +83,18 @@ object Ladders {
     private val byId: Map<String, Step> = all.values.flatten().associateBy { it.id }
 
     fun steps(id: LadderId): List<Step> = all.getValue(id)
+
+    /** The ladder that is the goal itself (Progress shows how far up it you are). */
+    fun forGoal(g: GoalId): LadderId? = when (g) {
+        GoalId.PULL_UP -> LadderId.PULL_UP
+        GoalId.PUSH_UP -> LadderId.PUSH_UP
+        GoalId.DIP -> LadderId.DIP
+        GoalId.MUSCLE_UP -> LadderId.MUSCLE_UP
+        GoalId.CORE -> LadderId.CORE
+        GoalId.SQUAT -> LadderId.SQUAT
+        GoalId.RUN -> LadderId.RUN
+        GoalId.GENERAL -> null
+    }
     fun byId(id: String): Step? = byId[id]
 
     /** True when your equipment covers one of the step's needs. */

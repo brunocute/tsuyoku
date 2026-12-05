@@ -113,6 +113,7 @@ private const val HOLD_MS = 600L
  */
 @Composable
 fun WorkoutScreen(
+    onBack: (() -> Unit)? = null,
     /** Opens the camera counter for a workout (null, the hidden auto-detect counter, isn't offered now). */
     onStartCounter: (ExerciseType?) -> Unit,
     onHistory: () -> Unit,
@@ -209,7 +210,7 @@ fun WorkoutScreen(
     } else "on ${periods[selected].label}"
 
     Box(Modifier.fillMaxSize()) {
-        TabFrame("Workout", trailing = { RangeToggle(range, onSelect = { range = it }) }) {
+        TabFrame("Workout details", onBack = onBack, trailing = { RangeToggle(range, onSelect = { range = it }) }) {
             // Favourites, with the hint and a way to History.
             Column {
                 FavouriteChips(
@@ -405,43 +406,7 @@ fun WorkoutScreen(
         }
     }
 
-    if (showLog) {
-        val m = type.measure
-        var amount by remember(type) { mutableIntStateOf(m.logStart) }
-        TsuDialog(
-            title = "Log ${type.label.lowercase()}",
-            onDismiss = { showLog = false },
-            confirmText = "Save",
-            dismissText = "Cancel",
-            onConfirm = {
-                val now = System.currentTimeMillis()
-                val set = com.tsuyoku.data.WorkoutSession(type = type, startedAtMs = now, endedAtMs = now, reps = amount, byHand = true)
-                scope.launch { container.workouts.add(set) }
-                com.tsuyoku.ui.components.Notices.undo("Logged $amount ${type.measure.short}") {
-                    container.appScope.launch { container.workouts.delete(set.id) }
-                }
-                Haptics.confirm(view)
-                showLog = false
-            },
-        ) {
-            if (type.seconds) com.tsuyoku.ui.components.HoldTimer(onTime = { if (it > 0) amount = it.coerceIn(1, m.max) })
-            val logValues = remember(type) { (m.logStep..m.max step m.logStep).toList() }
-            com.tsuyoku.ui.components.WheelPicker(
-                values = logValues,
-                selected = logValues.minByOrNull { kotlin.math.abs(it - amount) } ?: amount,
-                onSelect = { amount = it },
-                label = { it.toString() },
-                unit = m.short,
-                description = "Amount",
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (add in m.quickAdds) {
-                    SecondaryButton("+$add", onClick = { amount = minOf(m.max, amount + add) }, modifier = Modifier.weight(1f), height = 44.dp)
-                }
-            }
-            Text("Saved as one set, like a counted one, and shown in History.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
-        }
-    }
+    if (showLog) LogSetDialog(type, onDismiss = { showLog = false })
 }
 
 private val RoundedCorner16 = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)

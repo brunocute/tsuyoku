@@ -121,16 +121,21 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                 // Old water links (widgets, notifications, shortcuts): water is gone, so Home.
                 requestedRoute == Routes.WATER || requestedRoute == "tab/WATER" -> {
                     nav.popBackStack(Routes.HOME, inclusive = false)
-                    requestedTab = AppTab.HOME
+                    requestedTab = AppTab.TODAY
                 }
                 // Shortcuts: a tab, or a hand-logged workout's log dialog on the Workout tab.
+                // Steps is its own screen now (older links say tab/STEPS).
+                requestedRoute == "tab/STEPS" -> {
+                    nav.popBackStack(Routes.HOME, inclusive = false)
+                    nav.navigate("steps") { launchSingleTop = true }
+                }
                 requestedRoute.startsWith("tab/") -> {
                     nav.popBackStack(Routes.HOME, inclusive = false)
-                    requestedTab = runCatching { AppTab.valueOf(requestedRoute.removePrefix("tab/")) }.getOrNull()
+                    requestedTab = AppTab.fromName(requestedRoute.removePrefix("tab/"))
                 }
                 requestedRoute.startsWith("log/") -> {
                     nav.popBackStack(Routes.HOME, inclusive = false)
-                    requestedTab = AppTab.WORKOUT
+                    requestedTab = AppTab.TRAIN
                     pendingLog.value = runCatching { ExerciseType.valueOf(requestedRoute.removePrefix("log/")) }.getOrNull()
                 }
                 requestedRoute != Routes.HOME && Features.isVisible(requestedRoute) &&
@@ -170,38 +175,74 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     ) {
         composable(Routes.HOME) { entry -> Shared {
             MainScreen(requestedTab = requestedTab, onTabHandled = { requestedTab = null }) { tab, select ->
+                val openRoute: (String) -> Unit = { route ->
+                    when {
+                        route == "tab/STEPS" -> nav.openFrom(entry, "steps")
+                        route.startsWith("tab/") -> AppTab.fromName(route.removePrefix("tab/"))?.let(select)
+                        route.startsWith("log/") -> {
+                            pendingLog.value = runCatching { ExerciseType.valueOf(route.removePrefix("log/")) }.getOrNull()
+                            select(AppTab.TRAIN)
+                        }
+                        route.startsWith("share/") -> openShare(route)
+                        else -> nav.openFrom(entry, route)
+                    }
+                }
                 when (tab) {
-                    AppTab.HOME -> HomeScreen(
+                    AppTab.TODAY -> HomeScreen(
                         onTab = select,
                         onOpenTrainer = { nav.openFrom(entry, Routes.TRAINER) },
                         onOpenRun = { nav.openFrom(entry, Routes.RUN) },
                         onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS, SharedKeys.SETTINGS) },
                         onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE, SharedKeys.TIMETABLE) },
-                        onOpenRoute = { route ->
-                            when {
-                                route.startsWith("tab/") -> runCatching { AppTab.valueOf(route.removePrefix("tab/")) }.getOrNull()?.let(select)
-                                route.startsWith("log/") -> {
-                                    pendingLog.value = runCatching { ExerciseType.valueOf(route.removePrefix("log/")) }.getOrNull()
-                                    select(AppTab.WORKOUT)
-                                }
-                                else -> nav.openFrom(entry, route)
-                            }
-                        },
+                        onOpenRoute = openRoute,
                         onOpenCalories = { nav.openFrom(entry, Routes.CALORIES, SharedKeys.CALORIES) },
                     )
-                    AppTab.WORKOUT -> WorkoutScreen(
-                        onStartCounter = { type -> (if (type == null) "counter/AUTO" else counterRoute(type))?.let { nav.openFrom(entry, it, if (type == null) null else SharedKeys.CAMERA) } },
-                        onHistory = { nav.openFrom(entry, Routes.HISTORY) },
-                        onBadges = { nav.openFrom(entry, Routes.BADGES) },
-                        onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
-                        onOpenMap = { route -> nav.openFrom(entry, route) },
-                        onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) },
+                    AppTab.TRAIN -> com.tsuyoku.ui.train.TrainScreen(
+                        onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
+                        onOpenRoute = openRoute,
                     )
-                    AppTab.STEPS -> StepsScreen()
-                    AppTab.GOALS -> com.tsuyoku.ui.goals.GoalsScreen(onStart = { st -> nav.openFrom(entry, "coach/${st.type.name}/${st.sets}/${st.perSet}", SharedKeys.CAMERA) })
+                    AppTab.PROGRESS -> com.tsuyoku.ui.progress.ProgressScreen(
+                        onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
+                        onOpenRoute = openRoute,
+                    )
                 }
             }
         } }
+        composable("steps") { entry -> StepsScreen(onBack = { nav.backFrom(entry) }) }
+        composable("goals") { entry ->
+            com.tsuyoku.ui.goals.GoalsScreen(onStart = { st -> nav.openFrom(entry, "coach/${st.type.name}/${st.sets}/${st.perSet}", SharedKeys.CAMERA) }, onBack = { nav.backFrom(entry) })
+        }
+        composable("workout") { entry ->
+            WorkoutScreen(
+                onBack = { nav.backFrom(entry) },
+                onStartCounter = { type -> type?.let(::counterRoute)?.let { nav.openFrom(entry, it, SharedKeys.CAMERA) } },
+                onHistory = { nav.openFrom(entry, Routes.HISTORY) },
+                onBadges = { nav.openFrom(entry, Routes.BADGES) },
+                onMuscleUpSteps = { nav.openFrom(entry, Routes.MUSCLE_UPS) },
+                onOpenMap = { route -> nav.openFrom(entry, route) },
+                onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) },
+            )
+        }
+        composable("coach") { entry ->
+            com.tsuyoku.ui.coach.CoachWeekScreen(
+                onBack = { nav.backFrom(entry) },
+                onSetup = { nav.openFrom(entry, "coach/setup") },
+                onSession = { nav.openFrom(entry, "coach/session") },
+                onLadders = { nav.openFrom(entry, "coach/ladder") },
+            )
+        }
+        composable("coach/setup") { entry ->
+            com.tsuyoku.ui.coach.CoachSetupScreen(onBack = { nav.backFrom(entry) }, onDone = {
+                nav.popBackStack("coach/setup", inclusive = true)
+                nav.navigate("coach") { launchSingleTop = true }
+            })
+        }
+        composable("coach/session") { entry ->
+            com.tsuyoku.ui.coach.CoachSessionScreen(onBack = { nav.backFrom(entry) }, onOpenRoute = { nav.openFrom(entry, it) })
+        }
+        composable("coach/ladder") { entry ->
+            com.tsuyoku.ui.coach.CoachLadderScreen(onBack = { nav.backFrom(entry) }, onOpenRoute = { nav.openFrom(entry, it) })
+        }
         composable(Routes.HISTORY) { entry ->
             HistoryScreen(onBack = { nav.backFrom(entry) }, onReplay = { nav.openFrom(entry, Routes.replay(it.id)) })
         }
@@ -209,7 +250,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             // Item 19: camera auto-detect is hidden for now (code kept for later). Old links land
             // on the Workout tab instead of crashing.
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                requestedTab = AppTab.WORKOUT
+                requestedTab = AppTab.TRAIN
                 nav.navigate(Routes.HOME) { popUpTo(Routes.HOME); launchSingleTop = true }
             }
         }

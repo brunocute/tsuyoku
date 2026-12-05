@@ -31,6 +31,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -309,224 +313,172 @@ fun HomeScreen(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TsuHeader("Tsuyoku", trailing = {
-            // The first day (and the first day back) counts as day 1 of a streak.
-            HeaderChip("${maxOf(streak, 1)} day streak")
-            Spacer(Modifier.width(8.dp))
-            RoundIconButton(IconPaths.COG, "Settings", onClick = onOpenSettings, modifier = Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.SETTINGS, androidx.compose.foundation.shape.CircleShape))
-        })
+    val coachSaved by container.coach.saved.collectAsStateWithLifecycle()
+    val coachDay = coachSaved.accepted?.days?.firstOrNull { it.date == today }
+    val recent = remember(log, runs, today, is24) { com.tsuyoku.ui.components.RecentActivity.items(log.sessions, runs.runs, today, is24, limit = 3) }
+    // This week (Monday on): days you were active, out of the days the coach or timetable plans.
+    val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+    val weekDays = (0..6).map { monday.plusDays(it.toLong()) }
+    val plannedThisWeek = coachSaved.accepted?.takeIf { it.weekStart == monday }?.days?.size
+        ?: weekDays.count { timetable.blocksOn(it).isNotEmpty() }.takeIf { it > 0 }
+    val activeThisWeek = weekDays.count { it in activeDays }
+    val V = com.tsuyoku.ui.theme.V3
 
+    Column(Modifier.fillMaxSize()) {
+        com.tsuyoku.ui.components.V3Header(
+            "Today",
+            left = { com.tsuyoku.ui.components.V3IconButton(com.tsuyoku.ui.theme.V3Icons.Calendar, "Week plan", onClick = { onOpenRoute("coach") }) },
+            right = {
+                com.tsuyoku.ui.components.V3IconButton(
+                    com.tsuyoku.ui.theme.V3Icons.Settings, "Settings", onClick = onOpenSettings,
+                    modifier = Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.SETTINGS, CircleShape),
+                )
+            },
+        )
         Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(bottom = NavClearance),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 1.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Greeting, then today's timetable blocks (swipe between them) with their targets.
-            // Tsuyo stays put here, on top of the greeting.
-            if (settings.tsuyo) com.tsuyoku.ui.components.Tsuyo(com.tsuyoku.ui.components.TsuyoMoods.forMoment(com.tsuyoku.ui.components.TsuyoMoods.Moment.BEFORE, minuteNow.hour), width = 44.dp)
-            Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
             com.tsuyoku.data.PersonalRanges.nextOffer(settings)?.let { t ->
-                com.tsuyoku.ui.components.GlassCard(spacing = 8.dp) {
-                    Text("Show the camera your ${t.label.lowercase()}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = TsuyokuColors.White)
-                    Text("3 comfortable reps and it counts your full range. Or tell it you can't yet. Stop if it hurts.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        com.tsuyoku.ui.components.PrimaryButton("Start", onClick = { onOpenRoute("counter/${t.name}") }, modifier = Modifier.weight(1f), height = 44.dp)
-                        SecondaryButton("Not now", onClick = { scope.launch { container.settings.skipAbilityCheck(t) } }, modifier = Modifier.weight(1f), height = 44.dp)
+                com.tsuyoku.ui.components.V3Section(spacing = 8.dp) {
+                    com.tsuyoku.ui.components.V3Title("Show the camera your ${t.label.lowercase()}")
+                    Text("3 comfortable reps and it counts your full range. Or tell it you can't yet. Stop if it hurts.", style = MaterialTheme.typography.bodyMedium, color = V.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        com.tsuyoku.ui.components.LimePill("Start", onClick = { onOpenRoute("counter/${t.name}") }, modifier = Modifier.weight(1f), height = 46.dp)
+                        com.tsuyoku.ui.components.OutlinePill("Not now", onClick = { scope.launch { container.settings.skipAbilityCheck(t) } }, modifier = Modifier.weight(1f))
                     }
                 }
             }
-            when {
-                timetable.blocks.isEmpty() -> PlanNote("Set your timetable.", "Blocks of activities, daily or weekly, with rest days if you like.", "Set up", Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE), onOpenTimetable)
-                todays.isEmpty() && timetable.dayKind(today) == com.tsuyoku.data.DayKind.SKIPPED -> PlanNote(
-                    "Skipped today.",
-                    "No reminders or goal today, and your streak is safe. Anything you log still counts.",
-                    "Undo",
-                ) { scope.launch { container.settings.setTimetable { it.unskip(today) } } }
-                todays.isEmpty() -> {
-                    val next = timetable.nextTrainingDay(today)
-                    PlanNote(
-                        "Rest day today.",
-                        next?.let { "Next: ${it.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, ${timetable.blocksOn(it).joinToString(", ") { b -> b.title }}." } ?: "Your streak is safe.",
-                        "Timetable",
-                        Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE),
-                        onOpenTimetable,
-                    )
-                }
-                else -> {
-                    val minuteOfDay = minuteNow.hour * 60 + minuteNow.minute
-                    // Unless you've picked one: the first block not done whose time hasn't passed, then any not done.
-                    val auto = todays.firstOrNull { b -> TimetableProgress.block(b, dayData) < 1f && (b.minuteOfDay ?: Int.MAX_VALUE) + b.minutes > minuteOfDay }
-                        ?: todays.firstOrNull { TimetableProgress.block(it, dayData) < 1f } ?: todays.first()
-                    val shownBlock = todays.firstOrNull { it.id == pickedBlock } ?: auto
-                    AnimatedContent(
-                        targetState = shownBlock,
-                        contentKey = { it.id },
-                        transitionSpec = {
-                            val dir = if (todays.indexOfFirst { it.id == targetState.id } > todays.indexOfFirst { it.id == initialState.id }) 1 else -1
-                            (slideInHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { dir * it / 3 } + fadeIn(tween(300))) togetherWith
-                                (slideOutHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { -dir * it / 3 } + fadeOut(tween(200)))
-                        },
-                        modifier = Modifier.fillMaxWidth().pointerInput(todays.map { it.id }) {
-                            var dragged = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = { dragged = 0f },
-                                onDragEnd = {
-                                    val step = if (dragged < -60) 1 else if (dragged > 60) -1 else 0
-                                    val cur = todays.indexOfFirst { it.id == (pickedBlock ?: auto.id) }.coerceAtLeast(0)
-                                    pickedBlock = todays[(cur + step).coerceIn(0, todays.lastIndex)].id
-                                },
-                            ) { _, amount -> dragged += amount }
-                        },
-                        label = "block",
-                    ) { shown ->
-                        val blockProgress = TimetableProgress.block(shown, dayData)
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                when {
-                                    blockProgress >= 1f -> "Done today: ${shown.title}"
-                                    shown.minuteOfDay == null -> "Any time today: ${shown.title}"
-                                    else -> "Your next block: ${shown.title}"
-                                },
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
-                                color = TsuyokuColors.White,
-                            )
-                            // Tap a time to change it; a block with no time shows the current time.
-                            val start = shown.minuteOfDay?.let { LocalTime.of(it / 60, it % 60) } ?: minuteNow.toLocalTime()
-                            val end = start.plusMinutes(shown.minutes.toLong())
-                            Box(Modifier.fillMaxWidth()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TimeTile(start, is24, Modifier.weight(1f)) { editingSlot = shown }
-                                    TimeTile(end, is24, Modifier.weight(1f)) { editingSlot = shown }
-                                }
-                                Box(
-                                    Modifier.align(Alignment.Center).size(34.dp).background(TsuyokuColors.Lime, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Canvas(Modifier.size(18.dp)) {
-                                        val s = size.width / 18f
-                                        val p = LogoPaths.path("M3 9H15M10 4L15 9L10 14")
-                                        scale(s, pivot = Offset.Zero) { drawPath(p, TsuyokuColors.Ink, style = Stroke(2.4f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
-                                    }
-                                }
-                            }
-                            val next = shown.items.firstOrNull { TimetableProgress.item(it, dayData) < 1f }
-                            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Plan target", style = MaterialTheme.typography.titleLarge, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
-                                SecondaryButton(
-                                    next?.let { "Start ${it.label.lowercase()}" } ?: "Timetable",
-                                    height = 44.dp,
-                                    shape = RoundedCornerShape(22.dp),
-                                    onClick = { if (next != null) onOpenRoute(next.route(::counterRoute)) else onOpenTimetable() },
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                shown.items.forEach { Text(itemFact(it, dayData), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E2FF)) }
-                            }
-                            // Item 20: skip just this block today (Undo in the notice).
-                            Text(
-                                "Skip today",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TsuyokuColors.Muted,
-                                modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) {
-                                    val id = shown.id
-                                    scope.launch { container.settings.setTimetable { it.skip(today, id) } }
-                                    com.tsuyoku.ui.components.Notices.undo("Skipped ${shown.title} today") {
-                                        container.appScope.launch { container.settings.setTimetable { it.unskip(today, id) } }
-                                    }
-                                },
-                            )
-                            StripedProgress(blockProgress, "${(blockProgress * 100).roundToInt()}%")
-                        }
+
+            // Today's plan: the coach's session, else the timetable, else how to get one.
+            com.tsuyoku.ui.components.V3Section(padding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+                com.tsuyoku.ui.components.V3Kicker("Today's plan")
+                val session = coachDay?.session
+                when {
+                    session != null -> {
+                        Text(session.title, style = MaterialTheme.typography.headlineSmall, color = V.Text)
+                        com.tsuyoku.ui.components.V3Stats(listOf(
+                            "Time" to "${session.minutes} min",
+                            "Moves" to "${session.moves.size}",
+                            if (session.kind == com.tsuyoku.coach.SessionKind.STRENGTH) "Sets" to "${session.moves.sumOf { it.sets }}"
+                            else "Start" to (coachDay.startMin?.let { formatTime(LocalTime.of(it / 60 % 24, it % 60), is24) } ?: "Any time"),
+                        ))
+                        com.tsuyoku.ui.components.LimePill("Start", onClick = { onOpenRoute("coach/session") }, glyph = com.tsuyoku.ui.theme.V3Icons.Play)
                     }
-                    if (todays.size > 1) Row(Modifier.fillMaxWidth().height(32.dp), horizontalArrangement = Arrangement.Center) {
-                        todays.forEach { b ->
-                            val on = b.id == shownBlock.id
-                            val w by animateDpAsState(if (on) 28.dp else 6.dp, tsuSpring(), label = "dot")
+                    coachSaved.accepted != null && todays.isEmpty() -> {
+                        val next = coachSaved.accepted?.days?.firstOrNull { it.date > today && it.session != null }
+                        Text("Rest day", style = MaterialTheme.typography.headlineSmall, color = V.Text)
+                        Text(
+                            next?.let { "Next: ${it.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, ${it.session?.title}." } ?: "Resting is part of the plan.",
+                            style = MaterialTheme.typography.bodyMedium, color = V.Muted,
+                        )
+                        com.tsuyoku.ui.components.OutlinePill("See my week", onClick = { onOpenRoute("coach") }, modifier = Modifier.fillMaxWidth())
+                    }
+                    todays.isNotEmpty() -> TimetableBlock(todays, dayData, minuteNow, is24, pickedBlock, { pickedBlock = it }, { editingSlot = it }, onOpenRoute, onOpenTimetable,
+                        onSkip = { b ->
+                            scope.launch { container.settings.setTimetable { it.skip(today, b.id) } }
+                            com.tsuyoku.ui.components.Notices.undo("Skipped ${b.title} today") {
+                                container.appScope.launch { container.settings.setTimetable { it.unskip(today, b.id) } }
+                            }
+                        })
+                    timetable.blocks.isNotEmpty() && timetable.dayKind(today) == com.tsuyoku.data.DayKind.SKIPPED -> {
+                        Text("Skipped today", style = MaterialTheme.typography.headlineSmall, color = V.Text)
+                        Text("No reminders or goal today, and your streak is safe. Anything you log still counts.", style = MaterialTheme.typography.bodyMedium, color = V.Muted)
+                        com.tsuyoku.ui.components.OutlinePill("Undo", onClick = { scope.launch { container.settings.setTimetable { it.unskip(today) } } }, modifier = Modifier.fillMaxWidth())
+                    }
+                    timetable.blocks.isNotEmpty() -> {
+                        val next = timetable.nextTrainingDay(today)
+                        Text("Rest day", style = MaterialTheme.typography.headlineSmall, color = V.Text)
+                        Text(next?.let { "Next: ${it.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, ${timetable.blocksOn(it).joinToString(", ") { b -> b.title }}." } ?: "Your streak is safe.",
+                            style = MaterialTheme.typography.bodyMedium, color = V.Muted)
+                        com.tsuyoku.ui.components.OutlinePill("Timetable", onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth().sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE))
+                    }
+                    else -> {
+                        Text("Get a plan", style = MaterialTheme.typography.headlineSmall, color = V.Text)
+                        Text("Tell the coach your goal and when you're free. It plans each week around your time.", style = MaterialTheme.typography.bodyMedium, color = V.Muted)
+                        com.tsuyoku.ui.components.LimePill("Set up my coach", onClick = { onOpenRoute(if (coachSaved.state == null) "coach/setup" else "coach") })
+                        com.tsuyoku.ui.components.OutlinePill("Or use a timetable", onClick = onOpenTimetable, modifier = Modifier.fillMaxWidth().sharedSource(com.tsuyoku.ui.components.SharedKeys.TIMETABLE))
+                    }
+                }
+            }
+
+            com.tsuyoku.ui.components.V3Section(padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    com.tsuyoku.ui.components.OutlinePill("Start run", onClick = { onOpenRoute(com.tsuyoku.data.ActivityKind.RUN.route) }, modifier = Modifier.weight(1f))
+                    com.tsuyoku.ui.components.OutlinePill("Start walk", onClick = { onOpenRoute(com.tsuyoku.data.ActivityKind.WALK.route) }, modifier = Modifier.weight(1f))
+                }
+            }
+
+            // Steps, streak and the week.
+            com.tsuyoku.ui.components.V3Section(spacing = 10.dp) {
+                val st = steps?.on(today)
+                Box(Modifier.clickable(role = Role.Button) { onOpenRoute("steps") }) {
+                    com.tsuyoku.ui.components.V3Stats(listOf(
+                        "Steps" to (st?.let { String.format(Locale.getDefault(), "%,d", it) } ?: "–"),
+                        "Streak" to "${maxOf(streak, 1)} ${if (maxOf(streak, 1) == 1) "day" else "days"}",
+                        "This week" to (plannedThisWeek?.let { "$activeThisWeek of $it" } ?: "$activeThisWeek ${if (activeThisWeek == 1) "day" else "days"}"),
+                    ))
+                }
+                com.tsuyoku.ui.components.V3Bar((st ?: 0).toFloat() / max(1, com.tsuyoku.data.StepGoals.on(settings, today)))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    weekDays.forEach { d ->
+                        val done = d in activeDays
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()) + if (done) ", active" else if (d == today) ", today" else ""
+                            },
+                        ) {
+                            Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = MaterialTheme.typography.labelSmall, color = V.Muted)
                             Box(
-                                Modifier
-                                    .width(44.dp)
-                                    .fillMaxHeight()
-                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { pickedBlock = b.id }
-                                    .semantics { contentDescription = b.title; selected = on },
+                                Modifier.size(28.dp).clip(CircleShape)
+                                    .then(
+                                        when {
+                                            done -> Modifier.background(V.Lime)
+                                            d == today -> Modifier.border(1.5.dp, V.Lime, CircleShape)
+                                            else -> Modifier.border(1.5.dp, V.Divider, CircleShape)
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
-                            ) { Box(Modifier.width(w).height(6.dp).background(if (on) TsuyokuColors.White else TsuyokuColors.White.copy(alpha = 0.45f), RoundedCornerShape(3.dp))) }
+                            ) {
+                                Text(if (done) "✓" else "${d.dayOfMonth}", style = MaterialTheme.typography.labelMedium, color = if (done) V.Black else if (d == today) V.Text else V.Muted)
+                            }
                         }
                     }
                 }
-            }
-
-            // Weather and the sky.
-            WeatherRow(
-                now = minuteNow,
-                is24 = is24,
-                weather = weather,
-                place = settings.weatherPlace,
-                refreshFailed = weatherFailed,
-                onRefresh = { refreshWeather++ },
-                onPickPlace = { pickingPlace = true },
-                tsuyo = if (false && settings.tsuyo) com.tsuyoku.ui.components.TsuyoSituation(
-                    hour = minuteNow.hour, date = today, streak = streak, goalsMet = goalsMet,
-                ) else null,
-                onRareTsuyo = {
-                    scope.launch { container.badges.unlockSecret(com.tsuyoku.ui.components.GoldTsuyo.BADGE, System.currentTimeMillis()) }
-                    goldLap = true
-                },
-            )
-            if (goldLap) com.tsuyoku.ui.components.GoldLap(onDone = { goldLap = false })
-
-            // Today's (or the picked day's) overall score, and the three parts.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                val dayLabel = if (shownDay == today) "today" else shownDay.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                TickDial(scores[pickedDay.coerceIn(0, 6)], dayLabel, Modifier.size(150.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    val reps = WorkoutStats.repsOn(log.sessions, favourite, shownDay)
-                    val goal = Goals.daily(favourite, settings, planFor(shownDay), shownDay)
-                    if (timetable.plans(favourite, shownDay)) {
-                        MiniCard(favourite.chip, "$reps/$goal", reps.toFloat() / max(1, goal)) { onTab(AppTab.WORKOUT) }
-                    } else {
-                        // Not planned (or a rest day): just the count, no goal bar.
-                        MiniCard(favourite.chip, if (reps == 0 && timetable.isRest(shownDay)) "Rest day" else "$reps ${favourite.measure.short}", 0f, showBar = false) { onTab(AppTab.WORKOUT) }
+                if (profile.asked) {
+                    val kcal = Calories.forDay(today, profile, runs.runs, log.sessions, steps?.on(today))
+                    Box(Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.CALORIES, Corners.Chip)) {
+                        com.tsuyoku.ui.components.V3Row("Calories today", kcal?.let { Calories.format(it.total) } ?: "add details", onClick = onOpenCalories)
                     }
-                    val st = steps?.on(shownDay)
-                    MiniCard("Steps", st?.let { String.format(Locale.getDefault(), "%,d", it) } ?: "–", (st ?: 0).toFloat() / max(1, com.tsuyoku.data.StepGoals.on(settings, shownDay))) { onTab(AppTab.STEPS) }
+                } else {
+                    Text("See calories burned: add your age, height, weight and sex. They stay on this phone.", style = MaterialTheme.typography.bodySmall, color = V.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        com.tsuyoku.ui.components.OutlinePill("Add details", onClick = { editingProfile = true }, modifier = Modifier.weight(1f))
+                        com.tsuyoku.ui.components.OutlinePill("Not now", onClick = { scope.launch { container.profile.markAsked() } }, modifier = Modifier.weight(1f))
+                    }
                 }
             }
 
-            // Calories for the picked day; existing users are asked for their details once.
-            if (!profile.asked) {
-                com.tsuyoku.ui.components.GlassCard(spacing = 10.dp) {
-                    Text("See calories burned", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
-                    Text("Add your age, height, weight and sex. They stay on this phone.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryButton("Add details", onClick = { editingProfile = true }, modifier = Modifier.weight(1f), height = 44.dp)
-                        com.tsuyoku.ui.components.SecondaryButton("Not now", onClick = { scope.launch { container.profile.markAsked() } }, modifier = Modifier.weight(1f), height = 44.dp)
-                    }
-                }
-            } else {
-                val kcal = Calories.forDay(shownDay, profile, runs.runs, log.sessions, steps?.on(shownDay))
-                MiniCard(
-                    "Calories" + if (shownDay == today) "" else " " + shownDay.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                    kcal?.let { Calories.format(it.total) } ?: "add details",
-                    progress = 0f,
-                    showBar = false,
-                    modifier = Modifier.sharedSource(com.tsuyoku.ui.components.SharedKeys.CALORIES, Corners.Chip),
-                    onClick = onOpenCalories,
+            // Weather and the sky (the same dial and animations, at 80%).
+            com.tsuyoku.ui.components.V3Section(padding = PaddingValues(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)) {
+                WeatherRow(
+                    now = minuteNow, is24 = is24, weather = weather, place = settings.weatherPlace, refreshFailed = weatherFailed,
+                    onRefresh = { refreshWeather++ }, onPickPlace = { pickingPlace = true },
                 )
             }
+            if (goldLap) com.tsuyoku.ui.components.GoldLap(onDone = { goldLap = false })
 
-            WeekStrip(week, scores, pickedDay) { pickedDay = it }
-
-            PrimaryButton("Start next set", onClick = { onTab(AppTab.WORKOUT) }, height = 52.dp)
+            if (recent.isNotEmpty()) {
+                Text("Recent activity", style = MaterialTheme.typography.titleMedium, color = V.Text, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+                recent.forEach { item ->
+                    com.tsuyoku.ui.components.ActivityCard(
+                        item,
+                        onOpen = { onOpenRoute(item.openRoute ?: com.tsuyoku.ui.Routes.HISTORY) },
+                        onShare = { onOpenRoute(item.shareRoute) },
+                    )
+                }
+            }
         }
     }
 
@@ -572,13 +524,77 @@ fun HomeScreen(
     }
 }
 
-/** Home's line when there's nothing to swipe through: no timetable yet, or a rest day. */
+/** A timetable block in Today's plan section: swipe between today's blocks. */
 @Composable
-private fun PlanNote(title: String, text: String, action: String, modifier: Modifier = Modifier, onAction: () -> Unit) {
-    com.tsuyoku.ui.components.GlassCard(modifier, spacing = 8.dp) {
-        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = TsuyokuColors.White)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
-        SecondaryButton(action, onClick = onAction, height = 44.dp)
+private fun TimetableBlock(
+    todays: List<TimetableBlock>, dayData: DayProgressData, minuteNow: LocalDateTime, is24: Boolean,
+    pickedBlock: String?, onPick: (String) -> Unit, onEditTime: (TimetableBlock) -> Unit,
+    onOpenRoute: (String) -> Unit, onOpenTimetable: () -> Unit, onSkip: (TimetableBlock) -> Unit,
+) {
+    val V = com.tsuyoku.ui.theme.V3
+    val minuteOfDay = minuteNow.hour * 60 + minuteNow.minute
+    val auto = todays.firstOrNull { b -> TimetableProgress.block(b, dayData) < 1f && (b.minuteOfDay ?: Int.MAX_VALUE) + b.minutes > minuteOfDay }
+        ?: todays.firstOrNull { TimetableProgress.block(it, dayData) < 1f } ?: todays.first()
+    val shownBlock = todays.firstOrNull { it.id == pickedBlock } ?: auto
+    AnimatedContent(
+        targetState = shownBlock,
+        contentKey = { it.id },
+        transitionSpec = {
+            val dir = if (todays.indexOfFirst { it.id == targetState.id } > todays.indexOfFirst { it.id == initialState.id }) 1 else -1
+            (slideInHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { dir * it / 3 } + fadeIn(tween(300))) togetherWith
+                (slideOutHorizontally(tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) { -dir * it / 3 } + fadeOut(tween(200)))
+        },
+        modifier = Modifier.fillMaxWidth().pointerInput(todays.map { it.id }) {
+            var dragged = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { dragged = 0f },
+                onDragEnd = {
+                    val step = if (dragged < -60) 1 else if (dragged > 60) -1 else 0
+                    val cur = todays.indexOfFirst { it.id == (pickedBlock ?: auto.id) }.coerceAtLeast(0)
+                    onPick(todays[(cur + step).coerceIn(0, todays.lastIndex)].id)
+                },
+            ) { _, amount -> dragged += amount }
+        },
+        label = "block",
+    ) { shown ->
+        val blockProgress = TimetableProgress.block(shown, dayData)
+        val start = shown.minuteOfDay?.let { LocalTime.of(it / 60, it % 60) }
+        val next = shown.items.firstOrNull { TimetableProgress.item(it, dayData) < 1f }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(shown.title, style = MaterialTheme.typography.headlineSmall, color = V.Text, modifier = Modifier.padding(top = 0.dp))
+            com.tsuyoku.ui.components.V3Stats(listOf(
+                "Time" to (start?.let { formatTime(it, is24) + if (is24) "" else " ${ampm(it)}" } ?: "Any time"),
+                "Length" to "${shown.minutes} min",
+                "Done" to "${(blockProgress * 100).roundToInt()}%",
+            ))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                shown.items.forEach { Text(itemFact(it, dayData), style = MaterialTheme.typography.bodyMedium, color = V.Muted) }
+            }
+            com.tsuyoku.ui.components.V3Bar(blockProgress)
+            com.tsuyoku.ui.components.LimePill(
+                next?.let { "Start ${it.label.lowercase()}" } ?: "Done. See timetable",
+                onClick = { if (next != null) onOpenRoute(next.route(::counterRoute)) else onOpenTimetable() },
+                glyph = if (next != null) com.tsuyoku.ui.theme.V3Icons.Play else null,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Change time", style = MaterialTheme.typography.labelMedium, color = V.Muted,
+                    modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { onEditTime(shown) }.padding(top = 12.dp))
+                Text("Skip today", style = MaterialTheme.typography.labelMedium, color = V.Muted,
+                    modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { onSkip(shown) }.padding(top = 12.dp))
+            }
+        }
+    }
+    if (todays.size > 1) Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.Center) {
+        todays.forEach { b ->
+            val on = b.id == shownBlock.id
+            val w by animateDpAsState(if (on) 28.dp else 6.dp, tsuSpring(), label = "dot")
+            Box(
+                Modifier.width(44.dp).fillMaxHeight()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onPick(b.id) }
+                    .semantics { contentDescription = b.title; selected = on },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.width(w).height(6.dp).background(if (on) V.Lime else V.Outline, RoundedCornerShape(3.dp))) }
+        }
     }
 }
 
@@ -611,24 +627,6 @@ private fun formatTime(t: LocalTime, is24: Boolean): String =
 
 private fun ampm(t: LocalTime) = if (t.hour < 12) "AM" else "PM"
 
-@Composable
-private fun TimeTile(time: LocalTime, is24: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .height(80.dp)
-            .pressScale(interaction)
-            .glass(Corners.CardLarge, fill = Color.White.copy(alpha = 0.14f))
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "${formatTime(time, is24)} ${if (is24) "" else ampm(time)}. Change time" },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RollingNumber(formatTime(time, is24), MaterialTheme.typography.headlineLarge, color = TsuyokuColors.White)
-        if (!is24) Text(" ${ampm(time)}", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White, modifier = Modifier.padding(top = 12.dp))
-    }
-}
-
 /** Live time, date and weather on the left; the sun and moon dial on the right. */
 @Composable
 private fun WeatherRow(
@@ -644,12 +642,12 @@ private fun WeatherRow(
 ) {
     val context = LocalContext.current
     val snapshot = (weather as? WeatherState.Ready)?.snapshot
-    Row(Modifier.fillMaxWidth().heightIn(min = 200.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 160.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 // Item 18: 11:11, make a wish (the clock turns lime with a tiny star).
                 val wish = com.tsuyoku.ui.eggs.Eggs.wishTime(now.hour, now.minute)
-                RollingNumber(formatTime(now.toLocalTime(), is24), MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp), color = if (wish) TsuyokuColors.Lime else TsuyokuColors.White)
+                RollingNumber(formatTime(now.toLocalTime(), is24), MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), color = if (wish) TsuyokuColors.Lime else TsuyokuColors.White)
                 if (wish) Text(" ✦", color = TsuyokuColors.Lime, fontSize = 18.sp, modifier = Modifier.semantics { contentDescription = "11:11, make a wish" })
                 if (!is24) Text(" ${ampm(now.toLocalTime())}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 3.dp))
             }
@@ -664,17 +662,17 @@ private fun WeatherRow(
                     Text("Add a WeatherAPI.com key to show local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 WeatherState.NeedsLocation -> {
-                    Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp), color = TsuyokuColors.White)
                     Text("Allow approximate location for Tsuyoku in Settings, or pick a place with the pin.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
-                WeatherState.Loading -> Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                WeatherState.Loading -> Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp), color = TsuyokuColors.White)
                 is WeatherState.Failed -> {
-                    Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp), color = TsuyokuColors.White)
                     Text(weather.message, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
                 is WeatherState.Ready -> {
                     val w = weather.snapshot
-                    Text(w.tempC?.let { com.tsuyoku.data.Units.temp(it) } ?: "–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 42.sp), color = TsuyokuColors.White)
+                    Text(w.tempC?.let { com.tsuyoku.data.Units.temp(it) } ?: "–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp), color = TsuyokuColors.White)
                     Text(w.condition ?: "–", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.Muted)
                     Text(place?.name ?: w.city ?: "Your location", style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), color = TsuyokuColors.White)
                     Text(if (place != null) "Picked place" else "Current location", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
@@ -717,8 +715,8 @@ private fun WeatherRow(
                 )
             }
         }
-        Box {
-            SkyDial(now, snapshot, is24, Modifier.size(200.dp))
+        Box(Modifier.size(160.dp)) {
+            SkyDial(now, snapshot, is24, Modifier.requiredSize(200.dp).graphicsLayer { scaleX = 0.8f; scaleY = 0.8f })
             // Item 16: Tsuyo sits at the dial's foot; tap, hold or drag him.
             if (tsuyo != null) {
                 val look = SkyLooks.of(snapshot, null)
@@ -829,7 +827,7 @@ private fun SkyDial(deviceNow: LocalDateTime, snapshot: com.tsuyoku.data.Weather
             if (sun != null) body(sunDeg + orbitOffset, 85f * s, 85.5f * s, 13f * s, Color(0xFFFF8C28), SkyMath.isUp(sun), c) { drawSun(it, 12f * s) }
             if (moon != null) body(moonDeg + orbitOffset, 63f * s, 63f * s, 12f * s, Color.White, SkyMath.isUp(moon), c) { phaseMoon(it, 7.5f * s, moonLit, waxing = moonAge < 0.5) }
             skyFront(look, skyT, c, 100f * s)
-            drawCircle(Color(0xFF2A20CC), 52f * s, c)
+            drawCircle(com.tsuyoku.ui.theme.V3.Black, 52f * s, c)
             drawCircle(Color.White.copy(alpha = 0.14f), 51.5f * s, c, style = Stroke(1f * s))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -935,81 +933,3 @@ private fun DrawScope.drawSun(at: Offset, r: Float) {
     }
 }
 
-/** 48 ticks over a 270° arc; lit (lime) up to [percent], with the number rolling in the middle. */
-@Composable
-private fun TickDial(percent: Int, label: String, modifier: Modifier = Modifier) {
-    val lit = (percent / 100f * 48).roundToInt().coerceIn(0, 48)
-    val colors = (0 until 48).map { k ->
-        animateColorAsState(if (k < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.2f), tween(250, delayMillis = k * 12), label = "tick").value
-    }
-    Box(modifier.semantics { contentDescription = "$percent percent $label" }) {
-        Canvas(Modifier.fillMaxSize()) {
-            val s = size.width / 270f
-            val c = Offset(135f * s, 135f * s)
-            for (k in 0 until 48) {
-                val a = Math.toRadians(135.0 + k * 270.0 / 47.0)
-                val ca = cos(a).toFloat()
-                val sa = sin(a).toFloat()
-                drawLine(colors[k], Offset(c.x + 106f * s * ca, c.y + 106f * s * sa), Offset(c.x + 128f * s * ca, c.y + 128f * s * sa), 9f * s, cap = StrokeCap.Round)
-            }
-        }
-        Column(Modifier.fillMaxWidth().padding(top = 50.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                RollingNumber(percent.toString(), MaterialTheme.typography.headlineLarge, color = TsuyokuColors.White)
-                Text("%", style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 4.dp))
-            }
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.White)
-        }
-    }
-}
-
-@Composable
-private fun MiniCard(title: String, value: String, progress: Float, showBar: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val fill by animateFloatAsState(progress.coerceIn(0f, 1f), tween(500), label = "mini")
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 45.dp)
-            .pressScale(interaction)
-            .glass(Corners.Chip)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text(title, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
-            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp), color = TsuyokuColors.White)
-        }
-        if (showBar) Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.2f))) {
-            Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(TsuyokuColors.Lime))
-        }
-    }
-}
-
-/** Seven days ending today; tap one to see its score in the dial and cards. */
-@Composable
-private fun WeekStrip(days: List<LocalDate>, scores: List<Int>, picked: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        days.forEachIndexed { i, day ->
-            val on = i == picked
-            val color by animateColorAsState(if (on) TsuyokuColors.Lime else Color.White.copy(alpha = 0.55f), tween(250), label = "weekBar")
-            val h by animateFloatAsState(scores[i] / 100f, tsuSpring(), label = "weekH")
-            val name = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-            Column(
-                Modifier
-                    .weight(1f)
-                    .height(64.dp)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onPick(i) }
-                    .semantics { contentDescription = "$name: ${scores[i]} percent"; selected = on },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.BottomCenter) {
-                    Box(Modifier.fillMaxWidth().fillMaxHeight(h.coerceIn(0f, 1f)).background(color))
-                }
-                Text(name, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.White, textAlign = TextAlign.Center)
-            }
-        }
-    }
-}

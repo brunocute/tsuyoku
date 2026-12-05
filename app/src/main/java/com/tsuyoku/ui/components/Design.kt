@@ -80,24 +80,24 @@ import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
 
-/** Corner radii from DESIGN.md v2. */
+/** Corner radii (v3): pill buttons and chips, 16 dp cards, 20 dp sheets. */
 object Corners {
-    val Block = RoundedCornerShape(5.dp)
-    val Bar = RoundedCornerShape(12.dp)
-    val Chip = RoundedCornerShape(14.dp)
-    val Button = RoundedCornerShape(18.dp)
-    val Card = RoundedCornerShape(20.dp)
-    val CardLarge = RoundedCornerShape(22.dp)
-    val Sheet = RoundedCornerShape(26.dp)
-    val Nav = RoundedCornerShape(24.dp)
-    val NavPill = RoundedCornerShape(18.dp)
-    val Toggle = RoundedCornerShape(15.dp)
-    val ToggleItem = RoundedCornerShape(13.dp)
+    val Block = RoundedCornerShape(4.dp)
+    val Bar = RoundedCornerShape(50)
+    val Chip = RoundedCornerShape(50)
+    val Button = RoundedCornerShape(50)
+    val Card = RoundedCornerShape(16.dp)
+    val CardLarge = RoundedCornerShape(16.dp)
+    val Sheet = RoundedCornerShape(20.dp)
+    val Nav = RoundedCornerShape(0.dp)
+    val NavPill = RoundedCornerShape(50)
+    val Toggle = RoundedCornerShape(50)
+    val ToggleItem = RoundedCornerShape(50)
 }
 
-/** A glass surface: white 12% fill with a 1 dp white 18% border. */
+/** A flat v3 section (was glass): #141517, no border. */
 fun Modifier.glass(shape: Shape = Corners.Card, fill: Color = TsuyokuColors.Glass): Modifier =
-    clip(shape).background(fill, shape).border(1.dp, TsuyokuColors.GlassBorder, shape)
+    clip(shape).background(fill, shape)
 
 /** One character's part in a number change (FIXES.md item 24). */
 internal data class CharMotion(
