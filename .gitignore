@@ -32,3 +32,12 @@ keystore.properties
 # Old Gemma 3 model file left on this PC (module removed in Part 3; safe to delete by hand)
 gemma_pack/
 *.litertlm
+
+# More things that must never be pushed
+*.task
+model.task
+google-services.json
+*.p12
+*.pem
+*.key
+.claude/settings.local.json

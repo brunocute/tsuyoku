@@ -108,6 +108,8 @@ fun MainScreen(
                 androidx.compose.runtime.CompositionLocalProvider(LocalTabVisible provides visible) { content(tab) { select(it) } }
             }
         }
+        // Tsuyo roams the other tabs; Home has its own by the sky dial.
+        com.tsuyoku.ui.components.RoamingTsuyo(page = pager.settledPage, hidden = pager.currentPage == AppTab.HOME.ordinal || navRise.value > 0.5f)
         TabBar(
             position = { pager.currentPage + pager.currentPageOffsetFraction },
             onSelect = { select(it) },

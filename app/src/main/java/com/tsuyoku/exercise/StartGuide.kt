@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -120,9 +121,9 @@ private fun figureFor(type: ExerciseType): Figure = when (type) {
 }
 
 /**
- * Setup step over the camera while the counter waits for the start position: the outline of
- * the start pose inside a dashed frame that fills with lime as the pose is held (about a
- * second). The tracker's status line, on the card, says exactly what's wrong in plain words.
+ * Setup step over the camera while the counter waits for the start position: a big dashed box
+ * ("Get in the box") that fills with lime as the pose is held (about a second). No figure: the
+ * box's shape (wide for floor exercises, tall for standing ones) is the only hint needed. The tracker's status line, on the card, says exactly what's wrong in plain words.
  * Fades away once counting is armed.
  */
 @Composable
@@ -132,11 +133,11 @@ fun StartGuide(type: ExerciseType, progress: Float?, mirrored: Boolean, modifier
     val shown by animateFloatAsState(progress ?: 1f, tween(90), label = "hold")
     val figure = figureFor(type)
     Box(modifier.fillMaxSize().graphicsLayer { alpha = visible }.semantics {
-        contentDescription = "Get into the start position shown and hold still for a second"
+        contentDescription = "Get in the box and hold still for a second"
     }) {
         Canvas(Modifier.fillMaxSize()) {
             // Between the debug panel (top left) and the counter card (bottom).
-            val area = Rect(size.width * .06f, size.height * .33f, size.width * .94f, size.height * .6f)
+            val area = Rect(size.width * .04f, size.height * .2f, size.width * .96f, size.height * .64f)
             val aspect = if (figure.wide) 1.9f else 0.6f
             val w = minOf(area.width, area.height * aspect)
             val h = w / aspect
@@ -144,10 +145,10 @@ fun StartGuide(type: ExerciseType, progress: Float?, mirrored: Boolean, modifier
             val holding = (progress ?: 0f) > 0f
             val ink = if (holding) TsuyokuColors.Lime else Color.White
             drawFrame(box, shown)
-            drawFigure(figure, box, ink.copy(alpha = if (holding) 0.95f else 0.8f), mirrored)
+            val paint = labelPaint(30.sp.toPx()).apply { color = ink.toArgb() }
             drawContext.canvas.nativeCanvas.drawText(
-                if (holding) "Hold still…" else "Match this position and hold still",
-                box.center.x, box.top - 12.dp.toPx(), labelPaint(16.sp.toPx()),
+                if (holding) "Hold still…" else "Get in the box",
+                box.center.x, box.center.y + paint.textSize / 3, paint,
             )
         }
     }
@@ -178,29 +179,6 @@ private fun DrawScope.drawFrame(box: Rect, progress: Float) {
     }
 }
 
-private fun DrawScope.drawFigure(f: Figure, box: Rect, color: Color, mirrored: Boolean) {
-    fun map(p: Offset): Offset {
-        val x = if (mirrored) 1f - p.x else p.x
-        return Offset(box.left + x * box.width, box.top + p.y * box.height)
-    }
-    val unit = minOf(box.width, box.height)
-    val stroke = maxOf(5f * density, unit * 0.035f)
-    val halo = stroke + 5f * density
-    for ((a, b) in f.props) {
-        drawLine(Halo, map(a), map(b), strokeWidth = stroke * 0.6f + 4f * density, cap = StrokeCap.Round)
-        drawLine(color.copy(alpha = color.alpha * 0.7f), map(a), map(b), strokeWidth = stroke * 0.6f, cap = StrokeCap.Round)
-    }
-    val join = androidx.compose.ui.graphics.StrokeJoin.Round
-    for (chain in f.chains) {
-        val path = Path()
-        chain.forEachIndexed { i, p -> val m = map(p); if (i == 0) path.moveTo(m.x, m.y) else path.lineTo(m.x, m.y) }
-        drawPath(path, Halo, style = Stroke(halo, cap = StrokeCap.Round, join = join))
-        drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = join))
-    }
-    val headR = f.headR * box.height
-    drawCircle(Halo, radius = headR, center = map(f.head), style = Stroke(halo))
-    drawCircle(color, radius = headR, center = map(f.head), style = Stroke(stroke))
-}
 
 /** "Ready" over the camera when counting is armed. [flash] runs 1 → 0. */
 @Composable

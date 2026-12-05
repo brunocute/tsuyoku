@@ -21,6 +21,8 @@ emulator, which has no real camera subject, no GPS movement and no 120 Hz screen
 3. Trainer after 2+ weeks off: plan is under last time and says "Welcome back".
 4. Shake on the Water tab (fish), 7 taps on the logo (overdrive; 7 again turns it off).
 5. AI download screen: the games show and Close works.
+7. Workout, Steps, Water, Goals tabs: Tsuyo sits on a corner of the tab bar, sometimes hops to the other corner when you switch tabs, and a tap shows a tip about today (tap the tip to close). He shouldn't cover any button.
+8. Camera setup: no stick figure, just a big "Get in the box".
 6. During a set, wait a minute: Tsuyo does a small idle move in place and never covers the ring.
 
 ## Update: new list, Parts 1–4 (5 Dec)
