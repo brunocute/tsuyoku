@@ -38,17 +38,35 @@ class ShareCardsTest {
         // No kcal saved: no kcal shown.
         assertFalse(card.stats.any { it.label.contains("kcal") })
         assertEquals(20, card.blocks) // quarter-km blocks
-        assertEquals(5.02f / 8f, card.fill, 0.001f)
-        assertEquals("63% of your longest run", card.fillLabel)
+        assertTrue(card.dateLine.endsWith("GPS tracked"))
     }
 
-    @Test fun runAgainstTheTimetableTarget() {
+    @Test fun cardsNeverSayVerified() {
         val r = run(3.0)
-        val card = ShareCards.forRun(r, listOf(r), 6000.0, life, zone)
-        assertEquals(0.5f, card.fill, 0.001f)
-        assertEquals("50% of today's 6.0 km", card.fillLabel)
-        val best = ShareCards.forRun(r, listOf(r), null, life, zone)
-        assertEquals("Your longest run yet", best.fillLabel)
+        val s = listOf(WorkoutSession(type = ExerciseType.PUSH_UP, startedAtMs = at(sat, 7), endedAtMs = at(sat, 7, 1), reps = 20, estimated = 2))
+        val cards = listOf(
+            ShareCards.forRun(r, listOf(r), 6000.0, life, zone),
+            ShareCards.forWorkout(ExerciseType.PUSH_UP, sat, s, 100, life, null, zone),
+        )
+        for (c in cards) {
+            val text = (listOf(c.title, c.hero, c.dateLine) + c.stats.flatMap { listOf(it.label, it.value) } + c.lines.flatMap { listOf(it.label, it.value) }).joinToString(" ")
+            assertFalse(text, text.contains("verified", ignoreCase = true))
+        }
+    }
+
+    @Test fun proofSaysHowRepsWereCounted() {
+        fun set(byHand: Boolean = false, edited: Int = 0, estimated: Int = 0) =
+            WorkoutSession(type = ExerciseType.PUSH_UP, startedAtMs = 0, endedAtMs = 1, reps = 10, byHand = byHand, edited = edited, estimated = estimated)
+        assertEquals("Logged by hand", ShareCards.proof(listOf(set(byHand = true))))
+        assertEquals("Logged by hand", ShareCards.proof(emptyList()))
+        assertEquals("Camera counted", ShareCards.proof(listOf(set(), set())))
+        assertEquals("Camera counted 1 of 2 sets", ShareCards.proof(listOf(set(), set(byHand = true))))
+        assertEquals("Camera counted, then edited", ShareCards.proof(listOf(set(edited = 2))))
+        assertEquals("+2 edited, 1 estimated", ShareCards.changes(listOf(set(edited = 2), set(estimated = 1)), ExerciseType.PUSH_UP))
+        assertEquals("-1 edited", ShareCards.changes(listOf(set(edited = -1)), ExerciseType.PUSH_UP))
+        assertEquals(null, ShareCards.changes(listOf(set()), ExerciseType.PUSH_UP))
+        // Hand-logged sets were never camera counted, so nothing about them is "changed".
+        assertEquals(null, ShareCards.changes(listOf(set(byHand = true, edited = 3)), ExerciseType.PUSH_UP))
     }
 
     @Test fun workoutCardAddsUpTheDay() {
@@ -64,8 +82,7 @@ class ShareCardsTest {
         assertEquals(ShareStat("Sets", "2"), card.stats[0])
         assertEquals(ShareStat("Best set", "30"), card.stats[1])
         assertEquals(ShareStat("Camera counted", "1 of 2"), card.stats[2])
-        assertEquals(0.5f, card.fill, 0.001f)
-        assertEquals("50 of 100 push-ups", card.fillLabel)
+        assertTrue(card.dateLine.endsWith("Camera counted 1 of 2 sets"))
         assertEquals(50, card.blocks)
         assertEquals(ShareStat("TOTAL", "50"), card.lines.last())
     }
@@ -76,8 +93,6 @@ class ShareCardsTest {
         assertEquals("1:35", card.hero)
         assertEquals("held", card.heroUnit)
         assertEquals(3, card.blocks)
-        assertEquals("Goal of 1:30 beaten", card.fillLabel)
-        assertEquals(1f, card.fill, 0f)
     }
 
     @Test fun weekRunsMondayToSunday() {
@@ -93,7 +108,6 @@ class ShareCardsTest {
         assertEquals("50", card.hero)
         assertEquals(ShareStat("Active days", "3 of 7"), card.stats[0])
         // Mon..Sat counted, Thursday's rest left out: 3 of 5.
-        assertEquals("3 of 5 days active", card.fillLabel)
         assertEquals("rest", card.lines[3].value)
         assertEquals("30 reps", card.lines[0].value)
         assertEquals("4.00 km", card.lines[2].value)
@@ -126,9 +140,9 @@ class ShareCardsTest {
         assertEquals(null, ShareRoutes.parseWorkout("PUSH_UP_x"))
     }
 
-    @Test fun tenStylesThreeSizes() {
-        assertEquals(10, ShareStyle.shown(retro = false).size)
-        assertEquals(11, ShareStyle.shown(retro = true).size)
+    @Test fun nineStylesThreeSizes() {
+        assertEquals(9, ShareStyle.shown(retro = false).size) // water style removed
+        assertEquals(10, ShareStyle.shown(retro = true).size)
         assertEquals(listOf(1920, 1350, 1080), ShareSize.entries.map { it.h })
     }
 }

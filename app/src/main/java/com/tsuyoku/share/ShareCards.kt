@@ -25,11 +25,10 @@ enum class ShareSize(val w: Int, val h: Int, val label: String) {
     SQUARE(1080, 1080, "1:1"),
 }
 
-/** The ten looks, in the order the picker swipes through them. */
+/** The looks, in the order the picker swipes through them. */
 enum class ShareStyle(val label: String) {
     NEON("Neon route"),
     SKY("Sky"),
-    WATER("Water"),
     BLOCKS("Block tower"),
     SWITCH("Switch"),
     POSTER("Big type"),
@@ -75,9 +74,6 @@ data class ShareCard(
     /** The block tower: how many blocks, and what one block is. */
     val blocks: Int = 0,
     val blockLabel: String = "",
-    /** The water style's fill (0..1) and what it measures. */
-    val fill: Float = 0f,
-    val fillLabel: String = "",
     /** Receipt lines (item, amount). */
     val lines: List<ShareStat> = emptyList(),
     /** For badge cards (and the trading card's emblem). */
@@ -118,20 +114,13 @@ object ShareCards {
     )
 
     /**
-     * One walk or run. [all] gives "of your longest" for the water fill; [target] is that
-     * kind's timetable distance for the day in metres, if planned.
+     * One walk or run, marked "GPS tracked". [all] and [target] are kept for callers; the route is
+     * left out of the card unless the share screen's "Show route" is on.
      */
     fun forRun(run: SavedRun, all: List<SavedRun>, target: Double?, life: Lifetime, zone: ZoneId = ZoneId.systemDefault()): ShareCard {
         val at = zoned(run.startedAtMs, zone)
         val pace = RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs))
         val time = duration(run.activeDurationMs)
-        val longest = all.filter { it.kind == run.kind }.maxOfOrNull { it.distanceM } ?: run.distanceM
-        val (fill, fillLabel) = when {
-            target != null && target > 0 -> (run.distanceM / target).toFloat().coerceIn(0f, 1f) to
-                "${(run.distanceM / target * 100).roundToInt().coerceAtMost(999)}% of today's ${Units.distText(target, 1)} ${Units.distUnit}"
-            longest > 0 && run.distanceM < longest -> (run.distanceM / longest).toFloat() to "${(run.distanceM / longest * 100).roundToInt()}% of your longest ${run.kind.noun}"
-            else -> 1f to "Your longest ${run.kind.noun} yet"
-        }
         // A block is a quarter of a km (or mile); a whole one for long distances.
         val bigBlocks = Units.dist(run.distanceM) >= 12
         val blockWord = if (bigBlocks) "1 ${Units.distUnit}" else "0.25 ${Units.distUnit}"
@@ -148,13 +137,12 @@ object ShareCards {
             hero = Units.distText(run.distanceM),
             heroUnit = Units.distUnit,
             stats = stats,
-            dateLine = "${at.format(day)}, ${at.format(hm)}",
+            dateLine = "${at.format(day)}, ${at.format(hm)} · GPS tracked",
             atMs = run.startedAtMs,
             lat = first?.lat, lon = first?.lon, zone = zone.id,
             route = run.segments.map { seg -> seg.map { it.lat to it.lon } },
             blocks = (if (bigBlocks) Units.dist(run.distanceM) else Units.dist(run.distanceM) * 4).toInt().coerceIn(0, MAX_BLOCKS),
             blockLabel = "1 block = $blockWord",
-            fill = fill, fillLabel = fillLabel,
             lines = listOf(ShareStat(run.kind.label.uppercase(), "${Units.distText(run.distanceM)} ${Units.distUnit}"), ShareStat("TIME", time), ShareStat("PACE", "$pace${Units.paceUnit}")) +
                 (if (run.movingMs > 0) listOf(ShareStat("MOVING", duration(run.movingMs))) else emptyList()) +
                 (run.kcal?.let { listOf(ShareStat("ACTIVE KCAL", it.roundToInt().toString())) } ?: emptyList()),
@@ -179,18 +167,13 @@ object ShareCards {
                 add(ShareStat(if (sets.size == 1) "Set" else "Sets", sets.size.toString()))
                 add(ShareStat("Best set", amount(best)))
                 if (sets.any { !it.byHand }) add(ShareStat("Camera counted", "${sets.count { !it.byHand }} of ${sets.size}"))
+                changes(sets, type)?.let { add(ShareStat("Changed", it)) }
                 if (goal > 0) add(ShareStat("Day's goal", amount(goal)))
-            },
-            dateLine = date.format(day),
+            }.take(4),
+            dateLine = "${date.format(day)} · ${proof(sets)}",
             atMs = last, lat = place?.first, lon = place?.second, zone = zone.id,
             blocks = (total / per).coerceIn(0, MAX_BLOCKS),
             blockLabel = if (type.seconds) "1 block = 30 s" else "1 block = $per ${type.amount(per)}",
-            fill = if (goal > 0) (total.toFloat() / goal).coerceIn(0f, 1f) else 1f,
-            fillLabel = when {
-                goal <= 0 -> "${amount(total)} today"
-                total > goal -> "Goal of ${amount(goal)} beaten"
-                else -> "${amount(total)} of ${amount(goal)}${if (type.seconds) "" else " " + type.amount(goal)}"
-            },
             lines = sets.mapIndexed { i, s -> ShareStat("SET ${i + 1}  ${zoned(s.startedAtMs, zone).format(hm)}", amount(s.reps)) } + ShareStat("TOTAL", amount(total)),
             ratings = ratings(life),
         )
@@ -230,8 +213,6 @@ object ShareCards {
             route = weekRuns.maxByOrNull { it.distanceM }?.segments?.map { seg -> seg.map { it.lat to it.lon } } ?: emptyList(),
             blocks = active.size * 8,
             blockLabel = "8 blocks = 1 active day",
-            fill = (active.size.toFloat() / counted).coerceIn(0f, 1f),
-            fillLabel = "${active.size} of $counted days active",
             lines = days.map { d ->
                 val r = inWeek.filter { WorkoutStats.localDate(it.startedAtMs) == d && !it.type.seconds }.sumOf { it.reps }
                 val k = weekRuns.filter { WorkoutStats.localDate(it.startedAtMs) == d }.sumOf { it.distanceM }
@@ -257,11 +238,36 @@ object ShareCards {
             lat = place?.first, lon = place?.second, zone = zone.id,
             blocks = (life.badges * 2).coerceIn(1, MAX_BLOCKS),
             blockLabel = "2 blocks = 1 badge",
-            fill = 1f, fillLabel = s.reason,
             lines = listOf(ShareStat("BADGE", s.def.name.uppercase()), ShareStat("TIER", s.def.tier.name), ShareStat("EARNED", date.format(dmy).uppercase()), ShareStat("BADGES SO FAR", life.badges.toString())),
             badgeKind = s.def.kind, badgeTier = s.def.tier,
             ratings = ratings(life),
         )
+    }
+
+    /**
+     * How the numbers were got, said plainly (UX.md A11): "Camera counted" only when the camera
+     * counted every set and nothing was changed afterwards. Never "verified".
+     */
+    fun proof(sets: List<WorkoutSession>): String {
+        val camera = sets.count { !it.byHand }
+        val changed = sets.any { !it.byHand && it.adjusted }
+        return when {
+            sets.isEmpty() || camera == 0 -> "Logged by hand"
+            camera < sets.size -> "Camera counted $camera of ${sets.size} sets"
+            changed -> "Camera counted, then edited"
+            else -> "Camera counted"
+        }
+    }
+
+    /** "+2 edited, 1 estimated": reps changed after the camera counted them; null when none were. */
+    fun changes(sets: List<WorkoutSession>, type: ExerciseType): String? {
+        if (type.seconds) return null
+        val edited = sets.filter { !it.byHand }.sumOf { it.edited }
+        val estimated = sets.filter { !it.byHand }.sumOf { it.estimated }
+        return listOfNotNull(
+            edited.takeIf { it != 0 }?.let { (if (it > 0) "+$it" else "$it") + " edited" },
+            estimated.takeIf { it > 0 }?.let { "$it estimated" },
+        ).joinToString(", ").ifEmpty { null }
     }
 
     fun duration(ms: Long): String {

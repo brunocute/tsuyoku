@@ -67,7 +67,6 @@ internal class CardPainter(
         when (style) {
             ShareStyle.NEON -> neon(card)
             ShareStyle.SKY -> sky(card)
-            ShareStyle.WATER -> water(card)
             ShareStyle.BLOCKS -> blocks(card)
             ShareStyle.SWITCH -> switch(card)
             ShareStyle.POSTER -> poster(card)
@@ -312,57 +311,6 @@ internal class CardPainter(
             close()
         }
         drawPath(lit, Color(0xFFF4F1DA))
-    }
-
-    // ---- 3. Water ----------------------------------------------------------------------------
-
-    private fun DrawScope.water(card: ShareCard) {
-        drawRect(Brush.verticalGradient(0f to CardColors.RoyalTop, 0.45f to CardColors.Royal, 1f to CardColors.RoyalBottom))
-        val p = pad()
-        val bh = size.height * if (size.height > 1500) 0.46f else 0.5f
-        val bw = bh * 0.42f
-        val bx = size.width - p - bw - 10f
-        val by = if (size.height > 1500) size.height * 0.24f else p + 40f
-        val neck = bw * 0.42f
-        val body = Path().apply {
-            val nx = bx + (bw - neck) / 2
-            moveTo(nx, by); lineTo(nx + neck, by)
-            lineTo(nx + neck, by + bh * 0.12f)
-            cubicTo(nx + neck, by + bh * 0.2f, bx + bw, by + bh * 0.2f, bx + bw, by + bh * 0.3f)
-            lineTo(bx + bw, by + bh - 40f); quadraticTo(bx + bw, by + bh, bx + bw - 40f, by + bh)
-            lineTo(bx + 40f, by + bh); quadraticTo(bx, by + bh, bx, by + bh - 40f)
-            lineTo(bx, by + bh * 0.3f)
-            cubicTo(bx, by + bh * 0.2f, nx, by + bh * 0.2f, nx, by + bh * 0.12f)
-            close()
-        }
-        drawRect(Color(0xFFCCD2E8), Offset(bx + (bw - neck) / 2 - 6f, by - 46f), Size(neck + 12f, 50f))
-        clipPath(body) {
-            drawRect(Color.White.copy(alpha = 0.10f))
-            val level = by + bh - (bh * 0.86f) * card.fill
-            val wave = Path().apply {
-                moveTo(bx - 10f, level)
-                var x = bx - 10f
-                while (x <= bx + bw + 10f) { lineTo(x, level + 10f * sin((x - bx) / bw * 2 * PI).toFloat()); x += 8f }
-                lineTo(bx + bw + 10f, by + bh + 10f); lineTo(bx - 10f, by + bh + 10f); close()
-            }
-            drawPath(wave, Brush.verticalGradient(listOf(Color(0xFF5B57FF), Color(0xFF241DB0)), startY = level, endY = by + bh))
-            stars(card.atMs, 14).forEach { (x, y, a) ->
-                val yy = level + 30f + y * (by + bh - level - 40f)
-                if (yy < by + bh - 20f) drawCircle(Color.White.copy(alpha = 0.5f), 4f + 6f * a, Offset(bx + 20f + x * (bw - 40f), yy), style = Stroke(2.5f))
-            }
-        }
-        drawPath(body, Color.White.copy(alpha = 0.7f), style = Stroke(5f))
-        logoAt(bx + bw / 2 - bw * 0.22f, by + bh * 0.36f, bw * 0.44f, Color.White.copy(alpha = 0.9f), 16f)
-        val tw = bx - p - 30f
-        text(card.title.uppercase(), p, p, 40f, Color.White, tw, spacing = 4f, fit = true)
-        text(card.dateLine, p, p + 54f, 30f, Color.White.copy(alpha = 0.7f), tw, weight = FontWeight.Medium, maxLines = 2)
-        var y = by + bh * 0.35f
-        y += text("${(card.fill * 100).roundToInt()}%", p, y, 170f, CardColors.Lime, tw, fit = true)
-        y += text(card.fillLabel, p, y, 40f, Color.White, tw, weight = FontWeight.SemiBold, maxLines = 3) + 30f
-        y += text(card.hero, p, y, 96f, Color.White, tw, fit = true)
-        text(card.heroUnit, p, y, 40f, Color.White.copy(alpha = 0.75f), tw, weight = FontWeight.Medium, fit = true)
-        if (size.height > 1200) statsRow(card.stats.take(3), p, by + bh + 60f, size.width - 2 * p, Color.White, Color.White.copy(alpha = 0.6f), 48f)
-        brand(Color.White.copy(alpha = 0.85f))
     }
 
     // ---- 4. Block tower ----------------------------------------------------------------------

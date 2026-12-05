@@ -239,7 +239,7 @@ internal object ShareFiles {
 }
 
 /**
- * Share cards (item 10): swipe through ten styles of the same real numbers, pick 9:16, 4:5 or
+ * Share cards (item 10): swipe through the styles of the same real numbers, pick 9:16, 4:5 or
  * 1:1, then share or save. Nothing leaves the phone unless you share it; a picked photo is only
  * drawn into the image.
  */
@@ -256,6 +256,8 @@ fun ShareScreen(kind: String, arg: String, onBack: () -> Unit) {
     }
     val renderer = remember { CardRenderer(context.applicationContext) }
     var sizeName by rememberSaveable { mutableStateOf(ShareSize.STORY.name) }
+    // UX.md A11: no location by default. The route (and the place the sky is drawn for) only with this on.
+    var showRoute by rememberSaveable { mutableStateOf(false) }
     val size = ShareSize.valueOf(sizeName)
     val styles = ShareStyle.shown(com.tsuyoku.ui.eggs.Eggs.retro)
     val pager = rememberPagerState { styles.size }
@@ -270,29 +272,35 @@ fun ShareScreen(kind: String, arg: String, onBack: () -> Unit) {
 
     ScreenScaffold(title = "Share", onBack = onBack) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val cd = card
-            if (cd == null) {
+            val built = card
+            if (built == null) {
                 Text(if (missing) "This isn't in your history any more." else "", color = TsuyokuColors.White, modifier = Modifier.padding(top = 24.dp))
                 return@Column
             }
+            val cd = if (showRoute) built else built.copy(route = emptyList(), lat = null, lon = null)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShareSize.entries.forEach { s ->
                     ToggleButton(s.label, selected = s == size, modifier = Modifier.weight(1f), description = "Size ${s.label}") { sizeName = s.name }
                 }
+            }
+            if (built.hasRoute) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (showRoute) "The route shows where you went." else "Route hidden: the card shows no location.",
+                    style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted, modifier = Modifier.weight(1f))
+                ToggleButton(if (showRoute) "Route on" else "Show route", selected = showRoute, description = "Show the route on the card") { showRoute = !showRoute }
             }
             HorizontalPager(
                 pager, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
                 contentPadding = PaddingValues(horizontal = 28.dp), pageSpacing = 14.dp,
             ) { page ->
                 val st = styles[page]
-                val key = previewKey(st, size, photo)
+                val key = previewKey(st, size, photo) + "/$showRoute"
                 val have = previews[key] != null
                 // Re-runs whenever this page has no preview (also after it was dropped from the cache).
                 LaunchedEffect(key, cd, have) {
                     if (!have) {
                         val img = withContext(Dispatchers.Default) { renderer.render(cd, st, size, photo, 0.5f) }
                         // Keep the pages around the one on screen; drop the rest.
-                        val keep = (pager.currentPage - 1..pager.currentPage + 1).mapNotNull { styles.getOrNull(it) }.map { previewKey(it, size, photo) }.toSet() + key
+                        val keep = (pager.currentPage - 1..pager.currentPage + 1).mapNotNull { styles.getOrNull(it) }.map { previewKey(it, size, photo) + "/$showRoute" }.toSet() + key
                         previews.keys.filter { it !in keep }.forEach { previews.remove(it) }
                         previews[key] = img
                     }
