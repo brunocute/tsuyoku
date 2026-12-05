@@ -743,6 +743,11 @@ private fun SkyDial(deviceNow: LocalDateTime, snapshot: com.tsuyoku.data.Weather
     val reduce = rememberReduceMotion()
     val enter = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduce) enter.animateTo(1f, tween(1_600, easing = Orbit)) }
+    // Item 13: the live weather sky, from real weather only; the moon shows its real phase.
+    val look = SkyLooks.of(snapshot, if (sunrise != null && sunset != null) day else null)
+    val skyT by rememberSkyClock(look)
+    val moonAge = com.tsuyoku.share.Solar.moonAge(System.currentTimeMillis())
+    val moonLit = com.tsuyoku.share.Solar.moonLit(System.currentTimeMillis())
     val sunDeg by animateFloatAsState((sun ?: 0).toFloat(), tween(800), label = "sun")
     val moonDeg by animateFloatAsState((moon ?: 0).toFloat(), tween(800), label = "moon")
     val orbitOffset = (1f - enter.value) * -110f
@@ -750,7 +755,7 @@ private fun SkyDial(deviceNow: LocalDateTime, snapshot: com.tsuyoku.data.Weather
     Box(
         modifier.semantics {
             contentDescription = if (sun == null) "Sun and moon dial: no sunrise data yet" else
-                "Sun ${if (SkyMath.isUp(sun)) "above" else "below"} the horizon, moon ${if (moon != null && SkyMath.isUp(moon)) "above" else "below"}. $nextName at ${nextTime?.let { formatTime(it, is24) } ?: "unknown"}"
+                "${look.condition?.label?.let { "$it. " } ?: ""}${if (look.windy) "Windy. " else ""}Sun ${if (SkyMath.isUp(sun)) "above" else "below"} the horizon, moon ${if (moon != null && SkyMath.isUp(moon)) "above" else "below"}. $nextName at ${nextTime?.let { formatTime(it, is24) } ?: "unknown"}"
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -766,8 +771,10 @@ private fun SkyDial(deviceNow: LocalDateTime, snapshot: com.tsuyoku.data.Weather
             drawLine(Color.White.copy(alpha = 0.4f), Offset(-4f * s, c.y), Offset(48f * s, c.y), 2f * s, pathEffect = dash)
             drawLine(Color.White.copy(alpha = 0.4f), Offset(size.width - 48f * s, c.y), Offset(size.width + 4f * s, c.y), 2f * s, pathEffect = dash)
 
+            skyBack(look, skyT, c, 100f * s)
             if (sun != null) body(sunDeg + orbitOffset, 85f * s, 85.5f * s, 13f * s, Color(0xFFFF8C28), SkyMath.isUp(sun), c) { drawSun(it, 12f * s) }
-            if (moon != null) body(moonDeg + orbitOffset, 63f * s, 63f * s, 12f * s, Color.White, SkyMath.isUp(moon), c) { drawMoon(it, 10f * s) }
+            if (moon != null) body(moonDeg + orbitOffset, 63f * s, 63f * s, 12f * s, Color.White, SkyMath.isUp(moon), c) { phaseMoon(it, 7.5f * s, moonLit, waxing = moonAge < 0.5) }
+            skyFront(look, skyT, c, 100f * s)
             drawCircle(Color(0xFF2A20CC), 52f * s, c)
             drawCircle(Color.White.copy(alpha = 0.14f), 51.5f * s, c, style = Stroke(1f * s))
         }
@@ -871,15 +878,6 @@ private fun DrawScope.drawSun(at: Offset, r: Float) {
     translate(at.x - 14f * k, at.y - 14f * k) {
         val rays = LogoPaths.path("M14 1V4M14 24V27M1 14H4M24 14H27M5 5L7 7M21 21L23 23M5 23L7 21M21 7L23 5")
         scale(k, pivot = Offset.Zero) { drawPath(rays, Color(0xFFFFD45C), style = Stroke(2.4f, cap = StrokeCap.Round)) }
-    }
-}
-
-private fun DrawScope.drawMoon(at: Offset, r: Float) {
-    drawCircle(Brush.radialGradient(listOf(Color(0x55FFFFFF), Color.Transparent), at, r * 1.8f), r * 1.8f, at)
-    val k = r / 14f
-    translate(at.x - 14f * k, at.y - 14f * k) {
-        val crescent = LogoPaths.path("M18 3A11.5 11.5 0 1 0 25 20A10 10 0 0 1 18 3Z")
-        scale(k, pivot = Offset.Zero) { drawPath(crescent, Color(0xFFEEF0FF), style = Fill) }
     }
 }
 

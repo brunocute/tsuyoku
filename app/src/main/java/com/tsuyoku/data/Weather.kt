@@ -73,6 +73,10 @@ data class WeatherSnapshot(
     val manual: String? = null,
     /** The place's time zone (e.g. "Asia/Tokyo"); sunrise and moonrise times are in it. Absent in older caches. */
     val tzId: String? = null,
+    /** Item 13: WeatherAPI.com condition code, wind and day/night, for the live sky. */
+    val conditionCode: Int? = null,
+    val windKph: Double? = null,
+    val isDay: Boolean? = null,
 ) {
     fun astro(date: LocalDate): AstroDay? = days.firstOrNull { it.date == date.toString() }
 
@@ -122,6 +126,9 @@ object WeatherParse {
             city = location?.str("name")?.takeIf { it.isNotBlank() },
             days = days,
             tzId = location?.str("tz_id")?.takeIf { it.isNotBlank() },
+            conditionCode = current["condition"]?.jsonObject?.get("code")?.jsonPrimitive?.intOrNull,
+            windKph = current["wind_kph"]?.jsonPrimitive?.doubleOrNull,
+            isDay = current["is_day"]?.jsonPrimitive?.intOrNull?.let { it == 1 },
         )
     }.getOrNull()
 

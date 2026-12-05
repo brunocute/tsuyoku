@@ -345,6 +345,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 scope.launch { container.settings.update { it.copy(tsuyo = on) } }
             }
 
+            if (com.tsuyoku.BuildConfig.DEBUG) {
+                // Item 13 (debug builds only): every sky, changing no data.
+                var skyPreview by remember { mutableStateOf(false) }
+                SecondaryButton("Preview the weather sky", onClick = { skyPreview = true }, modifier = Modifier.fillMaxWidth(), height = 48.dp)
+                if (skyPreview) com.tsuyoku.ui.home.SkyPreviewDialog(onDismiss = { skyPreview = false })
+            }
+
             Section("Daybreak")
             Text(
                 "The celebration that plays the first time each day you meet all your goals, and briefly after each set. Previewing it changes nothing.",

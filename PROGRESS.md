@@ -1338,3 +1338,10 @@ Decisions made without asking are marked **Decision**.
 - Saved with the result (ghostOf, ghostResultS). Survives Android closing the app (checkpoint). New badge: Ghostbuster.
 - Verified on the emulator with geo fixes that carry speed: picker, live banner, map ghost, result, badge. 10 GhostTest cases with replayed fixtures.
 - Built, not verified: the buzz and the voice (can't feel or hear them on the emulator), and the lock-screen line.
+
+## Item 13: live weather sky (done)
+- Home's sun and moon dial now shows the real weather for the picked place (or your location), using WeatherAPI's condition code, with the words as a fallback: clear, some cloud, cloudy, fog, drizzle, rain, thunder (a slow soft glow, no flashing), snow, and wind streaks from 29 km/h. Stars on clear nights. The moon is drawn at its real phase.
+- Unknown weather draws the plain sky. Nothing is guessed.
+- Frames run only while Home is resumed and something moves (a clear calm day draws none). "Remove animations" shows a still frame. The weather sits under the middle disc, so the text stays readable.
+- Debug builds: Settings › "Preview the weather sky" steps through every condition, wind, night and moon phases, changing no data.
+- Verified on the emulator: the preview in every condition, and the real Home dial with London's mist. WeatherSkyTest has 5 tests.
