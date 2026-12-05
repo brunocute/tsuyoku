@@ -35,6 +35,9 @@ class RepSpeaker(context: Context) : TextToSpeech.OnInitListener {
         if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "rep-$text")
     }
 
+    /** Stops anything being said right now (muting mid-sentence). */
+    fun stop() { if (ready) tts.stop() }
+
     fun shutdown() {
         ready = false
         tts.stop()

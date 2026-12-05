@@ -260,13 +260,13 @@ fun DepthEditor(type: ExerciseType, depth: RepDepth, onChange: (RepDepth?) -> Un
                     onChange(depth.copy(startDeg = s, targetDeg = t))
                 }
             }
-            Text("Limits keep it safe and countable: the depth stays at least ${spec.minGap.roundToInt()}° from the start.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            Text("Limits keep it safe and countable: the range stays at least ${spec.minGap.roundToInt()}° from the start.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
         }
         Text(
             "Reset to Normal", color = TsuyokuColors.Lime, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onChange(null) }.padding(vertical = 6.dp),
         )
-        Text("Bests only compare sets counted at the same depth.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        Text("Bests only compare sets counted at the same range of motion.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
         Text("What the camera can't check: ${spec.cantDetect}", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
     }
 }
