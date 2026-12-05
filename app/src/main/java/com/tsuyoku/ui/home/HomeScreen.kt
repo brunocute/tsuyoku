@@ -339,6 +339,8 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Greeting, then today's timetable blocks (swipe between them) with their targets.
+            // Tsuyo stays put here, on top of the greeting.
+            if (settings.tsuyo) com.tsuyoku.ui.components.Tsuyo(com.tsuyoku.ui.components.TsuyoMoods.forMoment(com.tsuyoku.ui.components.TsuyoMoods.Moment.BEFORE, minuteNow.hour), width = 44.dp)
             Text("${HomeMath.greeting(minuteNow.hour)}.", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White)
             com.tsuyoku.data.PersonalRanges.nextOffer(settings)?.let { t ->
                 com.tsuyoku.ui.components.GlassCard(spacing = 8.dp) {
@@ -479,7 +481,7 @@ fun HomeScreen(
                 refreshFailed = weatherFailed,
                 onRefresh = { refreshWeather++ },
                 onPickPlace = { pickingPlace = true },
-                tsuyo = if (settings.tsuyo) com.tsuyoku.ui.components.TsuyoSituation(
+                tsuyo = if (false && settings.tsuyo) com.tsuyoku.ui.components.TsuyoSituation(
                     hour = minuteNow.hour, date = today, streak = streak, goalsMet = goalsMet,
                 ) else null,
                 onRareTsuyo = {

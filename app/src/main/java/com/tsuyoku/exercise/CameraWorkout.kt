@@ -629,13 +629,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         if (settings.tsuyo && phase == Phase.COUNT) BoxWithConstraints(Modifier.fillMaxSize()) {
             val ringLeft = (maxWidth - 224.dp) / 2
             val w = minOf(64.dp, ringLeft - 8.dp)
-            if (w >= 40.dp) Tsuyo(
-                mood,
-                width = w,
-                idle = true,
-                // The sheet is 254 dp tall from the screen's bottom edge: feet 1 dp into its top.
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = ringLeft - w - 4.dp, bottom = 254.dp - 1.dp),
-            )
+            // Sits still on top of the camera box (the guide's top, 20% down), no movement.
+            Tsuyo(mood, width = 56.dp, still = true, modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = maxHeight * 0.2f - 56.dp * (com.tsuyoku.ui.components.TsuyoArt.VIEW_H / com.tsuyoku.ui.components.TsuyoArt.VIEW_W)))
         }
 
         // The ring, half over the sheet, while counting.

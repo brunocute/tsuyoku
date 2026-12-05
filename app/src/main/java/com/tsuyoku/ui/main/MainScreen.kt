@@ -118,7 +118,8 @@ fun MainScreen(
             }
         }
         // Tsuyo roams the other tabs; Home has its own by the sky dial.
-        com.tsuyoku.ui.components.RoamingTsuyo(page = pager.settledPage, hidden = pager.currentPage == AppTab.HOME.ordinal || navRise.value > 0.5f || pager.isScrollInProgress, perches = perchHost)
+        // Roaming paused for now: Tsuyo stays on Home above the greeting.
+        if (false) com.tsuyoku.ui.components.RoamingTsuyo(page = pager.settledPage, hidden = pager.currentPage == AppTab.HOME.ordinal || navRise.value > 0.5f || pager.isScrollInProgress, perches = perchHost)
         TabBar(
             position = { pager.currentPage + pager.currentPageOffsetFraction },
             onSelect = { select(it, haptic = true) },
