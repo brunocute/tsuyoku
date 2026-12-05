@@ -65,7 +65,6 @@ object BadgeCenter {
     fun input(c: AppContainer) = BadgeInput(
         sessions = c.workouts.log.value.sessions,
         runs = c.runs.log.value.runs,
-        water = c.water.log.value,
         isRest = c.settings.state.value.plan::isRest,
         unlockedSecrets = c.badges.value.secrets,
     )
@@ -103,10 +102,9 @@ fun BadgesScreen(onBack: () -> Unit) {
     val c = LocalContext.current.appContainer
     val sessions by c.workouts.log.collectAsStateWithLifecycle()
     val runs by c.runs.log.collectAsStateWithLifecycle()
-    val water by c.water.log.collectAsStateWithLifecycle()
     val badgeState by c.badges.state.collectAsStateWithLifecycle()
     var statuses by remember { mutableStateOf<List<BadgeStatus>?>(null) }
-    LaunchedEffect(sessions, runs, water, badgeState.secrets) { statuses = withContext(Dispatchers.Default) { BadgeCenter.statuses(c) } }
+    LaunchedEffect(sessions, runs, badgeState.secrets) { statuses = withContext(Dispatchers.Default) { BadgeCenter.statuses(c) } }
     var open by remember { mutableStateOf<BadgeStatus?>(null) }
     val openShare = com.tsuyoku.share.LocalOpenShare.current
     val fmt = remember { DateTimeFormatter.ofPattern("d MMM yyyy") }
@@ -122,7 +120,7 @@ fun BadgesScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("${list.count { it.earned }} of ${list.size} earned. From your own history: sets, walks and runs, water.",
+                Text("${list.count { it.earned }} of ${list.size} earned. From your own history: sets, walks and runs.",
                     style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 6.dp))
             }
             val sorted = list.sortedWith(compareByDescending<BadgeStatus> { it.earned }.thenByDescending { it.earnedOn }.thenByDescending { it.progress.toFloat() / it.target })

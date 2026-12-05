@@ -1,6 +1,5 @@
 package com.tsuyoku.data
 
-import com.tsuyoku.ui.components.waveSnap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -41,13 +40,7 @@ class UnitsTest {
         val s = AppJson.decodeFromString(AppSettings.serializer(), "{}")
         assertEquals(UnitSystem.METRIC, s.units)
         assertEquals(250, s.waterAmountMl)
+        assertEquals(false, s.voiceMuted) // voice counts on by default
     }
 
-    @Test
-    fun sliderSnapsToStepsInsideLimits() {
-        assertEquals(50, waveSnap(-500f, 50, 1000, 50))
-        assertEquals(1000, waveSnap(5000f, 50, 1000, 50))
-        assertEquals(250, waveSnap(260f, 50, 1000, 50))
-        assertEquals(300, waveSnap(276f, 50, 1000, 50))
-    }
 }

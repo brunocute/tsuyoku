@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import com.tsuyoku.ui.eggs.swipeCode
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,7 +99,6 @@ import com.tsuyoku.data.TimetableProgress
 import com.tsuyoku.data.plan
 import com.tsuyoku.data.plans
 import com.tsuyoku.ui.counterRoute
-import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.Calories
 import com.tsuyoku.data.WeatherParse
 import com.tsuyoku.data.WeatherState
@@ -189,14 +187,12 @@ fun HomeScreen(
     val context = LocalContext.current
     val container = context.appContainer
     val log by container.workouts.log.collectAsStateWithLifecycle()
-    val water by container.water.log.collectAsStateWithLifecycle()
     val runs by container.runs.log.collectAsStateWithLifecycle()
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val progress by container.progress.state.collectAsStateWithLifecycle()
     val profile by container.profile.state.collectAsStateWithLifecycle()
     var editingProfile by remember { mutableStateOf(false) }
     var goldLap by remember { mutableStateOf(false) }
-    var secretGame by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val is24 = DateFormat.is24HourFormat(context)
@@ -286,26 +282,24 @@ fun HomeScreen(
     fun workoutPart(day: LocalDate): Double? =
         if (!timetable.plans(favourite, day)) null
         else WorkoutStats.repsOn(log.sessions, favourite, day).toDouble() / max(1, Goals.daily(favourite, settings, planFor(day), day))
-    fun waterPart(day: LocalDate) = WaterStats.totalOn(water, day).toDouble() / max(1, water.goalMl)
     fun stepPart(day: LocalDate) = steps?.let { it.on(day).toDouble() / max(1, com.tsuyoku.data.StepGoals.on(settings, day)) }
     val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
-    val scores = week.map { HomeMath.score(workoutPart(it), waterPart(it), stepPart(it)) ?: 0 }
+    val scores = week.map { HomeMath.score(workoutPart(it), stepPart(it)) ?: 0 }
     val shownDay = week[pickedDay.coerceIn(0, 6)]
 
     val dayData = DayProgressData(
         day = today, sessions = log.sessions, runs = runs.runs,
-        waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
         steps = steps?.on(today), stepGoal = settings.stepGoal,
         goalFor = { Goals.daily(it, settings, planFor(today), today) },
     )
 
-    // Daybreak: the first time each day the workout, water and steps are all met. On a timetable
+    // Daybreak: the first time each day the workout and steps are both met. On a timetable
     // training day the workout means every one of today's blocks done; on a rest day it's left
     // out; with no timetable it's the favourite's goal. Steps count only once they've loaded;
     // without a working step source they're left out.
     val stepsReady = stepState != null
     val workoutMet = TimetableProgress.allBlocksDone(timetable, dayData) ?: (workoutPart(today)?.let { it >= 1.0 } ?: true)
-    val goalsMet = stepsReady && workoutMet && waterPart(today) >= 1.0 && (stepPart(today)?.let { it >= 1.0 } ?: true)
+    val goalsMet = stepsReady && workoutMet && (stepPart(today)?.let { it >= 1.0 } ?: true)
     LaunchedEffect(goalsMet, today) {
         if (goalsMet && container.settings.value.daybreakDay != today.toEpochDay()) {
             container.settings.update { it.copy(daybreakDay = today.toEpochDay()) }
@@ -318,7 +312,6 @@ fun HomeScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .swipeCode { secretGame = true }
             .statusBarsPadding()
             .padding(start = 20.dp, end = 20.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -345,7 +338,7 @@ fun HomeScreen(
             com.tsuyoku.data.PersonalRanges.nextOffer(settings)?.let { t ->
                 com.tsuyoku.ui.components.GlassCard(spacing = 8.dp) {
                     Text("Show the camera your ${t.label.lowercase()}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = TsuyokuColors.White)
-                    Text("3 comfortable reps and it counts at your depth. Or tell it you can't yet. Stop if it hurts.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
+                    Text("3 comfortable reps and it counts your full range. Or tell it you can't yet. Stop if it hurts.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         com.tsuyoku.ui.components.PrimaryButton("Start", onClick = { onOpenRoute("counter/${t.name}") }, modifier = Modifier.weight(1f), height = 44.dp)
                         SecondaryButton("Not now", onClick = { scope.launch { container.settings.skipAbilityCheck(t) } }, modifier = Modifier.weight(1f), height = 44.dp)
@@ -490,10 +483,6 @@ fun HomeScreen(
                 },
             )
             if (goldLap) com.tsuyoku.ui.components.GoldLap(onDone = { goldLap = false })
-            // Item 18: swipe up, up, down, down on Home for the secret block game.
-            if (secretGame) com.tsuyoku.ui.components.TsuDialog(title = "Secret: block stack", onDismiss = { secretGame = false }) {
-                com.tsuyoku.ui.games.BlockStackGame(Modifier.fillMaxWidth().height(360.dp))
-            }
 
             // Today's (or the picked day's) overall score, and the three parts.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -508,8 +497,6 @@ fun HomeScreen(
                         // Not planned (or a rest day): just the count, no goal bar.
                         MiniCard(favourite.chip, if (reps == 0 && timetable.isRest(shownDay)) "Rest day" else "$reps ${favourite.measure.short}", 0f, showBar = false) { onTab(AppTab.WORKOUT) }
                     }
-                    val ml = WaterStats.totalOn(water, shownDay)
-                    MiniCard("Water", com.tsuyoku.data.Units.water(ml), ml.toFloat() / max(1, water.goalMl)) { onTab(AppTab.WATER) }
                     val st = steps?.on(shownDay)
                     MiniCard("Steps", st?.let { String.format(Locale.getDefault(), "%,d", it) } ?: "–", (st ?: 0).toFloat() / max(1, com.tsuyoku.data.StepGoals.on(settings, shownDay))) { onTab(AppTab.STEPS) }
                 }
@@ -595,7 +582,7 @@ private fun PlanNote(title: String, text: String, action: String, modifier: Modi
     }
 }
 
-/** "Push-ups 20/40 reps", "Run 1.2/3 km", "Water 750/2,000 ml", from real data. */
+/** "Push-ups 20/40 reps", "Run 1.2/3 km", from real data. */
 private fun itemFact(item: BlockItem, d: DayProgressData): String {
     fun km(m: Double) = RunMath.formatKm(m)
     fun gpsKm(kind: com.tsuyoku.data.ActivityKind) = d.runs.filter { it.kind == kind && WorkoutStats.localDate(it.startedAtMs) == d.day }.sumOf { it.distanceM }
@@ -614,7 +601,7 @@ private fun itemFact(item: BlockItem, d: DayProgressData): String {
             if (item.target != null) "${item.label} ${km(gpsKm(kind))}/${BlockItem.formatKm(item.target)} ${com.tsuyoku.data.Units.distUnit}"
             else "${item.label} · ${if (done) "done" else "not yet"}"
         }
-        ItemKind.WATER -> "Water ${com.tsuyoku.data.Units.waterText(d.waterMl)}/${com.tsuyoku.data.Units.water(item.target ?: d.waterGoalMl)}"
+        ItemKind.WATER -> "" // old water items are never shown
         ItemKind.STEPS -> d.steps?.let { "Steps %,d/%,d".format(it, item.target ?: d.stepGoal) } ?: "Steps not set up"
     }
 }

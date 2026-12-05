@@ -67,7 +67,6 @@ enum class AppTab(val label: String, val icon: String) {
         "M8 3C10.5 3 11 6 10.5 8.5C10 11 10 12 8 12C6 12 5.5 10 5.5 8C5.5 5 6 3 8 3ZM6 15.5H9.5V17A1.75 1.75 0 0 1 6 17Z" +
             "M16 8C18 8 18.5 10 18.5 13C18.5 15 18 17 16 17C14 17 14 16 13.5 13.5C13 11 13.5 8 16 8ZM14.5 20H18V21A1.75 1.75 0 0 1 14.5 21Z",
     ),
-    WATER("Water", "M12 3C12 3 5.5 10.5 5.5 15A6.5 6.5 0 0 0 18.5 15C18.5 10.5 12 3 12 3Z"),
     /** Item 31: a target, two rings and a centre. */
     GOALS("Goals", "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM16.5 12A4.5 4.5 0 1 1 7.5 12A4.5 4.5 0 1 1 16.5 12ZM12.6 12A0.6 0.6 0 1 1 11.4 12A0.6 0.6 0 1 1 12.6 12Z"),
 }
@@ -300,7 +299,7 @@ fun TsuHeader(
 @Composable
 fun HeaderChip(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Box(
-        modifier.tsuyoPerch()
+        modifier
             .height(if (onClick != null) 44.dp else 36.dp)
             .padding(vertical = if (onClick != null) 4.dp else 0.dp)
             .glass(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))

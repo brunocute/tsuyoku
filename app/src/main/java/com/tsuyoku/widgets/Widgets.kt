@@ -76,9 +76,9 @@ private fun Card(route: String?, padding: Int = 12, content: @Composable () -> U
 }
 
 @Composable
-private fun LimeButton(label: String, onAdd: Boolean, route: String? = null, modifier: GlanceModifier = GlanceModifier) {
+private fun LimeButton(label: String, route: String, modifier: GlanceModifier = GlanceModifier) {
     val context = LocalContext.current
-    val action = if (onAdd) actionRunCallback<AddWaterAction>() else actionStartActivity(openIntent(context, route ?: "home"))
+    val action = actionStartActivity(openIntent(context, route))
     Box(
         modifier.height(40.dp).background(ImageProvider(R.drawable.widget_button)).cornerRadius(18.dp).clickable(action),
         contentAlignment = Alignment.Center,
@@ -101,14 +101,6 @@ private fun fmt(n: Int) = String.format(Locale.getDefault(), "%,d", n)
 
 // ---------------- Actions ----------------
 
-/** "+${com.tsuyoku.data.Units.water(250)}" on any widget: logs a glass in the app's own store; widgets refresh from the data change. */
-class AddWaterAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        context.appContainer.water.add(250)
-        Widgets.refreshAll(context)
-    }
-}
-
 // ---------------- Widgets ----------------
 
 abstract class TsuWidget : GlanceAppWidget() {
@@ -118,43 +110,6 @@ abstract class TsuWidget : GlanceAppWidget() {
         provideContent { Content(data) }
     }
     @Composable abstract fun Content(d: WidgetData)
-}
-
-/** 1. Quick add water, 1x1. */
-class QuickWaterWidget : TsuWidget() {
-    @Composable override fun Content(d: WidgetData) {
-        Box(
-            GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_background)).cornerRadius(20.dp).clickable(actionRunCallback<AddWaterAction>()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(ImageProvider(R.drawable.ic_shortcut_water), contentDescription = "Add ${com.tsuyoku.data.Units.water(250)} of water", modifier = GlanceModifier.size(34.dp))
-                Text("+250", style = style(13.sp))
-                Text("${fmt(d.waterMl)} ml", style = style(10.sp, Muted, bold = false))
-            }
-        }
-    }
-}
-
-/** 2. Water bottle with level and +250 ml, 2x2 (the original water widget, restyled). */
-class BottleWidget : TsuWidget() {
-    @Composable override fun Content(d: WidgetData) {
-        val wide = LocalSize.current.width > 200.dp
-        Card("water") {
-            Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Image(ImageProvider(WidgetArt.bottle(d.waterFraction)), contentDescription = "Bottle ${(d.waterFraction * 100).toInt()} percent full",
-                    modifier = GlanceModifier.width(if (wide) 64.dp else 48.dp).fillMaxHeight())
-                Spacer(GlanceModifier.width(10.dp))
-                Column(GlanceModifier.defaultWeight()) {
-                    Text("Water", style = style(12.sp, Muted, bold = false))
-                    Text(fmt(d.waterMl), style = style(if (wide) 30.sp else 24.sp))
-                    Text("of ${com.tsuyoku.data.Units.water(d.waterGoal)}", style = style(12.sp, Muted, bold = false))
-                    Spacer(GlanceModifier.height(8.dp))
-                    LimeButton("+${com.tsuyoku.data.Units.water(250)}", onAdd = true, modifier = GlanceModifier.fillMaxWidth())
-                }
-            }
-        }
-    }
 }
 
 /** 3. Steps ring, 2x2. */
@@ -204,20 +159,17 @@ class StreakWidget : TsuWidget() {
     }
 }
 
-/** 5. Quick start bar: workout, walk/brisk walk/run (the kind picked last), water. 4x1. */
+/** 5. Quick start bar: workout and walk/brisk walk/run (the kind picked last). 4x1. */
 class QuickStartWidget : TsuWidget() {
     @Composable override fun Content(d: WidgetData) {
         val context = LocalContext.current
         val workoutRoute = counterRoute(d.favourite) ?: "log/${d.favourite.name}"
         Card(null, padding = 8) {
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                LimeButton(d.favourite.chip, onAdd = false, route = workoutRoute, modifier = GlanceModifier.defaultWeight())
+                LimeButton(d.favourite.chip, route = workoutRoute, modifier = GlanceModifier.defaultWeight())
                 Spacer(GlanceModifier.width(6.dp))
                 Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
                     .clickable(actionStartActivity(openIntent(context, d.activityKind.route))), contentAlignment = Alignment.Center) { Text(d.activityKind.label, style = style(14.sp), maxLines = 1) }
-                Spacer(GlanceModifier.width(6.dp))
-                Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
-                    .clickable(actionRunCallback<AddWaterAction>()), contentAlignment = Alignment.Center) { Text("+${com.tsuyoku.data.Units.water(250)}", style = style(14.sp)) }
             }
         }
     }
@@ -233,7 +185,6 @@ class TodayWidget : TsuWidget() {
                     Text("${d.streak} day streak", style = style(12.sp, LimeC))
                 }
                 Bar(d.favourite.label, d.favText, d.favFraction)
-                Bar("Water", com.tsuyoku.data.Units.water(d.waterMl), d.waterFraction)
                 Bar("Steps", if (d.stepsSetUp) fmt(d.steps ?: 0) else "Not set up", d.stepFraction)
                 Text(d.kcal?.let { "Calories: ${Calories.format(it.total)} active" } ?: "Calories: add your details in Settings", style = style(12.sp, Muted, bold = false))
             }
@@ -334,13 +285,9 @@ class DashboardWidget : TsuWidget() {
                             Text("steps", style = style(10.sp, Muted, bold = false))
                         }
                     }
-                    Image(ImageProvider(WidgetArt.bottle(d.waterFraction)), contentDescription = "Water", modifier = GlanceModifier.width(56.dp).fillMaxHeight())
                     Column(GlanceModifier.defaultWeight().padding(start = 8.dp)) {
                         Text(d.favText, style = style(18.sp))
                         Text(d.favourite.label.lowercase(), style = style(10.sp, Muted, bold = false))
-                        Spacer(GlanceModifier.height(4.dp))
-                        Text(com.tsuyoku.data.Units.waterText(d.waterMl), style = style(18.sp))
-                        Text("${com.tsuyoku.data.Units.waterUnit} water", style = style(10.sp, Muted, bold = false))
                         Spacer(GlanceModifier.height(4.dp))
                         Text(d.kcal?.let { Calories.format(it.total).removePrefix("about ") } ?: "–", style = style(14.sp))
                         Text("active, estimate", style = style(10.sp, Muted, bold = false))
@@ -348,13 +295,10 @@ class DashboardWidget : TsuWidget() {
                 }
                 Spacer(GlanceModifier.height(8.dp))
                 Row(GlanceModifier.fillMaxWidth()) {
-                    LimeButton(d.favourite.chip, onAdd = false, route = counterRoute(d.favourite) ?: "log/${d.favourite.name}", modifier = GlanceModifier.defaultWeight())
+                    LimeButton(d.favourite.chip, route = counterRoute(d.favourite) ?: "log/${d.favourite.name}", modifier = GlanceModifier.defaultWeight())
                     Spacer(GlanceModifier.width(6.dp))
                     Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
                         .clickable(actionStartActivity(openIntent(context, d.activityKind.route))), contentAlignment = Alignment.Center) { Text(d.activityKind.label, style = style(14.sp), maxLines = 1) }
-                    Spacer(GlanceModifier.width(6.dp))
-                    Box(GlanceModifier.defaultWeight().height(40.dp).background(ImageProvider(R.drawable.widget_glass)).cornerRadius(18.dp)
-                        .clickable(actionRunCallback<AddWaterAction>()), contentAlignment = Alignment.Center) { Text("+${com.tsuyoku.data.Units.water(250)}", style = style(14.sp)) }
                 }
             }
         }
@@ -363,7 +307,6 @@ class DashboardWidget : TsuWidget() {
 
 // ---------------- Receivers (one per widget, as Android needs) ----------------
 
-class QuickWaterWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = QuickWaterWidget() }
 class StepsRingWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = StepsRingWidget() }
 class StreakWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = StreakWidget() }
 class QuickStartWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = QuickStartWidget() }
@@ -375,7 +318,7 @@ class DashboardWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceA
 
 object Widgets {
     private val all: List<GlanceAppWidget> get() = listOf(
-        QuickWaterWidget(), BottleWidget(), StepsRingWidget(), StreakWidget(), QuickStartWidget(),
+        StepsRingWidget(), StreakWidget(), QuickStartWidget(),
         TodayWidget(), WeekWidget(), SkyWidget(), CaloriesWidget(), DashboardWidget(),
     )
 

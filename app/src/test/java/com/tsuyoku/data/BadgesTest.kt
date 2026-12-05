@@ -22,8 +22,8 @@ class BadgesTest {
         val pts = (0..n).map { i -> RunPoint(51.0 + i * mps / 111_195.0, 0.0, start + i * 1000L) }
         return SavedRun(startedAtMs = start, endedAtMs = start + n * 1000L, activeDurationMs = n * 1000L, distanceM = metres, segments = listOf(pts), kind = kind)
     }
-    private fun eval(s: List<WorkoutSession> = emptyList(), r: List<SavedRun> = emptyList(), w: WaterLog = WaterLog(), rest: (LocalDate) -> Boolean = { false }) =
-        Badges.evaluate(BadgeInput(s, r, w, rest, z)).associateBy { it.def.id }
+    private fun eval(s: List<WorkoutSession> = emptyList(), r: List<SavedRun> = emptyList(), rest: (LocalDate) -> Boolean = { false }) =
+        Badges.evaluate(BadgeInput(s, r, rest, z)).associateBy { it.def.id }
 
     @Test
     fun idsAreUniqueAndSecretsAreMarked() {
@@ -67,12 +67,9 @@ class BadgesTest {
     }
 
     @Test
-    fun waterGoalRuns() {
-        val e = (0L..6L).map { WaterEntry(atMs = ms(d0.plusDays(it)), ml = 2_600) }
-        val b = eval(w = WaterLog(goalMl = 2_500, entries = e))
-        assertEquals(d0, b.getValue("first_water").earnedOn)
-        assertEquals(d0.plusDays(2), b.getValue("water_3").earnedOn)
-        assertEquals(d0.plusDays(6), b.getValue("water_7").earnedOn)
+    fun noWaterBadgesAnyMore() {
+        // Water tracking was removed (UX.md A9): no badge mentions it or can be earned from it.
+        assertTrue(Badges.all.none { "water" in it.id || "water" in it.about.lowercase() || "water" in it.name.lowercase() })
     }
 
     @Test

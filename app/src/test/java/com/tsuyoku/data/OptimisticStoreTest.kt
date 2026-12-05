@@ -18,18 +18,19 @@ import java.io.IOException
 import java.nio.file.Files
 
 class OptimisticStoreTest {
-    private fun tempFile(): File = Files.createTempDirectory("store").toFile().resolve("water.json")
+    private fun set(reps: Int, atMs: Long = 1_000) = WorkoutSession(type = ExerciseType.SQUAT, startedAtMs = atMs, endedAtMs = atMs + 1, reps = reps)
+    private fun tempFile(): File = Files.createTempDirectory("store").toFile().resolve("workouts.json")
 
     @Test
     fun changeShowsBeforeTheWriteFinishes() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val f = tempFile()
-        val store = JsonStore(f, WaterLog.serializer(), WaterLog(), writer = { file, text -> runBlocking { gate.await() }; atomicWrite(file, text) })
-        val repo = WaterRepository(store)
-        val job = launch(kotlinx.coroutines.Dispatchers.Default) { repo.add(250) }
+        val store = JsonStore(f, WorkoutLog.serializer(), WorkoutLog(), writer = { file, text -> runBlocking { gate.await() }; atomicWrite(file, text) })
+        val repo = WorkoutRepository(store)
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) { repo.add(set(250)) }
         // Wait until the change is visible; the write is still blocked.
-        while (repo.log.value.entries.isEmpty()) yield()
-        assertEquals(250, repo.log.value.entries.single().ml)
+        while (repo.log.value.sessions.isEmpty()) yield()
+        assertEquals(250, repo.log.value.sessions.single().reps)
         assertFalse(f.exists())
         gate.complete(Unit)
         job.join()
@@ -40,42 +41,42 @@ class OptimisticStoreTest {
     fun failedWriteRollsBackOnlyThatChangeAndReports() = runBlocking {
         var fail = false
         val f = tempFile()
-        val store = JsonStore(f, WaterLog.serializer(), WaterLog(), writer = { file, text -> if (fail) throw IOException("disk full") else atomicWrite(file, text) })
-        val repo = WaterRepository(store)
-        repo.add(250)
+        val store = JsonStore(f, WorkoutLog.serializer(), WorkoutLog(), writer = { file, text -> if (fail) throw IOException("disk full") else atomicWrite(file, text) })
+        val repo = WorkoutRepository(store)
+        repo.add(set(250))
         val reported = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { kotlinx.coroutines.withTimeout(2_000) { SaveErrors.events.first() } }
         yield()
         fail = true
-        repo.add(500)
-        assertEquals(listOf(250), repo.log.value.entries.map { it.ml }) // rolled back, earlier drink kept
-        assertEquals("water", reported.await())
-        // The file still holds the earlier drink; reloading loses nothing that was saved.
-        val reloaded = JsonStore(f, WaterLog.serializer(), WaterLog())
-        assertEquals(listOf(250), reloaded.value.entries.map { it.ml })
+        repo.add(set(500))
+        assertEquals(listOf(250), repo.log.value.sessions.map { it.reps }) // rolled back, earlier set kept
+        assertEquals("workouts", reported.await())
+        // The file still holds the earlier set; reloading loses nothing that was saved.
+        val reloaded = JsonStore(f, WorkoutLog.serializer(), WorkoutLog())
+        assertEquals(listOf(250), reloaded.value.sessions.map { it.reps })
     }
 
     @Test
     fun fastRepeatedTapsAllLandInOrder() = runBlocking {
         val f = tempFile()
-        val repo = WaterRepository(JsonStore(f, WaterLog.serializer(), WaterLog()))
-        (1..40).map { i -> async(kotlinx.coroutines.Dispatchers.Default) { repo.add(i) } }.awaitAll()
-        assertEquals(40, repo.log.value.entries.size)
-        assertEquals((1..40).sum(), repo.log.value.entries.sumOf { it.ml })
-        val reloaded = JsonStore(f, WaterLog.serializer(), WaterLog())
+        val repo = WorkoutRepository(JsonStore(f, WorkoutLog.serializer(), WorkoutLog()))
+        (1..40).map { i -> async(kotlinx.coroutines.Dispatchers.Default) { repo.add(set(i)) } }.awaitAll()
+        assertEquals(40, repo.log.value.sessions.size)
+        assertEquals((1..40).sum(), repo.log.value.sessions.sumOf { it.reps })
+        val reloaded = JsonStore(f, WorkoutLog.serializer(), WorkoutLog())
         assertEquals(repo.log.value, reloaded.value)
     }
 
     @Test
     fun undoRemovesTheAddAndRestorePutsADeleteBack() = runBlocking {
-        val repo = WaterRepository(JsonStore(tempFile(), WaterLog.serializer(), WaterLog()))
-        val first = repo.add(250, atMs = 1_000)!!
-        val second = repo.add(300, atMs = 2_000)!!
+        val repo = WorkoutRepository(JsonStore(tempFile(), WorkoutLog.serializer(), WorkoutLog()))
+        val first = set(25, atMs = 1_000).also { repo.add(it) }
+        val second = set(30, atMs = 2_000).also { repo.add(it) }
         repo.delete(second.id) // Undo of the add
-        assertEquals(listOf(first), repo.log.value.entries)
+        assertEquals(listOf(first), repo.log.value.sessions)
         repo.delete(first.id)
         repo.restore(first) // Undo of the delete
         repo.restore(first) // a double tap on Undo doesn't duplicate
-        assertEquals(listOf(first), repo.log.value.entries)
+        assertEquals(listOf(first), repo.log.value.sessions)
 
         val runs = RunRepository(JsonStore(tempFile(), RunLog.serializer(), RunLog()))
         val a = SavedRun(id = "a", startedAtMs = 1, endedAtMs = 2, distanceM = 100.0, activeDurationMs = 1)

@@ -9,8 +9,6 @@ import java.time.temporal.IsoFields
 /** What the planner needs to know right now (all real data, gathered by the worker). */
 data class ReminderState(
     val settings: ReminderSettings,
-    val waterMl: Int,
-    val waterGoalMl: Int,
     /** Today's timetable blocks that have a time (none on a rest day). */
     val blocks: List<BlockDue>,
     val steps: Int?,
@@ -36,9 +34,9 @@ data class BlockDue(
     val done: Boolean,
 )
 
-data class WeekSummary(val workoutSets: Int, val reps: Int, val runKm: Double, val waterGoalDays: Int, val steps: Int?)
+data class WeekSummary(val workoutSets: Int, val reps: Int, val runKm: Double, val steps: Int?)
 
-enum class ReminderKind { WATER, WORKOUT, STEP_GOAL, STREAK, WEEKLY }
+enum class ReminderKind { WORKOUT, STEP_GOAL, STREAK, WEEKLY }
 
 /** One notification to post. [key] makes it unique: a key is never posted twice. */
 data class Reminder(
@@ -56,8 +54,6 @@ data class Reminder(
  * Decides which reminders are due at [now]. Pure, so the timing is unit-tested. The worker calls
  * this every ~15 minutes; [sent] holds keys already posted, so nothing repeats. Rules:
  * - Nothing in quiet hours (default 22:00-07:30).
- * - Water: within its hours, only when behind the even pace towards the goal by more than a
- *   glass, at most every 2 hours, and never once the goal is met.
  * - Workouts: at each timed block in today's timetable (within 15 minutes after it), only if
  *   something in it isn't done yet. Rest days have no blocks, so no reminders.
  * - Step goal: once a day when reached.
@@ -80,16 +76,6 @@ object ReminderPlanner {
         val out = mutableListOf<Reminder>()
         fun add(r: Reminder) { if (r.key !in sent) out += r }
 
-        if (s.water && state.waterMl < state.waterGoalMl && minute in s.waterFrom until s.waterUntil) {
-            val span = (s.waterUntil - s.waterFrom).coerceAtLeast(60)
-            val expected = state.waterGoalMl * (minute - s.waterFrom).toDouble() / span
-            val slot = (minute - s.waterFrom) / 120 // at most one reminder per 2 hours
-            if (expected - state.waterMl > 250) {
-                val left = state.waterGoalMl - state.waterMl
-                add(Reminder("water-$day-$slot", ReminderKind.WATER, "Time for some water", "${com.tsuyoku.data.Units.water(left)} to go today. Tap +${com.tsuyoku.data.Units.water(250)} to log a glass.", "tab/WATER"))
-            }
-        }
-
         if (s.workouts) state.blocks.forEachIndexed { i, b ->
             if (!b.done && minute in b.minute until b.minute + WINDOW_MIN) {
                 add(Reminder("block-${b.id}-$day", ReminderKind.WORKOUT, b.title, "${b.minutes} minutes in your timetable. Tap Start when you're ready.", b.route, i))
@@ -110,7 +96,6 @@ object ReminderPlanner {
             val text = buildString {
                 append("${w.workoutSets} sets, ${w.reps} reps")
                 if (w.runKm > 0) append(", ${com.tsuyoku.data.Units.distText(w.runKm * 1000, 1)} ${com.tsuyoku.data.Units.distUnit} walked and run")
-                append(", water goal met on ${w.waterGoalDays} of 7 days")
                 w.steps?.let { append(", %,d steps".format(it)) }
                 append(".")
             }

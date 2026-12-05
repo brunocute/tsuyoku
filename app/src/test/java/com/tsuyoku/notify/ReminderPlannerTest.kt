@@ -9,9 +9,9 @@ import java.time.LocalDateTime
 class ReminderPlannerTest {
     private val allOn = ReminderSettings(water = true, workouts = true, stepGoal = true, streak = true, weekly = true)
     private fun state(
-        s: ReminderSettings = allOn, water: Int = 0, goal: Int = 2000, blocks: List<BlockDue> = emptyList(),
+        s: ReminderSettings = allOn, blocks: List<BlockDue> = emptyList(),
         steps: Int? = 0, streak: Int = 0, logged: Boolean = false, week: WeekSummary? = null, rest: Boolean = false,
-    ) = ReminderState(s, water, goal, blocks, steps, 10_000, streak, logged, week, rest)
+    ) = ReminderState(s, blocks, steps, 10_000, streak, logged, week, rest)
 
     // Thursday 3 Dec 2026.
     private fun at(h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, 3, h, m)
@@ -27,16 +27,11 @@ class ReminderPlannerTest {
     }
 
     @Test
-    fun waterOnlyWhenBehindAtMostEveryTwoHoursAndNeverOnceMet() {
-        // 09:00-21:00, goal 2000: by 15:00 the pace is 1000 ml.
-        assertEquals(ReminderKind.WATER, ReminderPlanner.plan(at(15), state(water = 500), emptySet()).single { it.kind == ReminderKind.WATER }.kind)
-        assertTrue(ReminderPlanner.plan(at(15), state(water = 900), emptySet()).none { it.kind == ReminderKind.WATER }) // within a glass of pace
-        assertTrue(ReminderPlanner.plan(at(15), state(water = 2000), emptySet()).none { it.kind == ReminderKind.WATER }) // goal met
-        assertTrue(ReminderPlanner.plan(at(8), state(water = 0), emptySet()).none { it.kind == ReminderKind.WATER })     // before its hours
-        val first = ReminderPlanner.plan(at(15), state(water = 500), emptySet()).first { it.kind == ReminderKind.WATER }
-        // 15:30 is in the same 2-hour block: not again. 17:00 starts the next block: again if still behind.
-        assertTrue(ReminderPlanner.plan(at(15, 30), state(water = 500), setOf(first.key)).none { it.kind == ReminderKind.WATER })
-        assertTrue(ReminderPlanner.plan(at(17), state(water = 500), setOf(first.key)).any { it.kind == ReminderKind.WATER })
+    fun oldWaterReminderSettingPostsNothing() {
+        // Water reminders were removed: an old settings file with water on still loads and posts nothing for it.
+        val onlyWater = ReminderSettings(water = true)
+        assertTrue(!onlyWater.anyOn)
+        assertTrue(ReminderPlanner.plan(at(15), state(s = onlyWater), emptySet()).isEmpty())
     }
 
     @Test
@@ -78,17 +73,17 @@ class ReminderPlannerTest {
 
     @Test
     fun weeklySummaryOnItsDayOnce() {
-        val week = WeekSummary(workoutSets = 12, reps = 340, runKm = 8.25, waterGoalDays = 5, steps = 61_000)
+        val week = WeekSummary(workoutSets = 12, reps = 340, runKm = 8.25, steps = 61_000)
         val sunday = LocalDateTime.of(2026, 12, 6, 19, 10)
         val r = ReminderPlanner.plan(sunday, state(week = week), emptySet()).single { it.kind == ReminderKind.WEEKLY }
-        assertEquals("12 sets, 340 reps, 8.3 km walked and run, water goal met on 5 of 7 days, 61,000 steps.", r.text)
+        assertEquals("12 sets, 340 reps, 8.3 km walked and run, 61,000 steps.", r.text)
         assertTrue(ReminderPlanner.plan(sunday.plusHours(1), state(week = week), setOf(r.key)).none { it.kind == ReminderKind.WEEKLY })
         assertTrue(ReminderPlanner.plan(at(19, 10), state(week = week), emptySet()).none { it.kind == ReminderKind.WEEKLY }) // Thursday
     }
 
     @Test
     fun offMeansNothing() {
-        val r = ReminderPlanner.plan(at(15), state(s = ReminderSettings(), water = 0, steps = 20_000, streak = 3, blocks = listOf(BlockDue("w", 15 * 60, "Walk", 45, "walk", false))), emptySet())
+        val r = ReminderPlanner.plan(at(15), state(s = ReminderSettings(), steps = 20_000, streak = 3, blocks = listOf(BlockDue("w", 15 * 60, "Walk", 45, "walk", false))), emptySet())
         assertTrue(r.isEmpty())
     }
 }

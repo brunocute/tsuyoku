@@ -40,7 +40,7 @@ fun BadgeHost(route: String?, onOpen: () -> Unit) {
     val currentRoute by rememberUpdatedState(route)
     val open by rememberUpdatedState(onOpen)
     LaunchedEffect(Unit) {
-        val data = combine(c.workouts.log, c.runs.log, c.water.log, c.badges.state) { _, _, _, _ -> Unit }
+        val data = combine(c.workouts.log, c.runs.log, c.badges.state) { _, _, _ -> Unit }
         val busy = combine(
             snapshotFlow { BadgeTiming.busyRoute(currentRoute) },
             combine(FinishShow.requests, Daybreak.requests, BadgeShow.requests) { f, d, b -> f != null || d != null || b != null },

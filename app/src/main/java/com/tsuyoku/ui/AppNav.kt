@@ -38,15 +38,14 @@ import com.tsuyoku.ui.home.HomeScreen
 import com.tsuyoku.ui.workout.WorkoutScreen
 import com.tsuyoku.ui.steps.StepsScreen
 import com.tsuyoku.ui.main.MainScreen
-import com.tsuyoku.water.WaterScreen
 
 object Routes {
-    /** The four tabs (Home, Workout, Steps, Water) under the floating nav. */
+    /** The tabs under the nav. */
     const val HOME = "home"
     const val HISTORY = "history"
     const val PUSH_UPS = "pushups"
     const val PULL_UPS = "pullups"
-    /** Not a screen of its own any more: asks the tab host for the Water tab (widget). */
+    /** Water tracking was removed (5 Dec): old widget and notification links land on Home. */
     const val WATER = "water"
     const val RUN = "run"
     const val SETTINGS = "settings"
@@ -119,10 +118,10 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     com.tsuyoku.run.RunService.send(context, com.tsuyoku.run.RunService.ACTION_STOP)
                     if (nav.currentDestination?.route != Routes.RUN) nav.navigate(Routes.RUN) { launchSingleTop = true }
                 }
-                // Widgets ask for Water: that's a tab now.
-                requestedRoute == Routes.WATER -> {
+                // Old water links (widgets, notifications, shortcuts): water is gone, so Home.
+                requestedRoute == Routes.WATER || requestedRoute == "tab/WATER" -> {
                     nav.popBackStack(Routes.HOME, inclusive = false)
-                    requestedTab = AppTab.WATER
+                    requestedTab = AppTab.HOME
                 }
                 // Shortcuts: a tab, or a hand-logged workout's log dialog on the Workout tab.
                 requestedRoute.startsWith("tab/") -> {
@@ -199,7 +198,6 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                         onOpenTimetable = { nav.openFrom(entry, Routes.TIMETABLE) },
                     )
                     AppTab.STEPS -> StepsScreen()
-                    AppTab.WATER -> WaterScreen()
                     AppTab.GOALS -> com.tsuyoku.ui.goals.GoalsScreen(onStart = { st -> nav.openFrom(entry, "coach/${st.type.name}/${st.sets}/${st.perSet}", SharedKeys.CAMERA) })
                 }
             }

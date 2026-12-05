@@ -223,7 +223,7 @@ class CameraPart1Test {
         assertEquals(17, set(17, edited = -3).verifiedReps)
         // A badge for 100 push-ups in total isn't earned by edited reps.
         val sessions = List(4) { set(25, edited = 5, at = it * 86_400_000L) }
-        val badges = Badges.evaluate(com.tsuyoku.data.BadgeInput(sessions = sessions, runs = emptyList(), water = com.tsuyoku.data.WaterLog(), zone = java.time.ZoneOffset.UTC))
+        val badges = Badges.evaluate(com.tsuyoku.data.BadgeInput(sessions = sessions, runs = emptyList(), zone = java.time.ZoneOffset.UTC))
         assertFalse(badges.first { it.def.id == "reps_push_up_100" }.earned)
     }
 

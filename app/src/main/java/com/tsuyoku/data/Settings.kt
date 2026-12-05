@@ -88,8 +88,10 @@ data class AppSettings(
     val accountOfferSeen: Boolean = false,
     /** Item 27: also back up runs (routes and location). Off by default. */
     val backupRoutes: Boolean = false,
-    /** The last water amount picked on the wave slider, in ml. */
+    /** Water tracking was removed (5 Dec); kept so older settings files load unchanged. Unused. */
     val waterAmountMl: Int = 250,
+    /** The camera's voice counts and cues are muted (the mute button on the camera screen). */
+    val voiceMuted: Boolean = false,
     /** Vibrations for taps, ticks and success (FIXES.md item 8). The phone's own setting still applies. */
     val haptics: Boolean = true,
     /** Item 11: how a lead change in a ghost race is told (the screen always shows it). */
@@ -145,8 +147,6 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun setGhostAlert(a: GhostAlert) = update { it.copy(ghostAlert = a) }
 
     suspend fun setUnits(u: UnitSystem) = update { it.copy(units = u) }
-
-    suspend fun setWaterAmount(ml: Int) = update { it.copy(waterAmountMl = ml.coerceIn(50, 1000)) }
 
     suspend fun setStrictness(level: Strictness) = update { it.copy(strictness = level) }
     suspend fun setDepth(type: ExerciseType, depth: RepDepth?) = update { it.copy(depths = if (depth == null) it.depths - type else it.depths + (type to depth)) }
@@ -232,6 +232,7 @@ object Goals {
 /** Which notifications are on and when. Times are minutes after midnight. */
 @Serializable
 data class ReminderSettings(
+    /** Water reminders were removed (5 Dec); these three stay so older settings load. Unused. */
     val water: Boolean = false,
     val waterFrom: Int = 9 * 60,
     val waterUntil: Int = 21 * 60,
@@ -245,4 +246,7 @@ data class ReminderSettings(
     val weeklyAt: Int = 19 * 60,
     val quietFrom: Int = 22 * 60,
     val quietUntil: Int = 7 * 60 + 30,
-)
+) {
+    /** Any reminder that still exists is on. */
+    val anyOn: Boolean get() = workouts || stepGoal || streak || weekly
+}

@@ -57,11 +57,11 @@ object TsuyokuColors {
     val PillIdle = GlassFaint
     val Track = Glass
 
-    /** Water in the bottle: only slightly darker than the background. */
-    val WaterTop = Color(0xFF231BC4)
-    val WaterBottom = Color(0xFF150F86)
-    val WaterBackWave = Color(0xFF6F6CF7).copy(alpha = 0.55f)
-    val WaterSurface = Color(0xFFC9C8FF)
+    /** The sea in the Daybreak celebration. */
+    val SeaTop = Color(0xFF231BC4)
+    val SeaBottom = Color(0xFF150F86)
+    val SeaBackWave = Color(0xFF6F6CF7).copy(alpha = 0.55f)
+    val SeaSurface = Color(0xFFC9C8FF)
 
     /** Run map route line and position dot (drawn outside Compose). */
     val Route = Lime

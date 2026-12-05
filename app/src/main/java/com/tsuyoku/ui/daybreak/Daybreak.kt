@@ -66,7 +66,6 @@ import com.tsuyoku.AppContainer
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.Calories
 import com.tsuyoku.data.Measure
-import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.data.plan
 import com.tsuyoku.ui.components.LogoPaths
@@ -89,12 +88,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
+/** Stats on the final screen: reps, steps, calories, streak. */
+private const val STAT_COUNT = 4
+
 /** Today's real numbers for the celebration, read once when it starts. */
 data class DaybreakStats(
     /** Reps per day for the last 7 days, today last: which rep blocks are lit. */
     val weekReps: List<Int>,
     val reps: Int,
-    val waterMl: Int,
     val steps: Int?,
     val kcal: Int?,
     val streak: Int,
@@ -108,7 +109,6 @@ data class DaybreakStats(
             return DaybreakStats(
                 weekReps = (6 downTo 0).map { repsOn(today.minusDays(it.toLong())) },
                 reps = repsOn(today),
-                waterMl = WaterStats.totalOn(container.water.log.value, today),
                 steps = stepsToday,
                 kcal = Calories.forDay(today, container.profile.value, runs, sessions, stepsToday)?.total?.roundToInt(),
                 streak = WorkoutStats.streakDays(active, today, container.settings.value.plan::isRest),
@@ -287,7 +287,7 @@ private fun DaybreakOverlay(request: Daybreak.Request, onDone: () -> Unit) {
             }
         }
         clock.floatValue = HOLD_AT
-        // On the final screen the water keeps moving and the sun breathes, so it never looks frozen.
+        // On the final screen the sea keeps moving and the sun breathes, so it never looks frozen.
         val idleJob = if (reduce) null else launch {
             var last = -1L
             while (true) withFrameNanos { now ->
@@ -374,7 +374,7 @@ private class DaybreakScene(
 
     val description = buildString {
         append(if (preview) "Daybreak preview. " else "All goals met. ")
-        append("${stats.reps} reps, ${stats.waterMl} millilitres of water")
+        append("${stats.reps} reps")
         stats.steps?.let { append(", $it steps") }
         stats.kcal?.let { append(", $it calories burned") }
         append(", ${stats.streak} day streak. Tap to close.")
@@ -439,8 +439,8 @@ private class DaybreakScene(
     private var sunX = 0f
     private var sunY = 0f
     private var sunAngle = 0f
-    private var waterTop = 0f
-    /** Milliseconds spent on the final screen: drives the water and the sun's breathing there. */
+    private var seaTop = 0f
+    /** Milliseconds spent on the final screen: drives the sea and the sun's breathing there. */
     var idle = 0f
     private var switchY = 0f
     private var tSize = 0f
@@ -469,11 +469,11 @@ private class DaybreakScene(
         litAny = lit.any { it > 0 }
 
         val fmt = { n: Int -> String.format(Locale.getDefault(), "%,d", n) }
-        values = listOf(fmt(stats.reps), com.tsuyoku.data.Units.waterText(stats.waterMl), stats.steps?.let(fmt) ?: "–", stats.kcal?.let(fmt) ?: "–", fmt(stats.streak))
+        values = listOf(fmt(stats.reps), stats.steps?.let(fmt) ?: "–", stats.kcal?.let(fmt) ?: "–", fmt(stats.streak))
         glyphs = values.joinToString("").toSet().filter { !it.isDigit() }.associateWith { measurer.measure(it.toString(), this.digitStyle) }
         val ls = labelStyle.copy(color = TsuyokuColors.Muted)
         labels = listOf(
-            if (stats.reps == 1) "rep" else "reps", "${com.tsuyoku.data.Units.waterUnit} water", "steps", "kcal burned", "day streak",
+            if (stats.reps == 1) "rep" else "reps", "steps", "kcal burned", "day streak",
         ).map { measurer.measure(it, ls) }
         heading = measurer.measure(if (preview) "Today so far" else "All goals met today", labelStyle.copy(color = TsuyokuColors.White, fontSize = 18.sp, fontWeight = FontWeight.Bold))
 
@@ -484,7 +484,7 @@ private class DaybreakScene(
         at += 2420f; kind += 2
         at += ARC_TO; kind += 0
         at += FLIP_AT + 60f; kind += 2
-        for (i in 0 until 5) { at += statLand(i); kind += 0 }
+        for (i in 0 until STAT_COUNT) { at += statLand(i); kind += 0 }
         hapticAt = at.toFloatArray(); hapticKind = kind.toIntArray()
     }
 
@@ -507,8 +507,8 @@ private class DaybreakScene(
         arcR = w * 0.38f
         sunAngle = (PI * 0.86).toFloat()
         sunX = cx + arcR * cos(sunAngle); sunY = vy - arcR * sin(sunAngle)
-        waterTop = vy + h * 0.085f
-        waterBrush = Brush.verticalGradient(listOf(TsuyokuColors.WaterTop, TsuyokuColors.WaterBottom), waterTop, h)
+        seaTop = vy + h * 0.085f
+        seaBrush = Brush.verticalGradient(listOf(TsuyokuColors.SeaTop, TsuyokuColors.SeaBottom), seaTop, h)
         tSize = w * 0.30f
         switchY = vy - arcR * 0.62f
         originX = 0.5f; originY = switchY / h
@@ -547,7 +547,7 @@ private class DaybreakScene(
         moon.reset(); moon.op(a, b, PathOperation.Difference)
     }
 
-    private var waterBrush: Brush = nightBrush
+    private var seaBrush: Brush = nightBrush
     private var blockW = 0f
     private var blockH = 0f
     private var gridX = 0f
@@ -620,9 +620,9 @@ private class DaybreakScene(
         }
         drawOrb(this, v)
 
-        // 5. Water rises with a few bubbles and the sun's reflection.
+        // 5. The sea rises with a few bubbles and the sun's reflection.
         val rise = easeOut(seg(v, WAVE_FROM, WAVE_TO))
-        if (rise > 0f) drawWater(this, v, rise)
+        if (rise > 0f) drawSea(this, v, rise)
 
         // 6. The looped T is drawn in light, tilts into the switch and flips on.
         if (v > DRAW_FROM) drawLogoAndSwitch(this, v)
@@ -716,18 +716,18 @@ private class DaybreakScene(
         drawCircle(Color.White, r * 0.55f, Offset(x, y), alpha = 0.6f * (1f - become * 0.6f))
     }
 
-    private fun drawWater(d: DrawScope, vClock: Float, rise: Float) = with(d) {
-        val top = lerp(h + 20f * dp, waterTop, rise)
+    private fun drawSea(d: DrawScope, vClock: Float, rise: Float) = with(d) {
+        val top = lerp(h + 20f * dp, seaTop, rise)
         // Motion keeps going past the hold; the rise and glint timing still use the clock.
         val v = vClock + idle
         val amp = 9f * dp
         val phase = v / 520f
         // Back wave, lighter.
         buildWave(top - 6f * dp, amp * 0.8f, phase * 0.8f + 1.4f)
-        drawPath(wave, TsuyokuColors.WaterBackWave)
+        drawPath(wave, TsuyokuColors.SeaBackWave)
         buildWave(top, amp, phase)
-        drawPath(wave, waterBrush, alpha = 0.97f)
-        drawPath(wave, TsuyokuColors.WaterSurface, alpha = 0.7f, style = Stroke(2f * dp))
+        drawPath(wave, seaBrush, alpha = 0.97f)
+        drawPath(wave, TsuyokuColors.SeaSurface, alpha = 0.7f, style = Stroke(2f * dp))
         // The sun's reflection: shimmering dashes under it.
         val glint = seg(vClock, ARC_TO, DAWN_TO) * rise
         if (glint > 0f) for (i in 0 until 6) {
@@ -808,15 +808,16 @@ private class DaybreakScene(
         val tileW = digitW + pad * 2; val tileH = digitH + pad
         val gap = 3f * dp
         val headA = easeOut(seg(v, STATS_FROM - 150f, STATS_FROM + 200f))
-        drawText(heading, topLeft = Offset(cx - heading.size.width / 2f, waterTop + h * 0.045f + (1f - headA) * 10f * dp), alpha = headA)
-        val rowY = floatArrayOf(waterTop + h * 0.115f, waterTop + h * 0.115f + tileH + 46f * dp)
-        for (i in 0 until 5) {
+        drawText(heading, topLeft = Offset(cx - heading.size.width / 2f, seaTop + h * 0.045f + (1f - headA) * 10f * dp), alpha = headA)
+        val rowY = floatArrayOf(seaTop + h * 0.115f, seaTop + h * 0.115f + tileH + 46f * dp)
+        for (i in 0 until STAT_COUNT) {
             val start = statStart(i)
             if (v < start) continue
             val appear = easeOut(seg(v, start, start + 220f))
-            val row = if (i < 3) 0 else 1
-            val cellW = if (row == 0) w / 3f else w / 3f
-            val cellX = if (row == 0) cellW * i else w / 2f - cellW + cellW * (i - 3)
+            // Two rows of two: reps and steps, then calories and streak.
+            val row = i / 2
+            val cellW = w / 2f
+            val cellX = cellW * (i % 2)
             val text = values[i]
             var width = 0f
             for (ch in text) width += (if (ch.isDigit()) tileW else (glyphs[ch]?.size?.width ?: 0).toFloat()) + gap

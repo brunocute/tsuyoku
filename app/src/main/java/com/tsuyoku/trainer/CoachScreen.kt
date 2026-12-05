@@ -113,8 +113,8 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            // Item 19: the built-in message is already showing; a game while the model rewords it.
-            if (writing) com.tsuyoku.ui.games.WaitingGames("The coach is rewording this on your phone. Play meanwhile?")
+            // The built-in message is already showing while the model rewords it.
+            if (writing) Text("Rewording this on your phone…", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
             // Always say who wrote the message: an AI model (which one) or the app's built-in rules.
             if (aiEngine == null) Text("Built-in message, not AI.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
             aiEngine?.let { e ->

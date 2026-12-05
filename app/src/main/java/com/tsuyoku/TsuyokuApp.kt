@@ -14,7 +14,6 @@ import com.tsuyoku.data.RunLog
 import com.tsuyoku.data.RunRepository
 import com.tsuyoku.run.RunSession
 import com.tsuyoku.data.WaterLog
-import com.tsuyoku.data.WaterRepository
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -35,6 +34,7 @@ class TsuyokuApp : Application() {
     override fun onCreate() {
         super.onCreate()
         com.tsuyoku.ui.eggs.Eggs.init(this)
+        com.tsuyoku.notify.Reminders.removeOldChannels(this)
         container.startBackgroundSync(this)
     }
 }
@@ -48,8 +48,8 @@ class AppContainer(private val context: Context) {
 
     private val workoutsStore = JsonStore(File(dir, "workouts.json"), WorkoutLog.serializer(), WorkoutLog())
     val workouts = WorkoutRepository(workoutsStore)
+    /** Old water.json (water tracking was removed): never shown, still backed up so nothing is lost. */
     private val waterStore = JsonStore(File(dir, "water.json"), WaterLog.serializer(), WaterLog())
-    val water = WaterRepository(waterStore)
     private val runsStore = JsonStore(File(dir, "runs.json"), RunLog.serializer(), RunLog())
     val runs = RunRepository(runsStore)
     val runSession = RunSession()
@@ -83,7 +83,7 @@ class AppContainer(private val context: Context) {
         account.start()
         appScope.launch {
             // Widgets redraw when anything they show changes (debounced so bursts redraw once).
-            kotlinx.coroutines.flow.merge(water.log.drop(1), workouts.log.drop(1), runs.log.drop(1), settings.state.drop(1), profile.state.drop(1))
+            kotlinx.coroutines.flow.merge(workouts.log.drop(1), runs.log.drop(1), settings.state.drop(1), profile.state.drop(1))
                 .debounce(500)
                 .collect { com.tsuyoku.widgets.Widgets.refreshAll(app) }
         }
@@ -95,7 +95,7 @@ class AppContainer(private val context: Context) {
         }
         // The reminder check runs only while a reminder is on.
         appScope.launch {
-            settings.state.map { it.reminders.run { water || workouts || stepGoal || streak || weekly } }.distinctUntilChanged().collect {
+            settings.state.map { it.reminders.anyOn }.distinctUntilChanged().collect {
                 com.tsuyoku.notify.Reminders.schedule(app, it)
             }
         }

@@ -84,7 +84,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
     val context = LocalContext.current
     val container = context.appContainer
     val settings by container.settings.state.collectAsStateWithLifecycle()
-    val water by container.water.log.collectAsStateWithLifecycle()
     val profile by container.profile.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -156,13 +155,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             Section("Account (optional)")
             AccountSection()
 
-            Section("Rep depth")
+            Section("Range of motion")
             StrictnessOptions(settings.strictness, onPick = {
                 scope.launch { container.settings.setStrictness(it) }
                 Haptics.tick(view)
             }, cardHeight = 66)
             Text(
-                "The default for every camera counter, from your next set. Pick a different depth for one exercise below. Each saved set keeps the depth it was counted at, and bests only compare the same depth.",
+                "How far each rep must go to count, for every camera counter from your next set. Pick a different range for one exercise below. Each saved set keeps the range it was counted at, and bests only compare the same range.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TsuyokuColors.Muted,
             )
@@ -183,7 +182,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 scope.launch { container.settings.setLiveAngle(it) }
             }
             depthFor?.let { t ->
-                TsuDialog(title = "${t.label}: rep depth", onDismiss = { depthFor = null }) {
+                TsuDialog(title = "${t.label}: range of motion", onDismiss = { depthFor = null }) {
                     com.tsuyoku.exercise.DepthEditor(t, com.tsuyoku.data.RepDepths.of(t, settings)) { d ->
                         scope.launch { container.settings.setDepth(t, d) }
                         Haptics.tick(view)
@@ -200,9 +199,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             Section("Daily goals")
             GoalWheel("Steps", StepGoals, settings.stepGoal.coerceIn(1_000, 40_000) / 500 * 500, { "%,d".format(it) }, "steps", 92.dp) {
                 scope.launch { container.settings.setStepGoal(it) }
-            }
-            GoalWheel("Water", WaterGoals, water.goalMl.coerceIn(500, 6_000) / 250 * 250, { "%,d".format(it) }, "ml", 92.dp) {
-                scope.launch { container.water.setGoal(it) }
             }
 
             Section("Timetable")
@@ -268,8 +264,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                     }, height = 44.dp)
                 }
             }
-            SwitchRow("Water", "Only when you're behind on your goal, at most every 2 hours, and never once it's met. +${com.tsuyoku.data.Units.water(250)} from the notification.", r.water) { on -> setReminder(on) { it.copy(water = on) } }
-            if (r.water) TimeRangeRow("Between", r.waterFrom, r.waterUntil, is24, { m -> setReminder(false) { it.copy(waterFrom = m) } }, { m -> setReminder(false) { it.copy(waterUntil = m) } })
             SwitchRow("Workouts", "At the time of each block in your timetable, unless it's already done. None on rest days.", r.workouts) { on -> setReminder(on) { it.copy(workouts = on) } }
             SwitchRow("Step goal reached", "Once, when you pass your step goal.", r.stepGoal) { on -> setReminder(on) { it.copy(stepGoal = on) } }
             SwitchRow("Streak", "In the evening, only if you have a streak, nothing is logged today and it isn't a rest day.", r.streak) { on -> setReminder(on) { it.copy(streak = on) } }
@@ -374,18 +368,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 var skyPreview by remember { mutableStateOf(false) }
                 SecondaryButton("Preview the weather sky", onClick = { skyPreview = true }, modifier = Modifier.fillMaxWidth(), height = 48.dp)
                 if (skyPreview) com.tsuyoku.ui.home.SkyPreviewDialog(onDismiss = { skyPreview = false })
-                // Item 14: try both mini games without waiting for GPS or a break.
-                var gamePreview by remember { mutableStateOf<Int?>(null) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Tsuyo Flight", onClick = { gamePreview = 0 }, modifier = Modifier.weight(1f), height = 48.dp)
-                    SecondaryButton("Block stack", onClick = { gamePreview = 1 }, modifier = Modifier.weight(1f), height = 48.dp)
-                }
-                gamePreview?.let { g ->
-                    com.tsuyoku.ui.components.TsuDialog(title = if (g == 0) "Tsuyo Flight" else "Block stack", onDismiss = { gamePreview = null }) {
-                        val m = Modifier.fillMaxWidth().height(380.dp).clip(Corners.Card).background(TsuyokuColors.Ink)
-                        if (g == 0) com.tsuyoku.ui.games.TsuyoFlightGame(com.tsuyoku.ui.games.TsuyoFlight.Mode.TAP, m) else com.tsuyoku.ui.games.BlockStackGame(m.padding(12.dp))
-                    }
-                }
                 DebugMenu()
             }
 
@@ -685,9 +667,7 @@ private fun TimeRangeRow(label: String, from: Int, until: Int?, is24: Boolean, o
 
 /** The widgets, smallest first, for "Add" in Settings. */
 private val WidgetChoices: List<Pair<String, Class<*>>> = listOf(
-    "Quick water (1×1)" to com.tsuyoku.widgets.QuickWaterWidgetReceiver::class.java,
     "Streak (2×1)" to com.tsuyoku.widgets.StreakWidgetReceiver::class.java,
-    "Water bottle (2×2)" to com.tsuyoku.water.WaterWidgetProvider::class.java,
     "Steps ring (2×2)" to com.tsuyoku.widgets.StepsRingWidgetReceiver::class.java,
     "Calories (2×2)" to com.tsuyoku.widgets.CaloriesWidgetReceiver::class.java,
     "Quick start (4×1)" to com.tsuyoku.widgets.QuickStartWidgetReceiver::class.java,
@@ -698,7 +678,6 @@ private val WidgetChoices: List<Pair<String, Class<*>>> = listOf(
 )
 
 private val StepGoals = (1_000..40_000 step 500).toList()
-private val WaterGoals = (500..6_000 step 250).toList()
 
 /** A daily goal on a drag wheel (Settings.dc.html daily goals, as a wheel). */
 @Composable

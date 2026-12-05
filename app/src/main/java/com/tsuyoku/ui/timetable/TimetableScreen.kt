@@ -134,10 +134,11 @@ fun TimetableScreen(onBack: () -> Unit) {
             }
 
             Heading("Blocks")
-            if (t.blocks.isEmpty()) {
+            if (t.shownBlocks.isEmpty()) {
                 Text("No blocks yet. A block is one or more activities, with a time if you like.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.White)
             }
             t.blocks.forEachIndexed { index, block ->
+                if (block.hidden) return@forEachIndexed // an old water-only block: kept, not shown
                 BlockCard(
                     block = block, t = t, is24 = is24,
                     canUp = index > 0, canDown = index < t.blocks.lastIndex,
@@ -148,7 +149,7 @@ fun TimetableScreen(onBack: () -> Unit) {
                 )
             }
             SecondaryButton("Add block", onClick = {
-                editing = TimetableBlock(id = "new-" + UUID.randomUUID(), items = emptyList(), minuteOfDay = null)
+                editing = TimetableBlock(id = "new-" + UUID.randomUUID(), saved = emptyList(), minuteOfDay = null)
             }, height = 48.dp, modifier = Modifier.fillMaxWidth())
 
             if (t.blocks.isNotEmpty()) {
@@ -214,7 +215,7 @@ private fun BlockCard(
         // Item 20: every activity's reps, seconds or distance, right on the card.
         block.items.forEachIndexed { idx, item ->
             val (step, first) = targetStep(item)
-            fun set(v: Int?) = onChange(block.copy(items = block.items.mapIndexed { i, it -> if (i == idx) it.copy(target = v) else it }))
+            fun set(v: Int?) = onChange(block.withItems(block.items.mapIndexed { i, it -> if (i == idx) it.copy(target = v) else it }))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.label, style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
                 SmallButton("−", "Less ${item.label}", item.target != null) { item.target?.let { set(if (it - step < step) null else it - step) } }
@@ -300,10 +301,10 @@ private fun Preview(t: Timetable, today: LocalDate) {
     }
 }
 
-/** Picking order for "Add activity": walks and runs, water and steps, then every exercise. */
+/** Picking order for "Add activity": walks and runs, steps, then every exercise. */
 private val Choices: List<BlockItem> = listOf(
     BlockItem(ItemKind.WALK), BlockItem(ItemKind.BRISK_WALK), BlockItem(ItemKind.RUN),
-    BlockItem(ItemKind.WATER), BlockItem(ItemKind.STEPS),
+    BlockItem(ItemKind.STEPS),
 ) + ExerciseType.entries.filter { it != ExerciseType.RUNNING && it != ExerciseType.BRISK_WALK }.map { BlockItem(ItemKind.EXERCISE, it) }
 
 /** Step and first value for an item's target picker. */
@@ -311,14 +312,14 @@ private fun targetStep(i: BlockItem): Pair<Int, Int> = when (i.kind) {
     ItemKind.EXERCISE -> (i.exercise?.measure?.goalStep ?: 5) to (i.exercise?.defaultGoal ?: 20)
     ItemKind.RUN -> 500 to 3000
     ItemKind.WALK, ItemKind.BRISK_WALK -> 500 to 2000
-    ItemKind.WATER -> 250 to 2000
+    ItemKind.WATER -> 0 to 0 // old saved items only; never offered
     ItemKind.STEPS -> 1000 to 10_000
 }
 
 private fun targetMax(i: BlockItem): Int = when (i.kind) {
     ItemKind.EXERCISE -> i.exercise?.measure?.max ?: 1000
     ItemKind.RUN, ItemKind.WALK, ItemKind.BRISK_WALK -> 100_000
-    ItemKind.WATER -> 6000
+    ItemKind.WATER -> 0
     ItemKind.STEPS -> 50_000
 }
 
@@ -338,10 +339,10 @@ private fun BlockEditor(block: TimetableBlock, is24: Boolean, onDismiss: () -> U
                 Column(Modifier.fillMaxWidth().glass(Corners.Card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(item.label, style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White, modifier = Modifier.weight(1f))
-                        SmallButton("Remove", "Remove ${item.label}", true) { draft = draft.copy(items = draft.items.filterIndexed { i, _ -> i != idx }) }
+                        SmallButton("Remove", "Remove ${item.label}", true) { draft = draft.withItems(draft.items.filterIndexed { i, _ -> i != idx }) }
                     }
                     val (step, first) = targetStep(item)
-                    fun set(v: Int?) { draft = draft.copy(items = draft.items.mapIndexed { i, it -> if (i == idx) it.copy(target = v) else it }) }
+                    fun set(v: Int?) { draft = draft.withItems(draft.items.mapIndexed { i, it -> if (i == idx) it.copy(target = v) else it }) }
                     Stepper(
                         value = item.targetText()?.substringBefore(' ') ?: "–",
                         unit = item.targetText()?.substringAfter(' ', "") ?: "no target",
@@ -355,7 +356,7 @@ private fun BlockEditor(block: TimetableBlock, is24: Boolean, onDismiss: () -> U
                 Choices.filter { c -> draft.items.none { it.kind == c.kind && it.exercise == c.exercise } }.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { c ->
-                            SecondaryButton(c.label, onClick = { draft = draft.copy(items = draft.items + c.copy(target = c.target ?: targetStep(c).second.takeIf { c.kind != ItemKind.WALK })); picking = false }, height = 44.dp, modifier = Modifier.weight(1f))
+                            SecondaryButton(c.label, onClick = { draft = draft.withItems(draft.items + c.copy(target = c.target ?: targetStep(c).second.takeIf { c.kind != ItemKind.WALK })); picking = false }, height = 44.dp, modifier = Modifier.weight(1f))
                         }
                         if (pair.size == 1) Box(Modifier.weight(1f))
                     }

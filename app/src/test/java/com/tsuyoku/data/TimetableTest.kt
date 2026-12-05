@@ -161,12 +161,10 @@ class TimetableTest {
         val noon = day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val d = DayProgressData(
             day, sessions = listOf(WorkoutSession(type = ExerciseType.PUSH_UP, startedAtMs = noon, endedAtMs = noon + 60_000, reps = 20)),
-            runs = emptyList(), waterMl = 1000, waterGoalMl = 2000, steps = 5000, stepGoal = 10_000, goalFor = { 50 },
+            runs = emptyList(), steps = 5000, stepGoal = 10_000, goalFor = { 50 },
         )
         assertEquals(0.5f, TimetableProgress.item(BlockItem(ItemKind.EXERCISE, ExerciseType.PUSH_UP, 40), d), 1e-4f)
         assertEquals(0.4f, TimetableProgress.item(BlockItem(ItemKind.EXERCISE, ExerciseType.PUSH_UP), d), 1e-4f)
-        assertEquals(0.5f, TimetableProgress.item(BlockItem(ItemKind.WATER), d), 1e-4f)
-        assertEquals(1f, TimetableProgress.item(BlockItem(ItemKind.WATER, target = 500), d), 1e-4f)
         assertEquals(0.5f, TimetableProgress.item(BlockItem(ItemKind.WALK), d), 1e-4f) // steps goal
         assertEquals(0f, TimetableProgress.item(BlockItem(ItemKind.RUN), d), 1e-4f)
         val t = Timetable(blocks = listOf(a))
@@ -179,16 +177,20 @@ class TimetableTest {
     fun daybreakWaitsForEveryBlockOnTrainingDaysOnly() {
         val day = LocalDate.of(2026, 12, 4)
         val noon = day.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        fun data(reps: Int, water: Int) = DayProgressData(
+        fun data(reps: Int, steps: Int?) = DayProgressData(
             day, sessions = listOf(WorkoutSession(type = ExerciseType.PUSH_UP, startedAtMs = noon, endedAtMs = noon + 60_000, reps = reps)),
-            runs = emptyList(), waterMl = water, waterGoalMl = 2000, steps = null, stepGoal = 10_000, goalFor = { 50 },
+            runs = emptyList(), steps = steps, stepGoal = 10_000, goalFor = { 50 },
         )
         val pushUps = a.copy(set = BlockSet.A)
-        val drink = TimetableBlock("w", listOf(BlockItem(ItemKind.WATER, target = 500)), set = BlockSet.A)
-        val t = Timetable(TimetableMode.DAILY, listOf(pushUps, drink), DailyRepeat.EVERY_2_DAYS, day.toEpochDay())
+        val walk = TimetableBlock("w", listOf(BlockItem(ItemKind.STEPS, target = 5000)), set = BlockSet.A)
+        // An old water-only block is still saved but hidden: it never holds up "all done".
+        val drink = TimetableBlock("d", listOf(BlockItem(ItemKind.WATER, target = 500)), set = BlockSet.A)
+        val t = Timetable(TimetableMode.DAILY, listOf(pushUps, walk, drink), DailyRepeat.EVERY_2_DAYS, day.toEpochDay())
+        assertEquals(2, t.blocksOn(day).size)
+        assertEquals(3, t.blocks.size)
         assertEquals(false, TimetableProgress.allBlocksDone(t, data(40, 0))) // one block of two
-        assertEquals(false, TimetableProgress.allBlocksDone(t, data(39, 500)))
-        assertEquals(true, TimetableProgress.allBlocksDone(t, data(40, 500)))
+        assertEquals(false, TimetableProgress.allBlocksDone(t, data(39, 5000)))
+        assertEquals(true, TimetableProgress.allBlocksDone(t, data(40, 5000)))
         // A rest day and an empty timetable fall back to the usual goal.
         assertNull(TimetableProgress.allBlocksDone(t, data(0, 0).copy(day = day.plusDays(1))))
         assertNull(TimetableProgress.allBlocksDone(Timetable(), data(0, 0)))
@@ -248,5 +250,23 @@ class TimetableTest {
         // Old files load with no skips; saved skips round-trip.
         val s = AppSettings(timetable = later)
         assertEquals(s, AppJson.decodeFromString(AppSettings.serializer(), AppJson.encodeToString(AppSettings.serializer(), s)))
+    }
+
+    @Test
+    fun oldWaterItemsStaySavedButHidden() {
+        // Water was removed: an old timetable keeps its water items on disk, hides them and keeps them when edited.
+        val mixed = TimetableBlock("m", listOf(BlockItem(ItemKind.EXERCISE, ExerciseType.PUSH_UP, 20), BlockItem(ItemKind.WATER, target = 500)), set = BlockSet.A)
+        assertEquals(listOf(ExerciseType.PUSH_UP), mixed.items.map { it.exercise })
+        assertFalse(mixed.hidden)
+        val edited = mixed.withItems(listOf(BlockItem(ItemKind.EXERCISE, ExerciseType.SQUAT, 30)))
+        assertEquals(listOf(ExerciseType.SQUAT), edited.items.map { it.exercise })
+        assertEquals(listOf(ItemKind.EXERCISE, ItemKind.WATER), edited.saved.map { it.kind })
+        val waterOnly = TimetableBlock("w", listOf(BlockItem(ItemKind.WATER)), set = BlockSet.A)
+        assertTrue(waterOnly.hidden)
+        val t = Timetable(TimetableMode.DAILY, listOf(mixed, waterOnly))
+        assertEquals(listOf("m"), t.shownBlocks.map { it.id })
+        val json = com.tsuyoku.data.AppJson.encodeToString(Timetable.serializer(), t)
+        assertTrue(json.contains("\"items\""))
+        assertEquals(t, com.tsuyoku.data.AppJson.decodeFromString(Timetable.serializer(), json))
     }
 }

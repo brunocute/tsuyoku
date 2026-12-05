@@ -13,7 +13,7 @@ import com.tsuyoku.ui.counterRoute
 
 /**
  * Long-press shortcuts on the launcher icon: today's next timetable block (if any), start your
- * first favourite workout, start a run or a walk, log water, steps. They open screens the same way widgets and notifications do (the route
+ * first favourite workout, start a run or a walk, steps. They open screens the same way widgets and notifications do (the route
  * extra), skip the intro, show setup first if needed, and never end a run or set in progress.
  * Republished whenever the favourites or the timetable change, and each time the app comes to the front.
  */
@@ -49,7 +49,6 @@ object AppShortcuts {
             next?.let { b ->
                 val first = b.items.first()
                 val icon = when (first.kind) {
-                    ItemKind.WATER -> R.drawable.ic_shortcut_water
                     ItemKind.STEPS -> R.drawable.ic_shortcut_steps
                     ItemKind.EXERCISE -> R.drawable.ic_shortcut_workout
                     else -> R.drawable.ic_shortcut_run
@@ -59,11 +58,12 @@ object AppShortcuts {
             shortcut("workout", "Start $name", "Start $name", R.drawable.ic_shortcut_workout, workoutRoute, 0),
             shortcut("run", "Start run", "Open the map ready for a run", R.drawable.ic_shortcut_run, "running", 1),
             shortcut("walk", "Start walk", "Open the map ready for a walk", R.drawable.ic_shortcut_run, "walk", 2),
-            shortcut("water", "Log water", "Log water", R.drawable.ic_shortcut_water, "tab/WATER", 3),
             shortcut("steps", "Steps", "Today's steps", R.drawable.ic_shortcut_steps, "tab/STEPS", 4),
         )
         // Launchers show 4-5; the lowest-ranked (steps) is dropped when there's no room.
         val max = runCatching { ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) }.getOrDefault(4).coerceAtLeast(1)
         runCatching { ShortcutManagerCompat.setDynamicShortcuts(context, list.take(max)) }
+        // A "Log water" shortcut pinned before water tracking was removed now says so instead of opening.
+        runCatching { ShortcutManagerCompat.disableShortcuts(context, listOf("water"), "Water tracking was removed from Tsuyoku") }
     }
 }

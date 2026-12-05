@@ -26,7 +26,6 @@ import com.tsuyoku.data.Goals
 import com.tsuyoku.data.TimetableProgress
 import com.tsuyoku.data.plan
 import com.tsuyoku.ui.counterRoute
-import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.WorkoutStats
 import com.tsuyoku.detect.ActivityDetection
 import java.time.LocalDate
@@ -52,7 +51,6 @@ object Reminders {
     }
 
     private fun channel(kind: ReminderKind) = when (kind) {
-        ReminderKind.WATER -> Triple("water-reminders", "Water reminders", "A nudge when you're behind on water")
         ReminderKind.WORKOUT -> Triple("workout-reminders", "Workout reminders", "At the times in your timetable")
         ReminderKind.STEP_GOAL -> Triple("step-goal", "Step goal", "When you reach your step goal")
         ReminderKind.STREAK -> Triple("streak", "Streak", "In the evening if nothing is logged and a streak would break")
@@ -80,12 +78,6 @@ object Reminders {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
         when (r.kind) {
-            ReminderKind.WATER -> {
-                val add = PendingIntent.getBroadcast(context, 300, Intent(context, ReminderActionReceiver::class.java).setAction(ACTION_ADD_WATER),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                b.addAction(0, "+${com.tsuyoku.data.Units.water(250)}", add)
-                b.setTimeoutAfter(2 * 60 * 60_000L)
-            }
             ReminderKind.WORKOUT -> {
                 b.addAction(0, "Start", open(r.route, 210 + r.actionCode.coerceIn(0, 49)))
                 b.setTimeoutAfter(60 * 60_000L)
@@ -101,16 +93,14 @@ object Reminders {
         val c = context.appContainer
         val settings = c.settings.value
         val rs = settings.reminders
-        if (!(rs.water || rs.workouts || rs.stepGoal || rs.streak || rs.weekly)) return
+        if (!rs.anyOn) return
         val today = now.toLocalDate()
-        val water = c.water.log.value
         val sessions = c.workouts.log.value.sessions
         val runs = c.runs.log.value.runs
         val history = settings.stepSource?.let { runCatching { c.steps.load(it, today).history }.getOrNull() }
         val timetable = settings.plan
         val progress = DayProgressData(
             day = today, sessions = sessions, runs = runs,
-            waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
             steps = history?.on(today), stepGoal = settings.stepGoal,
             goalFor = { Goals.daily(it, settings, null, today) },
         )
@@ -127,14 +117,11 @@ object Reminders {
                 workoutSets = inWeek.size,
                 reps = inWeek.filter { it.type.measure == com.tsuyoku.data.Measure.REPS }.sumOf { it.reps },
                 runKm = runs.filter { WorkoutStats.localDate(it.startedAtMs) in days }.sumOf { it.distanceM } / 1000,
-                waterGoalDays = days.count { WaterStats.totalOn(water, it) >= water.goalMl },
                 steps = history?.let { h -> days.sumOf { h.on(it) } },
             )
         } else null
         val state = ReminderState(
             settings = rs,
-            waterMl = WaterStats.totalOn(water, today),
-            waterGoalMl = water.goalMl,
             blocks = blocks,
             restToday = timetable.isRest(today),
             steps = history?.on(today),
@@ -151,7 +138,10 @@ object Reminders {
         prefs.edit().putStringSet("sent", sent + due.map { it.key }).apply()
     }
 
-    const val ACTION_ADD_WATER = "com.tsuyoku.notify.ADD_WATER"
+    /** Water reminders were removed (5 Dec): drops their old notification channel, if any. */
+    fun removeOldChannels(context: Context) {
+        runCatching { context.getSystemService(NotificationManager::class.java).deleteNotificationChannel("water-reminders") }
+    }
 }
 
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -161,22 +151,13 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-/** "+${com.tsuyoku.data.Units.water(250)}" on a water reminder: logs a glass and clears the reminder. */
-class ReminderActionReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Reminders.ACTION_ADD_WATER) return
-        context.appContainer.water.addBlocking(250)
-        NotificationManagerCompat.from(context).cancel(ReminderKind.WATER.ordinal + 100)
-    }
-}
-
 /** After a reboot: re-register walk/run detection (Activity Recognition forgets it). Reminders are WorkManager work, which survives. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val s = context.appContainer.settings.value
         if (s.autoDetect) ActivityDetection.register(context)
-        with(s.reminders) { Reminders.schedule(context, water || workouts || stepGoal || streak || weekly) }
+        Reminders.schedule(context, s.reminders.anyOn)
     }
 }
 

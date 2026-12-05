@@ -12,7 +12,7 @@ import kotlinx.serialization.Serializable
 internal fun dist(m: Double): String = "${RunMath.formatKm(m)} ${Units.distUnit}"
 
 /** What a medal shows in its centre. */
-enum class BadgeKind { FIRST, REPS, HOLD, DISTANCE, STREAK, WATER, TIME, SECRET }
+enum class BadgeKind { FIRST, REPS, HOLD, DISTANCE, STREAK, TIME, SECRET }
 
 /** Medal colour: bronze, silver, gold (in the app's own palette). */
 enum class BadgeTier { BRONZE, SILVER, GOLD }
@@ -40,7 +40,6 @@ data class BadgeStatus(val def: BadgeDef, val earnedOn: LocalDate?, val reason: 
 data class BadgeInput(
     val sessions: List<WorkoutSession>,
     val runs: List<SavedRun>,
-    val water: WaterLog,
     val isRest: (LocalDate) -> Boolean = { false },
     val zone: ZoneId = ZoneId.systemDefault(),
     /** Secret badges earned by actions rather than history (e.g. the rare gold lap). */
@@ -79,7 +78,6 @@ object Badges {
         add(BadgeDef("first_run", "First run", "Record a run with GPS.", BadgeKind.FIRST, BadgeTier.BRONZE))
         add(BadgeDef("first_walk", "First walk", "Record a walk with GPS.", BadgeKind.FIRST, BadgeTier.BRONZE))
         add(BadgeDef("first_brisk", "First brisk walk", "Record a brisk walk with GPS.", BadgeKind.FIRST, BadgeTier.BRONZE))
-        add(BadgeDef("first_water", "Goal glass", "Reach your water goal for a day.", BadgeKind.WATER, BadgeTier.BRONZE))
         for ((type, ts) in repTiers) ts.forEachIndexed { i, n ->
             val beta = type in BETA_COUNTERS
             add(BadgeDef("reps_${type.name.lowercase()}_$n", "${"%,d".format(n)} ${type.label.lowercase()}" + if (beta) " (beta)" else "",
@@ -94,7 +92,6 @@ object Badges {
         add(BadgeDef("run_10k", "10 km run", "Run 10 km in one go.", BadgeKind.DISTANCE, BadgeTier.SILVER))
         add(BadgeDef("run_half", "Half marathon", "Run 21.1 km in one go.", BadgeKind.DISTANCE, BadgeTier.GOLD))
         listOf(3, 7, 30).forEachIndexed { i, d -> add(BadgeDef("streak_$d", "$d-day streak", "Be active $d days in a row. Rest days in your timetable don't break it.", BadgeKind.STREAK, tiers[i])) }
-        listOf(3, 7, 30).forEachIndexed { i, d -> add(BadgeDef("water_$d", "Water, $d days", "Reach your water goal $d days in a row.", BadgeKind.WATER, tiers[i])) }
         add(BadgeDef("early_bird", "Early bird", "Start a workout, walk or run before 7 am.", BadgeKind.TIME, BadgeTier.SILVER))
         add(BadgeDef("ghost_beaten", "Ghostbuster", "Race the ghost of a past walk or run, and beat it.", BadgeKind.TIME, BadgeTier.SILVER))
         add(BadgeDef("secret_hundred", "Exactly 100", "Exactly 100 reps of one exercise in a day.", BadgeKind.SECRET, BadgeTier.GOLD, secret = true))
@@ -172,22 +169,6 @@ object Badges {
             }
         }
         for (n in listOf(3, 7, 30)) put("streak_$n", streakOn[n], "$n active days in a row.", longest, n)
-
-        // Water: days the goal was met, in a row.
-        val waterByDay = input.water.entries.groupBy { day(it.atMs) }.mapValues { (_, e) -> e.sumOf { it.ml } }
-        val met = waterByDay.filterValues { it >= input.water.goalMl }.keys.toSortedSet()
-        put("first_water", met.firstOrNull(), met.firstOrNull()?.let { "${Units.water(waterByDay.getValue(it))} on your first goal day." } ?: "", if (met.isEmpty()) 0 else 1, 1)
-        val waterOn = HashMap<Int, LocalDate>()
-        var bestWater = 0
-        var runW = 0
-        var prev: LocalDate? = null
-        for (d in met) {
-            runW = if (prev != null && prev.plusDays(1) == d) runW + 1 else 1
-            bestWater = maxOf(bestWater, runW)
-            listOf(3, 7, 30).filter { it <= runW && it !in waterOn }.forEach { waterOn[it] = d }
-            prev = d
-        }
-        for (n in listOf(3, 7, 30)) put("water_$n", waterOn[n], "Water goal met $n days in a row.", bestWater, n)
 
         // Early bird: started before 7 am (sets and GPS activities).
         val early = (gen.map { it.startedAtMs } + runs.map { it.startedAtMs }).sorted().firstOrNull { java.time.Instant.ofEpochMilli(it).atZone(z).hour < 7 }

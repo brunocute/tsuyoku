@@ -28,7 +28,7 @@
 
     <!--
       Network is used ONLY to download map tiles (MapLibre + OpenFreeMap). Camera frames,
-      workouts, runs and water data never leave the phone.
+      workouts and runs never leave the phone.
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -98,7 +98,6 @@
         </activity-alias>
 
         <receiver android:name=".detect.ActivityTransitionReceiver" android:exported="false" />
-        <receiver android:name=".notify.ReminderActionReceiver" android:exported="false" />
         <receiver android:name=".notify.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -143,18 +142,6 @@
                 android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
                 tools:node="remove" />
         </service>
-
-        <receiver
-            android:name=".widgets.QuickWaterWidgetReceiver"
-            android:exported="false"
-            android:label="Tsuyoku Quick water">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_quick_water_info" />
-        </receiver>
         <receiver
             android:name=".widgets.StepsRingWidgetReceiver"
             android:exported="false"
@@ -242,17 +229,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_dashboard_info" />
-        </receiver>
-        <receiver
-            android:name=".water.WaterWidgetProvider"
-            android:exported="false"
-            android:label="Tsuyoku Water bottle">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/water_widget_info" />
         </receiver>
     </application>
 </manifest>

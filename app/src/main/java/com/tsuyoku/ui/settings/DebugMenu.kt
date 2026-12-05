@@ -40,17 +40,12 @@ import com.tsuyoku.ui.eggs.ConfettiBurst
 import com.tsuyoku.ui.eggs.Eggs
 import com.tsuyoku.ui.eggs.KanjiStamp
 import com.tsuyoku.ui.eggs.MoonRabbit
-import com.tsuyoku.ui.games.BlockStackGame
-import com.tsuyoku.ui.games.TsuyoFlight
-import com.tsuyoku.ui.games.TsuyoFlightGame
-import com.tsuyoku.ui.games.WaitingGames
 import com.tsuyoku.ui.theme.TsuyokuColors
-import com.tsuyoku.water.WaterBottle
 import java.time.LocalDate
 
 /**
  * Item 20, debug builds only (the caller checks BuildConfig.DEBUG): triggers every Tsuyo act, the
- * gold lap, each easter egg, badge show and mini game, and runs the trainer on MOCK people.
+ * gold lap, each easter egg and the badge show, and runs the trainer on MOCK people.
  * Previews change no records, badges or backup (the overdrive and retro switches are the eggs'
  * own on/off settings).
  */
@@ -89,19 +84,15 @@ fun DebugMenu() {
 
         // Easter eggs (design/EGGS.md).
         row("Kanji stamp" to { open = "stamp" }, "Confetti 777" to { open = "confetti" })
-        row("Moon rabbit" to { open = "rabbit" }, "Fish + gold cap" to { open = "fish" })
+        row("Moon rabbit" to { open = "rabbit" })
         row("Overdrive: ${if (Eggs.overdrive) "on" else "off"}" to { Eggs.toggleOverdrive() }, "Retro card: ${if (Eggs.retro) "on" else "off"}" to { Eggs.unlockRetro() })
-        note("Also: 11:11 wish on the Home clock, swipe up up down down on Home, 7 taps on the logo, 5 on the version line, 7 on a share card's label.")
+        note("Also: 11:11 wish on the Home clock, 7 taps on the logo, 5 on the version line, 7 on a share card's label.")
 
         // Badge show.
         row("Badge show" to {
             val defs = Badges.all.filter { !it.secret }.shuffled().take(3) + Badges.all.first { it.id == com.tsuyoku.ui.components.GoldTsuyo.BADGE }
             BadgeShow.play(BadgeShow.Request(defs.map { Celebration(it.name, "Preview: ${it.about}", it.kind, it.tier, it.id) }, preview = true))
         })
-
-        // Mini games.
-        row("Flight: tap" to { open = "flight" }, "Flight: rep" to { open = "rep" })
-        row("Block stack" to { open = "blocks" }, "While AI writes" to { open = "waiting" })
 
         // Trainer on mock people.
         row("Trainer: MOCK people" to { open = "mock" })
@@ -113,25 +104,6 @@ fun DebugMenu() {
         "stamp" -> KanjiStamp(onDone = close)
         "rabbit" -> MoonRabbit(onDone = close)
         "confetti" -> Box(Modifier.fillMaxSize()) { ConfettiBurst(Modifier.fillMaxSize(), onDone = close) }
-        "fish" -> TsuDialog("Fish and gold cap", onDismiss = close) {
-            Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
-                WaterBottle(0.6f, "Preview bottle with fish and gold cap", Modifier.height(280.dp), fish = true, goldCap = true)
-            }
-        }
-        "flight", "rep", "blocks" -> TsuDialog(title = if (open == "blocks") "Block stack" else "Tsuyo Flight", onDismiss = close) {
-            val m = Modifier.fillMaxWidth().height(380.dp).clip(Corners.Card).background(TsuyokuColors.Ink)
-            when (open) {
-                "flight" -> TsuyoFlightGame(TsuyoFlight.Mode.TAP, m)
-                "rep" -> {
-                    // Rep mode without the camera: a slider stands in for how deep the rep is.
-                    var depth by remember { mutableStateOf(0f) }
-                    TsuyoFlightGame(TsuyoFlight.Mode.REP, m, repHeight = depth, caption = "Slider = rep depth (preview)")
-                    androidx.compose.material3.Slider(depth, { depth = it }, Modifier.fillMaxWidth())
-                }
-                else -> BlockStackGame(m.padding(12.dp))
-            }
-        }
-        "waiting" -> TsuDialog("While the AI writes", onDismiss = close) { WaitingGames("Preview: the AI isn't really writing.") }
         "mock" -> TsuDialog("Trainer: MOCK people", onDismiss = close) {
             val today = LocalDate.now()
             Column(Modifier.fillMaxWidth().height(460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {

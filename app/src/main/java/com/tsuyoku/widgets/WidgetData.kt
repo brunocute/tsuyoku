@@ -9,7 +9,6 @@ import com.tsuyoku.data.plan
 import com.tsuyoku.data.ExerciseType
 import com.tsuyoku.data.Goals
 import com.tsuyoku.data.plans
-import com.tsuyoku.data.WaterStats
 import com.tsuyoku.data.WeatherParse
 import com.tsuyoku.data.WorkoutStats
 import java.time.LocalDate
@@ -17,8 +16,6 @@ import java.time.LocalTime
 
 /** Everything the widgets show, read from the app's own saved data (never sample data). */
 data class WidgetData(
-    val waterMl: Int,
-    val waterGoal: Int,
     val favourite: ExerciseType,
     val favReps: Int,
     val favGoal: Int,
@@ -45,7 +42,6 @@ data class WidgetData(
     /** Today's next unfinished timetable block, if any. */
     val nextBlock: String? = null,
 ) {
-    val waterFraction: Float get() = (waterMl.toFloat() / waterGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
     val stepFraction: Float get() = ((steps ?: 0).toFloat() / stepGoal.coerceAtLeast(1)).coerceIn(0f, 1f)
     val favFraction: Float get() = if (favGoal <= 0) 0f else (favReps.toFloat() / favGoal).coerceIn(0f, 1f)
     /** "12/40" when planned today, else just "12". */
@@ -56,7 +52,6 @@ data class WidgetData(
             val c = context.appContainer
             val today = LocalDate.now()
             val s = c.settings.value
-            val water = c.water.log.value
             val sessions = c.workouts.log.value.sessions
             val runs = c.runs.log.value.runs
             val fav = s.favourites.firstOrNull() ?: ExerciseType.PUSH_UP
@@ -65,7 +60,6 @@ data class WidgetData(
             val timetable = s.plan
             val progress = DayProgressData(
                 day = today, sessions = sessions, runs = runs,
-                waterMl = WaterStats.totalOn(water, today), waterGoalMl = water.goalMl,
                 steps = history?.on(today), stepGoal = s.stepGoal,
                 goalFor = { Goals.daily(it, s, null, today) },
             )
@@ -76,8 +70,6 @@ data class WidgetData(
             val placeNow = weather?.localNow()
             val astro = weather?.astro(placeNow?.toLocalDate() ?: today)
             return WidgetData(
-                waterMl = WaterStats.totalOn(water, today),
-                waterGoal = water.goalMl,
                 favourite = fav,
                 favReps = WorkoutStats.repsOn(sessions, fav, today),
                 // Item 17: 0 (no goal shown) unless the favourite is planned today.

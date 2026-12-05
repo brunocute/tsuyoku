@@ -119,7 +119,6 @@ private fun DrawScope.glyph(kind: BadgeKind, c: Color, logo: Path) {
             moveTo(50f, 56f); cubicTo(62f, 66f, 64f, 76f, 58f, 84f); cubicTo(54f, 89f, 46f, 89f, 42f, 84f)
             cubicTo(37f, 77f, 41f, 70f, 46f, 66f); cubicTo(46f, 72f, 49f, 74f, 51f, 73f); cubicTo(53f, 68f, 52f, 62f, 50f, 56f)
         }, c, 3.2f)
-        BadgeKind.WATER -> line(Path().apply { moveTo(50f, 56f); cubicTo(50f, 56f, 39f, 69f, 39f, 76f); cubicTo(39f, 92f, 61f, 92f, 61f, 76f); cubicTo(61f, 69f, 50f, 56f, 50f, 56f) }, c, 3.4f)
         BadgeKind.TIME -> { // the sun on the horizon
             line(Path().apply { moveTo(36f, 82f); lineTo(64f, 82f) }, c, 3.4f)
             line(Path().apply { moveTo(41f, 82f); cubicTo(41f, 70f, 59f, 70f, 59f, 82f) }, c, 3.4f)

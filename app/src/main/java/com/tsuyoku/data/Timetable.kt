@@ -1,5 +1,6 @@
 package com.tsuyoku.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -11,13 +12,14 @@ enum class ItemKind(val label: String) {
     WALK("Walk"),
     BRISK_WALK("Brisk walk"),
     RUN("Run"),
+    /** Water tracking was removed (5 Dec). Kept only so older saved timetables still load; never shown or counted. */
     WATER("Water"),
     STEPS("Steps"),
 }
 
 /**
  * One activity in a block, with an optional target: reps or seconds for an exercise (its own
- * measure), metres for a walk, brisk walk or run, ml for water, steps for steps. No target means
+ * measure), metres for a walk, brisk walk or run, steps for steps. No target means
  * the usual daily goal (or, for walks and runs, "do one").
  */
 @Serializable
@@ -34,17 +36,17 @@ data class BlockItem(
         ItemKind.WALK -> ActivityKind.WALK.route
         ItemKind.BRISK_WALK -> ActivityKind.BRISK_WALK.route
         ItemKind.RUN -> ActivityKind.RUN.route
-        ItemKind.WATER -> "tab/WATER"
+        ItemKind.WATER -> "home"
         ItemKind.STEPS -> "tab/STEPS"
     }
 
-    /** "50 reps", "3 km", "2,000 ml"; null with no target. */
+    /** "50 reps", "3 km", "8,000 steps"; null with no target. */
     fun targetText(): String? {
         val t = target ?: return null
         return when (kind) {
             ItemKind.EXERCISE -> "$t ${exercise?.measure?.short ?: "reps"}"
             ItemKind.WALK, ItemKind.BRISK_WALK, ItemKind.RUN -> "${formatKm(t)} ${Units.distUnit}"
-            ItemKind.WATER -> Units.water(t)
+            ItemKind.WATER -> null
             ItemKind.STEPS -> "%,d steps".format(t)
         }
     }
@@ -65,7 +67,8 @@ enum class BlockSet { A, B }
 @Serializable
 data class TimetableBlock(
     val id: String,
-    val items: List<BlockItem>,
+    /** Everything saved in the block, including old water items (kept so nothing saved is lost). */
+    @SerialName("items") val saved: List<BlockItem>,
     /** Start in minutes after midnight; null for "any time". */
     val minuteOfDay: Int? = null,
     val minutes: Int = 30,
@@ -74,7 +77,13 @@ data class TimetableBlock(
     /** Daily mode, alternate repeat. */
     val set: BlockSet = BlockSet.A,
 ) {
+    /** What the block holds today: everything but old water items. */
+    val items: List<BlockItem> get() = saved.filter { it.kind != ItemKind.WATER }
+    /** Only old water items: hidden everywhere. */
+    val hidden: Boolean get() = saved.isNotEmpty() && items.isEmpty()
     val title: String get() = items.joinToString(" + ") { it.label }.ifEmpty { "Empty block" }
+    /** The block with [shown] as its items; old water items stay saved. */
+    fun withItems(shown: List<BlockItem>): TimetableBlock = copy(saved = shown + saved.filter { it.kind == ItemKind.WATER })
 }
 
 @Serializable
@@ -129,12 +138,15 @@ data class Timetable(
     }
 
     /** Blocks the pattern puts on [date], skipped or not. */
+    /** Blocks that show (old water-only blocks stay saved but hidden). */
+    val shownBlocks: List<TimetableBlock> get() = blocks.filterNot { it.hidden }
+
     fun scheduledOn(date: LocalDate): List<TimetableBlock> = when (mode) {
-        TimetableMode.WEEKLY -> blocks.filter { date.dayOfWeek.value in it.weekdays }
+        TimetableMode.WEEKLY -> shownBlocks.filter { date.dayOfWeek.value in it.weekdays }
         TimetableMode.DAILY -> when (repeat) {
-            DailyRepeat.EVERY_DAY -> blocks
-            DailyRepeat.ALTERNATE -> setOn(date).let { s -> blocks.filter { it.set == s } }
-            DailyRepeat.EVERY_2_DAYS -> if (parity(date) == 0L) blocks else emptyList()
+            DailyRepeat.EVERY_DAY -> shownBlocks
+            DailyRepeat.ALTERNATE -> setOn(date).let { s -> shownBlocks.filter { it.set == s } }
+            DailyRepeat.EVERY_2_DAYS -> if (parity(date) == 0L) shownBlocks else emptyList()
         }
     }
 
@@ -148,7 +160,7 @@ data class Timetable(
     fun setOn(date: LocalDate): BlockSet = if (parity(date) == 0L) BlockSet.A else BlockSet.B
 
     fun dayKind(date: LocalDate): DayKind = when {
-        blocks.isEmpty() -> DayKind.NONE
+        shownBlocks.isEmpty() -> DayKind.NONE
         scheduledOn(date).isEmpty() -> DayKind.REST
         blocksOn(date).isEmpty() -> DayKind.SKIPPED
         else -> DayKind.TRAINING
@@ -171,7 +183,7 @@ data class Timetable(
             repeat = DailyRepeat.EVERY_DAY,
             blocks = SlotActivity.entries.mapNotNull { a ->
                 val at = slots[a] ?: return@mapNotNull null
-                TimetableBlock(id = "slot-${a.name}", items = listOf(a.item), minuteOfDay = at, minutes = a.minutes)
+                TimetableBlock(id = "slot-${a.name}", saved = listOf(a.item), minuteOfDay = at, minutes = a.minutes)
             },
         )
 
@@ -210,8 +222,6 @@ data class DayProgressData(
     val day: LocalDate,
     val sessions: List<WorkoutSession>,
     val runs: List<SavedRun>,
-    val waterMl: Int,
-    val waterGoalMl: Int,
     val steps: Int?,
     val stepGoal: Int,
     /** Daily goal for an exercise when the item has no target. */
@@ -237,7 +247,7 @@ object TimetableProgress {
             } else gps(ActivityKind.WALK, null)
             ItemKind.BRISK_WALK -> gps(ActivityKind.BRISK_WALK, ExerciseType.BRISK_WALK)
             ItemKind.RUN -> gps(ActivityKind.RUN, ExerciseType.RUNNING)
-            ItemKind.WATER -> frac(d.waterMl, item.target ?: d.waterGoalMl)
+            ItemKind.WATER -> 1f // never reached: water items are filtered out of blocks
             ItemKind.STEPS -> frac(d.steps ?: 0, item.target ?: d.stepGoal)
         }
     }

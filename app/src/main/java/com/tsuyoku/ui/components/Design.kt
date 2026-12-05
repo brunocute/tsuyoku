@@ -266,7 +266,7 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.tsuyoPerch().fillMaxWidth().glass(shape).padding(padding),
+        modifier.fillMaxWidth().glass(shape).padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
     )
@@ -302,7 +302,7 @@ fun PrimaryButton(
     PressHaptic(interaction)
     val alpha by animateFloatAsState(if (enabled) 1f else 0.5f, tween(300), label = "primaryAlpha")
     Box(
-        modifier.tsuyoPerch()
+        modifier
             .fillMaxWidth()
             .height(height)
             .pressScale(interaction)
@@ -332,7 +332,7 @@ fun SecondaryButton(
     val interaction = remember { MutableInteractionSource() }
     PressHaptic(interaction)
     Row(
-        modifier.tsuyoPerch()
+        modifier
             .heightIn(min = max(height.value, 44f).dp)
             .height(height)
             .pressScale(interaction)
@@ -365,7 +365,7 @@ enum class ChartRange(val short: String, val label: String) {
 fun RangeToggle(selected: ChartRange, onSelect: (ChartRange) -> Unit, modifier: Modifier = Modifier) {
     val index = ChartRange.entries.indexOf(selected)
     val x by animateDpAsState(44.dp * index, tsuSpring(), label = "segment")
-    Box(modifier.tsuyoPerch().glass(Corners.Toggle).padding(2.dp)) {
+    Box(modifier.glass(Corners.Toggle).padding(2.dp)) {
         Box(Modifier.offset(x = x).size(44.dp, 42.dp).background(TsuyokuColors.White, Corners.ToggleItem))
         Row {
             for (range in ChartRange.entries) {
