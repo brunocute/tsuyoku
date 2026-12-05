@@ -644,7 +644,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
 
 /**
  * One evenly sized segment per rep of the set (10 reps: 10 segments, 5 lit after 5 reps), with
- * equal gaps. Long timed sets (over 40) use 40 segments lit in proportion. When the target
+ * equal gaps, rounded like the design when there are 16 or fewer. Long timed sets (over 40) use 40 segments lit in proportion. When the target
  * changes (+2, +10 s, I'm done) the segments slide apart and the new ones grow in smoothly.
  */
 @Composable
@@ -658,8 +658,14 @@ private fun SegmentRing(done: Int, target: Int, modifier: Modifier) {
         val r = size.minDimension / 2 - sw
         val count = nAnim.coerceAtLeast(1f)
         val step = 360f / count
-        // The same gap in dp whatever the count; one full circle when there is only one segment.
-        val gap = if (count <= 1f) 0f else (5.dp.toPx() / (2 * PI.toFloat() * r) * 360f).coerceAtMost(step * 0.5f)
+        // Soft pills with round ends, as in Camera.dc.html: the drawn gap leaves room for both caps
+        // plus a visible 4.5 degree break (12 reps: about the design's 13 degrees). When the pills
+        // would get too short (about 30+ segments), flat ends and a 3 degree break instead.
+        // One full circle when there is only one segment.
+        val capDeg = (sw / 2) / r * 180f / PI.toFloat()
+        val roundGap = 2 * capDeg + 4.5f
+        val round = step - roundGap >= capDeg * 0.5f
+        val gap = if (count <= 1f) 0f else if (round) roundGap else 3f.coerceAtMost(step * 0.5f)
         val whole = kotlin.math.floor(count).toInt()
         val part = count - whole
         for (i in 0 until whole + if (part > 0.01f) 1 else 0) {
@@ -667,7 +673,7 @@ private fun SegmentRing(done: Int, target: Int, modifier: Modifier) {
             if (sweep <= 0f) continue
             drawArc(
                 if (i < lit) TsuyokuColors.Lime else Color.White.copy(alpha = 0.18f), -90f + i * step + gap / 2, sweep, false,
-                Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(sw, cap = StrokeCap.Butt),
+                Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(sw, cap = if (round && count > 1f) StrokeCap.Round else StrokeCap.Butt),
             )
         }
     }

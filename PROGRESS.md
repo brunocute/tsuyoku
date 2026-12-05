@@ -179,6 +179,11 @@
   Built, not verified: the walk/run card (no walk or run on the emulator, and fake data is only
   allowed in the debug menu, item 20). On the emulator the sky shows the weather place's sun
   (California) against the emulator's own clock; on a phone the two agree.
+- [x] Rep ring breaks (asked for on 5 Dec): back to soft round-ended pills like Camera.dc.html.
+  The drawn gap leaves room for both round caps plus a visible 4.5 degree break (12 reps: about
+  the design's 13 degrees), the same look at 17 or 25 reps; flat ends only past about 30
+  segments. Checked by drawing the same maths for 5, 12, 17 and 25 reps; built, not verified on
+  the emulator's camera screen (its camera never finds a person, so the ring isn't reached).
 - [ ] 10. Item 11: ghost race
 - [ ] 11. Item 13: live weather sky
 - [ ] 12. Item 14: mini games
