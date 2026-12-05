@@ -89,7 +89,7 @@ fun WaveSlider(
         if (v != current) { change(v); Haptics.tick(view) }
     }
     Canvas(
-        modifier.fillMaxWidth().height(72.dp)
+        modifier.tsuyoPerch().fillMaxWidth().height(72.dp)
             .graphicsLayer { translationX = shake.value * density }
             // Finger down / up, watched without consuming anything (taps and drags still work).
             .pointerInput(Unit) {

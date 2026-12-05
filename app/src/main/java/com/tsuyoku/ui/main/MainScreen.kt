@@ -88,6 +88,8 @@ fun MainScreen(
     val navRise = remember { Animatable(if (reduce) 0f else 1f) }
     LaunchedEffect(Unit) { if (!reduce) navRise.animateTo(0f, com.tsuyoku.ui.theme.tsuSpring()) }
 
+    val perchHost = remember(view) { com.tsuyoku.ui.components.PerchHost(view) }
+    androidx.compose.runtime.CompositionLocalProvider(com.tsuyoku.ui.components.LocalPerchHost provides perchHost) {
     Box(Modifier.fillMaxSize().appBackground()) {
         HorizontalPager(
             state = pager,
@@ -116,7 +118,7 @@ fun MainScreen(
             }
         }
         // Tsuyo roams the other tabs; Home has its own by the sky dial.
-        com.tsuyoku.ui.components.RoamingTsuyo(page = pager.settledPage, hidden = pager.currentPage == AppTab.HOME.ordinal || navRise.value > 0.5f)
+        com.tsuyoku.ui.components.RoamingTsuyo(page = pager.settledPage, hidden = pager.currentPage == AppTab.HOME.ordinal || navRise.value > 0.5f || pager.isScrollInProgress, perches = perchHost)
         TabBar(
             position = { pager.currentPage + pager.currentPageOffsetFraction },
             onSelect = { select(it, haptic = true) },
@@ -129,5 +131,6 @@ fun MainScreen(
                     alpha = 1f - navRise.value
                 },
         )
+    }
     }
 }

@@ -300,7 +300,7 @@ fun TsuHeader(
 @Composable
 fun HeaderChip(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Box(
-        modifier
+        modifier.tsuyoPerch()
             .height(if (onClick != null) 44.dp else 36.dp)
             .padding(vertical = if (onClick != null) 4.dp else 0.dp)
             .glass(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))

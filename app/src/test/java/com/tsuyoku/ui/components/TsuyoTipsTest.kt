@@ -13,9 +13,24 @@ class TsuyoTipsTest {
     @Test fun usefulLinesInTurn() {
         val l = TsuyoTips.lines(s(), ml)
         assertEquals("Push-ups: 10 of 50 today. 40 to go, in any sets you like.", l[0])
-        assertEquals("Water: 500 ml of 2000 ml. A glass now helps.", l[1])
-        assertEquals("Day 3 of your streak.", l[2])
-        assertEquals(l[0], TsuyoTips.line(s(), l.size, ml))
+        assertEquals("Water: 500 ml of 2000 ml.", l[1])
+        // 14:00 to 22:00 is 8 hours for 1500 ml.
+        assertEquals("About 188 ml an hour gets you there by 10 PM.", l[2])
+        assertTrue(l.contains("Day 3 of your streak."))
+        assertEquals(l[0], TsuyoTips.tip(s(), l.size, ml).text)
+        assertEquals(TsuyoTipAction.ADD_WATER, TsuyoTips.tips(s(), ml)[1].action)
+    }
+
+    @Test fun manyUsefulLinesEvenOnAQuietDay() {
+        val quiet = TsuyoStatus(0, 2000, 0, 0, "Push-ups", 0, false, 14, formTip = TsuyoTips.form(com.tsuyoku.data.ExerciseType.PUSH_UP))
+        val l = TsuyoTips.lines(quiet, ml)
+        assertTrue("got ${l.size}: $l", l.size >= 6)
+        assertEquals("No push-ups planned today. Any you do still count.", l[0])
+        val busy = quiet.copy(nextBlock = "Run" to "6:00 PM", bestSet = 30, weekSets = 4, weekReps = 80)
+        val b = TsuyoTips.lines(busy, ml)
+        assertTrue(b.contains("Next today: Run at 6:00 PM."))
+        assertTrue(b.contains("This week: 4 sets, 80 reps of push-ups."))
+        assertTrue(b.contains("Your best push-ups set: 30 reps."))
     }
 
     @Test fun neverGuilty() {

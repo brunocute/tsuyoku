@@ -1,5 +1,7 @@
 package com.tsuyoku.water
 
+import com.tsuyoku.ui.components.tsuyoPerch
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -143,7 +145,7 @@ fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier 
         measurer.measure("TSUYOKU", TextStyle(fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 4.sp, color = Color.White))
     }
 
-    Canvas(modifier.aspectRatio(VIEW_W / VIEW_H).semantics { this.contentDescription = contentDescription }) {
+    Canvas(modifier.tsuyoPerch(center = true).aspectRatio(VIEW_W / VIEW_H).semantics { this.contentDescription = contentDescription }) {
         val s = size.width / VIEW_W
         withTransform({ scale(s, s, pivot = Offset.Zero) }) {
             val t = nowMs.toFloat()
