@@ -357,8 +357,25 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         _state.update { it.copy(frame = null) }
     }
 
+    /**
+     * Part 2, Tsuyo Flight rep mode: reps steer the game and nothing is saved (no set, no bests,
+     * no badges). Switching either way starts from 0 with the start position checked again.
+     */
+    @Volatile var practice = false
+        private set
+
+    fun setPractice(on: Boolean) = onTracker {
+        practice = on
+        setFrames.clear(); setCounts.clear()
+        setClock.finish(type, 0, null, System.currentTimeMillis(), strictness) // drop the set's start time
+        resetCount()
+        tracker.resetTracking()
+        _state.update { it.copy(update = null) }
+    }
+
     // Runs on analysisExecutor. Returns the number of reps saved.
     private fun saveCurrentSet(recording: String? = null): Int {
+        if (practice) return 0
         val reps = tracker.count
         val frames = ArrayList(setFrames); val counts = ArrayList(setCounts)
         setFrames.clear(); setCounts.clear()

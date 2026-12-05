@@ -343,15 +343,17 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                     MapChip(text = "Re-center", description = "Re-center on my position") { recenter() }
                 }
             }
-            // Item 14: bubble pop while GPS finds you before a walk or run. Gone the moment a fix
-            // arrives, and never while recording.
+            // Part 2: Tsuyo Flight while GPS finds you before a walk or run. It closes smoothly the
+            // moment a fix arrives, and never shows while recording.
             AnimatedVisibility(
                 visible = !active && selectedRun == null && hasLocation && locationOn && screenFix == null,
                 enter = fadeIn(tween(500)), exit = fadeOut(tween(450)) + androidx.compose.animation.scaleOut(targetScale = 0.96f),
                 modifier = Modifier.fillMaxSize().padding(bottom = peek - 24.dp),
             ) {
-                com.tsuyoku.ui.games.BubblePop(
-                    Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                com.tsuyoku.ui.games.TsuyoFlightGame(
+                    com.tsuyoku.ui.games.TsuyoFlight.Mode.TAP,
+                    caption = "Tap to fly Tsuyo while GPS finds you",
+                    modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                         .background(TsuyokuColors.Ink.copy(alpha = 0.82f))
                 )
             }

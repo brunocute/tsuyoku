@@ -5,33 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Item 14: the rules of both mini games. */
+/** Item 14: the rules of block stack (bubble pop was replaced by Tsuyo Flight, see TsuyoFlightTest). */
 class MiniGamesTest {
-    @Test fun bubblesRiseSlowlyAndKeepComing() {
-        val g = BubbleGame(height = 1.6f, seed = 3)
-        val first = g.bubbles.first()
-        val y0 = first.y
-        repeat(60) { g.step(1 / 60f) }
-        val moved = y0 - first.y
-        assertTrue("moved $moved in 1 s", moved > 0.03f && moved < 0.25f) // slow: several seconds to cross
-        repeat(60 * 30) { g.step(1 / 60f) }
-        assertTrue(g.bubbles.isNotEmpty())
-        assertTrue(g.bubbles.size <= 9)
-    }
-
-    @Test fun tappingABubblePopsItAndMissingDoesNot() {
-        val g = BubbleGame(height = 1.6f, seed = 5)
-        val b = g.bubbles.last()
-        assertTrue(g.tap(g.xOf(b), b.y))
-        assertEquals(1, g.popped)
-        assertFalse(g.bubbles.contains(b))
-        assertEquals(1, g.pops.size)
-        assertFalse(g.tap(-5f, -5f))
-        assertEquals(1, g.popped)
-        repeat(60) { g.step(1 / 60f) }
-        assertTrue(g.pops.isEmpty()) // the burst fades out
-    }
-
     @Test fun overhangIsCutOff() {
         val s = BlockStack(seed = 1)
         s.place(0.3f) // tower top is 0.2..0.8; block 0.3..0.9

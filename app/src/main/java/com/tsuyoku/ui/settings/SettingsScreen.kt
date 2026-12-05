@@ -377,13 +377,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 // Item 14: try both mini games without waiting for GPS or a break.
                 var gamePreview by remember { mutableStateOf<Int?>(null) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("Bubble pop", onClick = { gamePreview = 0 }, modifier = Modifier.weight(1f), height = 48.dp)
+                    SecondaryButton("Tsuyo Flight", onClick = { gamePreview = 0 }, modifier = Modifier.weight(1f), height = 48.dp)
                     SecondaryButton("Block stack", onClick = { gamePreview = 1 }, modifier = Modifier.weight(1f), height = 48.dp)
                 }
                 gamePreview?.let { g ->
-                    com.tsuyoku.ui.components.TsuDialog(title = if (g == 0) "Bubble pop" else "Block stack", onDismiss = { gamePreview = null }) {
+                    com.tsuyoku.ui.components.TsuDialog(title = if (g == 0) "Tsuyo Flight" else "Block stack", onDismiss = { gamePreview = null }) {
                         val m = Modifier.fillMaxWidth().height(380.dp).clip(Corners.Card).background(TsuyokuColors.Ink)
-                        if (g == 0) com.tsuyoku.ui.games.BubblePop(m) else com.tsuyoku.ui.games.BlockStackGame(m.padding(12.dp))
+                        if (g == 0) com.tsuyoku.ui.games.TsuyoFlightGame(com.tsuyoku.ui.games.TsuyoFlight.Mode.TAP, m) else com.tsuyoku.ui.games.BlockStackGame(m.padding(12.dp))
                     }
                 }
             }

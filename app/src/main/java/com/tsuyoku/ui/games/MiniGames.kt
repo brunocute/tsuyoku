@@ -40,57 +40,6 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Item 14, bubble pop: slow bubbles rise in the water colours; tap one to pop it. All in a unit
- * box (x 0..1 across, y 0..[height] down, in widths), so it's the same game on any screen.
- */
-class BubbleGame(height: Float, seed: Int = 1) {
-    /** The play area's height in widths; follows the screen (set before each frame). */
-    var height: Float = height
-    class Bubble(val id: Int, var x: Float, var y: Float, val r: Float, val speed: Float, val phase: Float)
-    class Pop(val x: Float, val y: Float, val r: Float, var age: Float = 0f)
-
-    private val rnd = Random(seed)
-    private var nextId = 0
-    private var untilSpawn = 0f
-    val bubbles = mutableListOf<Bubble>()
-    val pops = mutableListOf<Pop>()
-    var popped = 0
-        private set
-    var time = 0f
-        private set
-
-    init { repeat(5) { spawn(y = height * (0.35f + 0.6f * rnd.nextFloat())) } }
-
-    private fun spawn(y: Float = height + 0.12f) {
-        val r = 0.045f + rnd.nextFloat() * 0.06f
-        // Bigger bubbles rise a little slower; all of them slowly (about 10 s to cross).
-        bubbles += Bubble(nextId++, 0.1f + rnd.nextFloat() * 0.8f, y, r, (0.10f + rnd.nextFloat() * 0.06f) * (0.09f / r).coerceIn(0.7f, 1.3f) * height / 1.6f, rnd.nextFloat() * 6.28f)
-    }
-
-    /** Where a bubble is drawn: it sways gently side to side as it rises. */
-    fun xOf(b: Bubble): Float = b.x + sin(time * 0.9f + b.phase) * 0.025f
-
-    fun step(dt: Float) {
-        time += dt
-        bubbles.forEach { it.y -= it.speed * dt }
-        bubbles.removeAll { it.y < -it.r * 2 }
-        pops.forEach { it.age += dt }
-        pops.removeAll { it.age > 0.45f }
-        untilSpawn -= dt
-        if (untilSpawn <= 0f && bubbles.size < 9) { spawn(); untilSpawn = 0.9f + rnd.nextFloat() * 0.9f }
-    }
-
-    /** Pops the front-most bubble under (x, y), with a little slack for fingers. True if one popped. */
-    fun tap(x: Float, y: Float): Boolean {
-        val hit = bubbles.lastOrNull { b -> val dx = xOf(b) - x; val dy = b.y - y; dx * dx + dy * dy <= (b.r + 0.03f) * (b.r + 0.03f) } ?: return false
-        bubbles.remove(hit)
-        pops += Pop(xOf(hit), hit.y, hit.r)
-        popped++
-        return true
-    }
-}
-
-/**
  * Item 14, block stack: a lime block slides to and fro over the tower; tap to drop it. Whatever
  * hangs over the block below is cut off and falls; a near-perfect drop snaps on and keeps its
  * width. Miss completely and the tower starts again. Widths are in units of the play width (0..1).
@@ -175,7 +124,7 @@ class BlockStack(seed: Int = 1) {
  * by itself when the app is in the background (a dialog's own lifecycle can't be trusted here).
  */
 @Composable
-private fun GameLoop(onFrame: (Float) -> Unit) {
+internal fun GameLoop(onFrame: (Float) -> Unit) {
     val frame by androidx.compose.runtime.rememberUpdatedState(onFrame)
     LaunchedEffect(Unit) {
         var last = 0L
@@ -183,54 +132,6 @@ private fun GameLoop(onFrame: (Float) -> Unit) {
             if (last != 0L) frame(((now - last) / 1e9f).coerceAtMost(0.05f))
             last = now
         }
-    }
-}
-
-/**
- * Bubble pop for waiting on GPS (item 14). The caller fades it away as soon as GPS locks; with
- * "remove animations" the bubbles stand still and still pop.
- */
-@Composable
-fun BubblePop(modifier: Modifier = Modifier) {
-    val view = LocalView.current
-    val reduce = rememberReduceMotion()
-    val game = remember { BubbleGame(1.6f, seed = (System.nanoTime() % 1000).toInt()) }
-    var frame by remember { mutableIntStateOf(0) }
-    var popped by remember { mutableIntStateOf(0) }
-    GameLoop { dt -> game.step(if (reduce) 0f else dt); frame++ }
-    Box(modifier.semantics { contentDescription = "Bubble pop while GPS finds you. $popped popped" }) {
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(game) {
-                detectTapGestures { o -> if (game.tap(o.x / size.width, o.y / size.width)) { Haptics.tick(view); popped = game.popped } }
-            },
-        ) {
-            frame // redraw each frame
-            if (size.width > 0) game.height = (size.height / size.width).coerceAtLeast(0.5f)
-            val u = size.width
-            for (b in game.bubbles) {
-                val c = Offset(game.xOf(b) * u, b.y * u)
-                val r = b.r * u
-                drawCircle(Brush.radialGradient(listOf(TsuyokuColors.WaterSurface.copy(alpha = 0.10f), TsuyokuColors.WaterBackWave.copy(alpha = 0.35f)), c, r), r, c)
-                drawCircle(TsuyokuColors.WaterSurface.copy(alpha = 0.55f), r, c, style = Stroke(1.6.dp.toPx()))
-                // A highlight, top left.
-                drawArc(Color.White.copy(alpha = 0.7f), 200f, 50f, false, Offset(c.x - r * 0.62f, c.y - r * 0.62f), Size(r * 1.24f, r * 1.24f), style = Stroke(2.dp.toPx()))
-            }
-            for (p in game.pops) {
-                val f = p.age / 0.45f
-                val c = Offset(p.x * u, p.y * u)
-                drawCircle(TsuyokuColors.WaterSurface.copy(alpha = (1 - f) * 0.8f), p.r * u * (1 + f * 0.8f), c, style = Stroke((1 - f) * 3.dp.toPx() + 0.5f))
-                for (k in 0 until 6) {
-                    val a = k * 1.047f
-                    val d = p.r * u * (1 + f * 1.4f)
-                    drawCircle(TsuyokuColors.WaterSurface.copy(alpha = 1 - f), 2.dp.toPx() * (1 - f), c + Offset(kotlin.math.cos(a) * d, sin(a) * d))
-                }
-            }
-        }
-        Text(
-            if (popped == 0) "Pop some bubbles while GPS finds you" else "$popped popped",
-            style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.Muted,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
-        )
     }
 }
 

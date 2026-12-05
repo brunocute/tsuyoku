@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -222,6 +223,17 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     }
     var fixingCount by remember { mutableStateOf(false) }
     var editingDepth by remember { mutableStateOf(false) }
+    // Part 2: Tsuyo Flight with your reps (nothing saved). [flightNote] says why a game ended.
+    var flying by rememberSaveable { mutableStateOf(false) }
+    var flightStartMs by remember { mutableLongStateOf(0L) }
+    var flightNote by remember { mutableStateOf<String?>(null) }
+    val flightSpec = com.tsuyoku.data.RepDepths.specs[type]
+    val canFly = !state.auto && !seconds && flightSpec?.start != null
+    fun stopFlying(note: String? = null) {
+        flying = false; flightNote = note
+        viewModel.setPractice(false)
+        phase = Phase.SETUP
+    }
     var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
     var debug by rememberSaveable { mutableStateOf(false) }
     var recalibrating by rememberSaveable { mutableStateOf(false) }
@@ -268,7 +280,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
     }
     LaunchedEffect(phase, state.count, perSet) {
-        if (phase == Phase.COUNT && !state.paused && state.count >= perSet) finishSet()
+        if (phase == Phase.COUNT && !flying && !state.paused && state.count >= perSet) finishSet()
     }
     // Break: wall-clock countdown (keeps time with the screen off), 3-2-1 voice and ticks.
     var restLeft by remember { mutableIntStateOf(0) }
@@ -418,6 +430,11 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                             else if (setIndex == 1 && viewModel.canCalibrate && state.usesRange) Text("Redo my range check", color = SoftText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { recalibrating = true; viewModel.startCalibration(); phase = Phase.CALIBRATE }.padding(4.dp))
                             BigButton("$sets × $perSet ${if (seconds) "s" else "reps"} · ${restSec}s break${if (breakEvery > 1) " every $breakEvery" else ""} · Edit") { editingPlan = true }
+                            if (canFly) Text(if (flying) "Stop flying" else "Play Tsuyo Flight with your reps", color = TsuyokuColors.Lime, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                                    if (flying) stopFlying() else { flying = true; flightNote = null; flightStartMs = System.currentTimeMillis(); viewModel.setPractice(true) }
+                                }.padding(6.dp))
+                            flightNote?.let { Text(it, color = SoftText, fontSize = 13.sp, textAlign = TextAlign.Center) }
                             // Change the rep angle right here (same figure and sliders as Settings).
                             if (!state.auto) Text("Depth: ${com.tsuyoku.data.RepDepths.describe(type, state.depth)} · Change", color = SoftText, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { editingDepth = true }.padding(6.dp))
@@ -513,8 +530,36 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             }
         }
 
+        // Part 2: Tsuyo Flight, steered by your rep angle within your own range. Stop is always there;
+        // teen limits end it sooner; nothing here is saved or counts towards bests.
+        if (flying && phase == Phase.COUNT && flightSpec != null) {
+            val start = flightSpec.startAt(state.depth) ?: 160.0
+            val full = settings.ranges[type]?.takeIf { state.usesRange }?.bestDeg ?: flightSpec.targetAt(state.depth) ?: 100.0
+            val angle = update?.gauge?.value
+            val h = angle?.let { com.tsuyoku.ui.games.TsuyoFlight.repHeight(it, start, full) } ?: 0f
+            val teen = profile.isMinor()
+            LaunchedEffect(flying) {
+                while (flying) {
+                    delay(1_000)
+                    if (System.currentTimeMillis() - flightStartMs >= com.tsuyoku.ui.games.FlightLimits.maxSeconds(teen) * 1000L) stopFlying("That's plenty of flying for now. Nothing was saved as a set.")
+                }
+            }
+            LaunchedEffect(state.count) {
+                if (state.count >= com.tsuyoku.ui.games.FlightLimits.maxReps(teen)) stopFlying("${state.count} reps of flying: time for a rest. Nothing was saved as a set.")
+            }
+            com.tsuyoku.ui.games.TsuyoFlightGame(
+                com.tsuyoku.ui.games.TsuyoFlight.Mode.REP, repHeight = h, onStop = { stopFlying() },
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.62f).statusBarsPadding().padding(top = 72.dp, start = 12.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(28.dp)).background(TsuyokuColors.Ink.copy(alpha = 0.78f)),
+            )
+        }
+        if (flying && phase == Phase.SETUP) Text(
+            "Get into your start position to fly", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 80.dp).clip(RoundedCornerShape(20.dp)).background(Glass).padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+
         // Part 1b and 1e: framing warning and the live angle, small, under the top bar while counting.
-        if (phase == Phase.COUNT && cue == null && !state.paused) Column(
+        if (phase == Phase.COUNT && !flying && cue == null && !state.paused) Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(top = 80.dp, start = 18.dp, end = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
