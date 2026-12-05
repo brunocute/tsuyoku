@@ -127,7 +127,8 @@ class ShareCardsTest {
     }
 
     @Test fun tenStylesThreeSizes() {
-        assertEquals(10, ShareStyle.entries.size)
+        assertEquals(10, ShareStyle.shown(retro = false).size)
+        assertEquals(11, ShareStyle.shown(retro = true).size)
         assertEquals(listOf(1920, 1350, 1080), ShareSize.entries.map { it.h })
     }
 }

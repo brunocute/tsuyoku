@@ -311,6 +311,8 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp).graphicsLayer { alpha = seg(clock.floatValue, LINE_TO, LINE_TO + 600) },
             )
         }
+        // Item 18, Lucky 777: a run of exactly 7.77 km gets confetti once the line is drawn.
+        if (com.tsuyoku.ui.eggs.Eggs.lucky777(run.distanceM) && clock.floatValue >= LINE_TO) com.tsuyoku.ui.eggs.ConfettiBurst()
     }
 }
 

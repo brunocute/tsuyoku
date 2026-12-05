@@ -55,6 +55,7 @@ object CoachPrompt {
         Change.DOWN_AFTER_HARD_SET -> "the last set was hard, so it goes down a little"
         Change.EASIER_TIRED -> "the user is tired, so it's easier"
         Change.CAPPED -> "it's at the safe limit"
+        Change.BACK_AFTER_BREAK -> "the user is back after a break, so it's under last time"
     }
 
     // [STYLE] goes in as the model's system instruction; the prompt carries only the facts.

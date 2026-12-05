@@ -35,6 +35,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.tsuyoku.ui.eggs.swipeCode
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -191,6 +195,8 @@ fun HomeScreen(
     val progress by container.progress.state.collectAsStateWithLifecycle()
     val profile by container.profile.state.collectAsStateWithLifecycle()
     var editingProfile by remember { mutableStateOf(false) }
+    var goldLap by remember { mutableStateOf(false) }
+    var secretGame by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val is24 = DateFormat.is24HourFormat(context)
@@ -312,6 +318,7 @@ fun HomeScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .swipeCode { secretGame = true }
             .statusBarsPadding()
             .padding(start = 20.dp, end = 20.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -472,7 +479,19 @@ fun HomeScreen(
                 refreshFailed = weatherFailed,
                 onRefresh = { refreshWeather++ },
                 onPickPlace = { pickingPlace = true },
+                tsuyo = if (settings.tsuyo) com.tsuyoku.ui.components.TsuyoSituation(
+                    hour = minuteNow.hour, date = today, streak = streak, goalsMet = goalsMet,
+                ) else null,
+                onRareTsuyo = {
+                    scope.launch { container.badges.unlockSecret(com.tsuyoku.ui.components.GoldTsuyo.BADGE, System.currentTimeMillis()) }
+                    goldLap = true
+                },
             )
+            if (goldLap) com.tsuyoku.ui.components.GoldLap(onDone = { goldLap = false })
+            // Item 18: swipe up, up, down, down on Home for the secret block game.
+            if (secretGame) com.tsuyoku.ui.components.TsuDialog(title = "Secret: block stack", onDismiss = { secretGame = false }) {
+                com.tsuyoku.ui.games.BlockStackGame(Modifier.fillMaxWidth().height(360.dp))
+            }
 
             // Today's (or the picked day's) overall score, and the three parts.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -631,13 +650,18 @@ private fun WeatherRow(
     refreshFailed: Boolean,
     onRefresh: () -> Unit,
     onPickPlace: () -> Unit,
+    tsuyo: com.tsuyoku.ui.components.TsuyoSituation? = null,
+    onRareTsuyo: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val snapshot = (weather as? WeatherState.Ready)?.snapshot
     Row(Modifier.fillMaxWidth().heightIn(min = 200.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                RollingNumber(formatTime(now.toLocalTime(), is24), MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp), color = TsuyokuColors.White)
+                // Item 18: 11:11, make a wish (the clock turns lime with a tiny star).
+                val wish = com.tsuyoku.ui.eggs.Eggs.wishTime(now.hour, now.minute)
+                RollingNumber(formatTime(now.toLocalTime(), is24), MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp), color = if (wish) TsuyokuColors.Lime else TsuyokuColors.White)
+                if (wish) Text(" ✦", color = TsuyokuColors.Lime, fontSize = 18.sp, modifier = Modifier.semantics { contentDescription = "11:11, make a wish" })
                 if (!is24) Text(" ${ampm(now.toLocalTime())}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 3.dp))
             }
             Text(now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())), style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted, modifier = Modifier.padding(bottom = 6.dp))
@@ -704,7 +728,17 @@ private fun WeatherRow(
                 )
             }
         }
-        SkyDial(now, snapshot, is24, Modifier.size(200.dp))
+        Box {
+            SkyDial(now, snapshot, is24, Modifier.size(200.dp))
+            // Item 16: Tsuyo sits at the dial's foot; tap, hold or drag him.
+            if (tsuyo != null) {
+                val look = SkyLooks.of(snapshot, null)
+                com.tsuyoku.ui.components.InteractiveTsuyo(
+                    tsuyo.copy(weather = look.condition?.name, windy = look.windy, night = tsuyo.hour >= 19 || tsuyo.hour < 6),
+                    Modifier.align(Alignment.BottomStart).offset(x = (-6).dp, y = 6.dp), width = 54.dp, onRare = onRareTsuyo,
+                )
+            }
+        }
     }
 }
 
@@ -744,16 +778,47 @@ private fun SkyDial(deviceNow: LocalDateTime, snapshot: com.tsuyoku.data.Weather
     val enter = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) { if (!reduce) enter.animateTo(1f, tween(1_600, easing = Orbit)) }
     // Item 13: the live weather sky, from real weather only; the moon shows its real phase.
-    val look = SkyLooks.of(snapshot, if (sunrise != null && sunset != null) day else null)
+    // Item 18: drag the sun along its arc to move the sky through a day (springs back on release);
+    // long-press the moon for the moon rabbit.
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    var rabbit by remember { mutableStateOf(false) }
+    val look0 = SkyLooks.of(snapshot, if (sunrise != null && sunset != null) day else null)
+    val look = scrub?.let { look0.copy(night = !SkyMath.isUp(it.toInt())) } ?: look0
     val skyT by rememberSkyClock(look)
     val moonAge = com.tsuyoku.share.Solar.moonAge(System.currentTimeMillis())
     val moonLit = com.tsuyoku.share.Solar.moonLit(System.currentTimeMillis())
-    val sunDeg by animateFloatAsState((sun ?: 0).toFloat(), tween(800), label = "sun")
+    val sunDeg by animateFloatAsState(scrub ?: (sun ?: 0).toFloat(), if (scrub != null) androidx.compose.animation.core.snap() else tween(800), label = "sun")
     val moonDeg by animateFloatAsState((moon ?: 0).toFloat(), tween(800), label = "moon")
     val orbitOffset = (1f - enter.value) * -110f
 
+    if (rabbit) com.tsuyoku.ui.eggs.MoonRabbit(onDone = { rabbit = false })
+    val sunUpNow = sun != null
     Box(
-        modifier.semantics {
+        modifier
+            .pointerInput(sunUpNow) {
+                if (!sunUpNow) return@pointerInput
+                fun angleAt(p: Offset): Float {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    // Dial angles (as body() draws them): 0 at the top, -90 left horizon, 90 right.
+                    val a = Math.toDegrees(kotlin.math.atan2((p.y - c.y).toDouble(), (p.x - c.x).toDouble())).toFloat() + 90f
+                    return if (a > 180f) a - 360f else a
+                }
+                detectDragGestures(
+                    onDragStart = { p -> if ((p - Offset(size.width / 2f, size.height / 2f)).getDistance() > size.width * 0.3f) scrub = angleAt(p) },
+                    onDrag = { c, _ -> if (scrub != null) { c.consume(); scrub = angleAt(c.position) } },
+                    onDragEnd = { scrub = null }, onDragCancel = { scrub = null },
+                )
+            }
+            .pointerInput(moon, moonDeg) {
+                detectTapGestures(onLongPress = { p ->
+                    moon ?: return@detectTapGestures
+                    val r = size.width / 200f * 63f
+                    val rad = Math.toRadians(moonDeg - 90.0)
+                    val at = Offset(size.width / 2f + (r * kotlin.math.cos(rad)).toFloat(), size.height / 2f + (r * kotlin.math.sin(rad)).toFloat())
+                    if ((p - at).getDistance() < size.width * 0.12f) rabbit = true
+                })
+            }
+            .semantics {
             contentDescription = if (sun == null) "Sun and moon dial: no sunrise data yet" else
                 "${look.condition?.label?.let { "$it. " } ?: ""}${if (look.windy) "Windy. " else ""}Sun ${if (SkyMath.isUp(sun)) "above" else "below"} the horizon, moon ${if (moon != null && SkyMath.isUp(moon)) "above" else "below"}. $nextName at ${nextTime?.let { formatTime(it, is24) } ?: "unknown"}"
         },

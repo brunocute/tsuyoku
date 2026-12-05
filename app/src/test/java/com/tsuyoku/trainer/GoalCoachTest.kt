@@ -101,7 +101,7 @@ class GoalCoachTest {
         val today = LocalDate.of(2026, 12, 4)
         val adult = Profile(ageYears = 30, ageSetOnEpochDay = today.toEpochDay())
         val s = AppSettings(favourites = listOf(ExerciseType.SQUAT, pu))
-        val log = GoalLog(goals = listOf(ExerciseGoal(pu, 8, 20)), results = listOf(r(listOf(10, 10, 10), listOf(10, 10, 10))))
+        val log = GoalLog(goals = listOf(ExerciseGoal(pu, 8, 20)), results = listOf(r(listOf(10, 10, 10), listOf(10, 10, 10)).copy(epochDay = today.minusDays(2).toEpochDay())))
         val day = Coach.day(s, adult, emptyList(), today, Feel.NORMAL, log)
         // The goal's exercise comes first and follows the goal plan.
         assertEquals(pu, day.items.first().type)

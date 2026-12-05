@@ -275,7 +275,7 @@ private fun AboutYouPage() {
             }
         }
         RiseIn(1) { UnitOptions() }
-        RiseIn(2) { com.tsuyoku.ui.settings.ProfileFields() }
+        RiseIn(2) { com.tsuyoku.ui.settings.ProfileFields(showAge = false) }
     }
 }
 

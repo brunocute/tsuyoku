@@ -91,30 +91,66 @@ object TsuyoArt {
 fun DrawScope.drawTsuyo(
     mood: TsuyoMood, previous: TsuyoMood? = null, fade: Float = 1f, breath: Float = 0f, blink: Float = 1f,
     lime: Color = TsuyoArt.Lime, limeFar: Color = TsuyoArt.LimeFar, tips: Color = TsuyoArt.Royal, ink: Color = TsuyoArt.Ink,
+    pose: TsuyoPose = TsuyoPose.REST, eyeStyle: TsuyoEyes? = null, drawTail: Boolean = true,
 ) {
     val s = size.width / TsuyoArt.VIEW_W
     withTransform({
         scale(s, s, pivot = Offset.Zero)
         translate(22f + 124f, 0f)
         scale(-1f, 1f, pivot = Offset.Zero)
+        // Item 16: an act's pose (mirrored units, so +dx moves him toward his tail).
+        translate(-pose.dx, pose.dy)
+        rotate(-pose.rot, pivot = Offset(62f, 70f))
+        scale(pose.sx, pose.sy, pivot = Offset(62f, 106f))
     }) {
         // Tail: the logo's loop t, behind (left once mirrored). It doesn't breathe.
-        drawPath(TsuyoPaths.tail, lime, style = Stroke(9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (drawTail) withTransform({ rotate(pose.tail, pivot = Offset(98f, 82f)) }) {
+            drawPath(TsuyoPaths.tail, lime, style = Stroke(9f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
         val sx = 1f + 0.012f * breath
         val sy = 1f - 0.012f * breath
         withTransform({ scale(sx, sy, pivot = Offset(62f, 106f)) }) {
-            drawPath(TsuyoPaths.ears, lime, style = Fill)
-            drawPath(TsuyoPaths.ears, lime, style = Stroke(8f, join = StrokeJoin.Round))
-            drawPath(TsuyoPaths.tips, tips, style = Fill)
-            drawPath(TsuyoPaths.tips, tips, style = Stroke(8f, join = StrokeJoin.Round))
+            // Ears tilt out from their bases (each side the opposite way).
+            withTransform({ rotate(-pose.ear, pivot = Offset(40f, 40f)) }) { ear(0, lime, tips) }
+            withTransform({ rotate(pose.ear, pivot = Offset(84f, 40f)) }) { ear(1, lime, tips) }
             leg(24f, limeFar); leg(37f, lime); leg(68f, limeFar); leg(83f, lime)
             drawRoundRect(lime, Offset(20f, 30f), Size(84f, 62f), CornerRadius(28f))
             // Eyes, shifted toward the face side.
             withTransform({ translate(-11f, 0f) }) {
-                if (previous != null && fade < 1f) eyes(previous, 1f - fade, blink, ink)
-                eyes(mood, if (previous != null) fade else 1f, blink, ink)
+                if (eyeStyle != null) moreEyes(eyeStyle, blink, ink)
+                else {
+                    if (previous != null && fade < 1f) eyes(previous, 1f - fade, blink, ink)
+                    eyes(mood, if (previous != null) fade else 1f, blink, ink)
+                }
             }
         }
+    }
+}
+
+private fun DrawScope.ear(side: Int, lime: Color, tips: Color) {
+    val e = if (side == 0) TsuyoPaths.earL else TsuyoPaths.earR
+    val t = if (side == 0) TsuyoPaths.tipL else TsuyoPaths.tipR
+    drawPath(e, lime, style = Fill); drawPath(e, lime, style = Stroke(8f, join = StrokeJoin.Round))
+    drawPath(t, tips, style = Fill); drawPath(t, tips, style = Stroke(8f, join = StrokeJoin.Round))
+}
+
+/** Item 16's extra eye styles; the four moods map to the original eyes. */
+private fun DrawScope.moreEyes(e: TsuyoEyes, blink: Float, ink: Color) {
+    when (e) {
+        TsuyoEyes.READY -> eyes(TsuyoMood.READY, 1f, blink, ink)
+        TsuyoEyes.FOCUSED -> eyes(TsuyoMood.FOCUSED, 1f, blink, ink)
+        TsuyoEyes.CHEERING -> eyes(TsuyoMood.CHEERING, 1f, blink, ink)
+        TsuyoEyes.RESTING -> eyes(TsuyoMood.RESTING, 1f, blink, ink)
+        TsuyoEyes.WIDE -> { drawCircle(ink, 8f, Offset(47f, 63f)); drawCircle(ink, 8f, Offset(77f, 63f)); drawCircle(Color.White, 2.4f, Offset(49f, 60f)); drawCircle(Color.White, 2.4f, Offset(79f, 60f)) }
+        TsuyoEyes.WINK -> { drawCircle(ink, 6f, Offset(47f, 64f)); drawPath(Path().apply { moveTo(70f, 64f); quadraticTo(77f, 58f, 84f, 64f) }, ink, style = Stroke(4.5f, cap = StrokeCap.Round)) }
+        TsuyoEyes.LOOK_LEFT -> { drawCircle(ink, 6f, Offset(43f, 64f)); drawCircle(ink, 6f, Offset(73f, 64f)) }
+        TsuyoEyes.LOOK_RIGHT -> { drawCircle(ink, 6f, Offset(51f, 64f)); drawCircle(ink, 6f, Offset(81f, 64f)) }
+        TsuyoEyes.LOOK_UP -> { drawCircle(ink, 6f, Offset(47f, 59f)); drawCircle(ink, 6f, Offset(77f, 59f)) }
+        TsuyoEyes.DIZZY -> listOf(47f, 77f).forEach { x ->
+            drawArc(ink, 0f, 300f, false, Offset(x - 6f, 58f), Size(12f, 12f), style = Stroke(3.5f, cap = StrokeCap.Round))
+            drawCircle(ink, 1.6f, Offset(x, 64f))
+        }
+        TsuyoEyes.SQUINT_HAPPY -> drawPath(TsuyoPaths.happy, ink, style = Stroke(6f, cap = StrokeCap.Round))
     }
 }
 
@@ -146,6 +182,10 @@ object TsuyoPaths {
         moveTo(28f, 48f); lineTo(24f, 12f); lineTo(56f, 32f); close()
         moveTo(96f, 48f); lineTo(100f, 12f); lineTo(68f, 32f); close()
     }
+    val earL = Path().apply { moveTo(28f, 48f); lineTo(24f, 12f); lineTo(56f, 32f); close() }
+    val earR = Path().apply { moveTo(96f, 48f); lineTo(100f, 12f); lineTo(68f, 32f); close() }
+    val tipL = Path().apply { moveTo(24f, 12f); lineTo(25f, 23f); lineTo(34f, 18f); close() }
+    val tipR = Path().apply { moveTo(100f, 12f); lineTo(99f, 23f); lineTo(90f, 18f); close() }
     val tips = Path().apply {
         moveTo(24f, 12f); lineTo(25f, 23f); lineTo(34f, 18f); close()
         moveTo(100f, 12f); lineTo(99f, 23f); lineTo(90f, 18f); close()

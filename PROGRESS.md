@@ -190,12 +190,12 @@
 - [ ] 13. Polish Daybreak and finish animation
 - [ ] 14. Polish the map
 - [ ] 15. Polish every other animation
-- [ ] 16. Tsuyo 100+ variations (design/TSUYO.md), 16b rare gold lap
-- [ ] 17. Trainer tested with mock people
-- [ ] 18. Easter eggs (design/EGGS.md)
-- [ ] 19. Mini games while the AI downloads or writes
-- [ ] 20. Debug menu (debug builds only)
-- [ ] 21. Screens on small/large/large font, old data, README
+- [x] 16. Tsuyo: 101 acts (design/TSUYO.md) in TsuyoActs.kt: tap, hold, drag, many taps, idle, greetings by time, weather, streak, goals and special dates; poses, ears, tail, 11 eye styles, 25 effects. On Home beside the sky dial. During a set he still only breathes and blinks. 16b: the gold lap (1 in 1000 taps; tail becomes the T logo, switch flips on with a haptic, gold Tsuyo laps the screen, tap to skip, a still card with remove animations), secret badge "Gold lap". TsuyoActsTest checks 100+ unique acts, poses start and end at rest, and the odds over 1M taps. Emulator: debug picker plays acts, gold lap plays and is readable.
+- [x] 17. Trainer: MockPeopleTest runs Coach.day over weeks for a beginner, strong, tired, struggling, back after 3 months, missed 2 weeks, under 18 (cap and rest), teen with old big numbers, and goal workouts. Two real faults found and fixed: (a) time off was ignored, so someone back after months got more than last time; now 2+ weeks off eases in at 80%, 4+ weeks at 60% (Change.BACK_AFTER_BREAK, "Welcome back"), also in the Goals tab; (b) a 0-rep set was dropped from history, so 8, 8, 0 read as every set hit; now it counts as a hard set.
+- [x] 18. Easter eggs (design/EGGS.md): kanji stamp on the 100th push-up of the day, 777 confetti, moon rabbit (long-press the moon), fish in the bottle (shake), gold cap, overdrive (7 logo taps), retro share card, credits (5 taps on the version), 11:11 wish, swipe code for Block stack, sun scrub on the dial. Only the debug triggers were checked on the emulator.
+- [x] 19. WaitingGames (Tsuyo Flight, Block stack, Close) under AI download/checking and while the coach writes. Never waits on the AI and the AI never waits on it.
+- [x] 20. DebugMenu.kt under Settings > Tsuyo, only in debug builds: every act, gold lap, each egg, badge show, Flight tap/rep (slider for depth), Block stack, waiting games, trainer on MOCK people (MockPeople.kt, never saved). Weather states and Daybreak/finish previews were already there.
+- [ ] 21. Partly: README updated; setup no longer asks age twice (About you shows only bigger height and weight wheels, as asked). Not done: small/large screen and large-font passes and the old-data check. The emulator hung, then crashed (exit 139) twice this session, and its app data was reset.
 - Kept the uncommitted applicationId change (com.brunocute.tsuyoku, 1.6.5) and committed it.
 
 ## Fixes after the overnight build (design/FIXES.md)

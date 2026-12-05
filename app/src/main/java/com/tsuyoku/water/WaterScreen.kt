@@ -113,6 +113,13 @@ fun WaterScreen() {
     // Rolls once to the new total: each place glides in its own time (units fastest).
     val shownTotal = total
     var pourKey by remember { mutableIntStateOf(0) }
+    // Item 18: shake for the bottle fish (stays for the day); golden cap after 7 goal days.
+    var fish by remember { mutableStateOf(com.tsuyoku.ui.eggs.Eggs.fishToday(today)) }
+    com.tsuyoku.ui.eggs.ShakeListener(enabled = !fish && com.tsuyoku.ui.main.LocalTabVisible.current) {
+        com.tsuyoku.ui.eggs.Eggs.addFish(today); fish = true
+        com.tsuyoku.ui.components.Haptics.play(view, com.tsuyoku.ui.components.HapticKind.SUCCESS)
+    }
+    val goldCap = remember(log, today) { com.tsuyoku.ui.eggs.Eggs.goldCap(today) { d -> WaterStats.totalOn(log, d) >= log.goalMl } }
 
     TabFrame("Water", trailing = {
         HeaderChip("$pct% of goal", onClick = { showDetails = true }, modifier = Modifier.semantics { contentDescription = "$pct percent of goal. Goal, today's drinks and history" })
@@ -132,6 +139,7 @@ fun WaterScreen() {
             val receiving = i == bottles - 1
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 WaterBottle(
+                    fish = fish && receiving, goldCap = goldCap,
                     fraction = inBottle / BOTTLE_ML.toFloat(),
                     contentDescription = "Bottle ${i + 1} of $bottles, ${com.tsuyoku.data.Units.water(inBottle)} of ${com.tsuyoku.data.Units.water(BOTTLE_ML)}. $pct percent of your daily goal",
                     pourKey = if (receiving) pourKey else 0,

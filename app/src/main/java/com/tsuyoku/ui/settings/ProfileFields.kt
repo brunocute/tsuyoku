@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  * valid; nothing is filled in for you. Stored only on this phone.
  */
 @Composable
-fun ProfileFields(modifier: Modifier = Modifier) {
+fun ProfileFields(modifier: Modifier = Modifier, showAge: Boolean = true) {
     val context = LocalContext.current
     val repo = context.appContainer.profile
     val profile by repo.state.collectAsStateWithLifecycle()
@@ -46,7 +46,10 @@ fun ProfileFields(modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val today = java.time.LocalDate.now()
-        WheelField("Age", profile.ageOn(today)?.let { "$it years" }) {
+        // Setup asks age on its own first screen, so there it shows only height and weight, bigger.
+        val wheelW = if (showAge) WheelWidth else WheelWidthBig
+        val wheelH = if (showAge) WheelHeight else WheelHeightBig
+        if (showAge) WheelField("Age", profile.ageOn(today)?.let { "$it years" }) {
             WheelPicker(
                 values = Ages, selected = profile.ageOn(today) ?: 30, label = { "$it" }, unit = "years", description = "Age", itemWidth = WheelWidth, height = WheelHeight,
                 onSelect = { a ->
@@ -63,13 +66,13 @@ fun ProfileFields(modifier: Modifier = Modifier) {
         val weights = if (imp) WeightsImp else Weights
         WheelField("Height", profile.heightCm?.let { com.tsuyoku.data.Units.height(it) }) {
             WheelPicker(
-                values = heights, selected = heights.minBy { kotlin.math.abs(it - (profile.heightCm ?: 170)) }, label = { if (imp) com.tsuyoku.data.Units.height(it) else "$it" }, unit = if (imp) "" else "cm", description = "Height", itemWidth = WheelWidth, height = WheelHeight,
+                values = heights, selected = heights.minBy { kotlin.math.abs(it - (profile.heightCm ?: 170)) }, label = { if (imp) com.tsuyoku.data.Units.height(it) else "$it" }, unit = if (imp) "" else "cm", description = "Height", itemWidth = wheelW, height = wheelH,
                 onSelect = { scope.launch { repo.setHeight(it) } },
             )
         }
         WheelField("Weight", profile.weightKg?.let { com.tsuyoku.data.Units.weight(it) }) {
             WheelPicker(
-                values = weights, selected = weights.minBy { kotlin.math.abs(it - (profile.weightKg ?: 70.0)) }, label = { if (imp) com.tsuyoku.data.Units.weight(it).removeSuffix(" lb") else formatKg(it) }, unit = if (imp) "lb" else "kg", description = "Weight", itemWidth = WheelWidth, height = WheelHeight,
+                values = weights, selected = weights.minBy { kotlin.math.abs(it - (profile.weightKg ?: 70.0)) }, label = { if (imp) com.tsuyoku.data.Units.weight(it).removeSuffix(" lb") else formatKg(it) }, unit = if (imp) "lb" else "kg", description = "Weight", itemWidth = wheelW, height = wheelH,
                 onSelect = { scope.launch { repo.setWeight(it) } },
             )
         }
@@ -81,7 +84,7 @@ fun ProfileFields(modifier: Modifier = Modifier) {
                         subtitle = "for the resting energy formula",
                         selected = profile.sex == sex,
                         selectedColor = TsuyokuColors.White,
-                        height = 60,
+                        height = if (showAge) 60 else 76,
                         role = androidx.compose.ui.semantics.Role.RadioButton,
                         onClick = { scope.launch { repo.setSex(sex) } },
                     )
@@ -105,6 +108,9 @@ fun ProfileFields(modifier: Modifier = Modifier) {
 private val WheelWidth = 104.dp
 /** Shorter wheels so all three cards fit the setup page at the same size, no scrolling. */
 private val WheelHeight = 68.dp
+/** Setup's About you page, without the age wheel: room for larger height and weight wheels. */
+private val WheelWidthBig = 120.dp
+private val WheelHeightBig = 104.dp
 private val Ages = (Profile.MIN_AGE..Profile.MAX_AGE).toList()
 private val Heights = (100..230).toList()
 private val HeightsImp = (39..91).map { kotlin.math.round(it * 2.54).toInt() } // 3′3″ to 7′7″

@@ -386,6 +386,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                         if (g == 0) com.tsuyoku.ui.games.TsuyoFlightGame(com.tsuyoku.ui.games.TsuyoFlight.Mode.TAP, m) else com.tsuyoku.ui.games.BlockStackGame(m.padding(12.dp))
                     }
                 }
+                DebugMenu()
             }
 
             Section("Daybreak")
@@ -479,13 +480,23 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 modifier = Modifier.fillMaxWidth(),
             )
             // Version, so anyone reporting a problem can say which build they have.
+            val versionTaps = remember { com.tsuyoku.ui.eggs.TapCounter(5, 3_000) }
+            var credits by remember { mutableStateOf(false) }
             SecondaryButton("Licences", onClick = { onOpenRoute("licences") }, height = 44.dp, modifier = Modifier.padding(top = 12.dp))
             Text(
                 "Tsuyoku ${com.tsuyoku.BuildConfig.VERSION_NAME} (build ${com.tsuyoku.BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.labelSmall,
                 color = TsuyokuColors.Muted,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
+                    if (versionTaps.tap(System.currentTimeMillis())) credits = true
+                },
+            )
+            // Item 18: tap the version 5 times.
+            if (credits) Text(
+                "Made by Arya, with Tsuyo keeping watch. 強く: become stronger, a little each day.",
+                style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Lime, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
     }

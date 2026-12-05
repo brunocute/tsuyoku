@@ -101,6 +101,7 @@ object Badges {
         add(BadgeDef("secret_weekend", "Weekend warrior", "Be active on both days of one weekend.", BadgeKind.SECRET, BadgeTier.SILVER, secret = true))
         add(BadgeDef("secret_new_year", "First of the year", "Be active on 1 January.", BadgeKind.SECRET, BadgeTier.GOLD, secret = true))
         add(BadgeDef("secret_777", "Lucky 777", "A walk or run of exactly 7.77 km.", BadgeKind.SECRET, BadgeTier.GOLD, secret = true))
+        add(BadgeDef("secret_gold_lap", "Gold lap", "Tsuyo's rarest trick: a 1 in 1000 tap.", BadgeKind.SECRET, BadgeTier.GOLD, secret = true))
     }
 
     private val byId = all.associateBy { it.id }

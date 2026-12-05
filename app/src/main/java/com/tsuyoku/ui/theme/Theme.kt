@@ -75,11 +75,13 @@ fun Modifier.appBackground(): Modifier = drawBehind {
     val dy = -cos(a).toFloat()
     val half = (abs(size.width * dx) + abs(size.height * dy)) / 2f
     val c = Offset(size.width / 2f, size.height / 2f)
+    // Item 18, Overdrive (tap the T logo 7 times): a neon night version of the same gradient.
+    val neon = com.tsuyoku.ui.eggs.Eggs.overdrive
     drawRect(
         Brush.linearGradient(
-            0f to TsuyokuColors.GradientTop,
-            0.45f to TsuyokuColors.GradientMid,
-            1f to TsuyokuColors.GradientBottom,
+            0f to if (neon) Color(0xFF0B0322) else TsuyokuColors.GradientTop,
+            0.45f to if (neon) Color(0xFF3A0B7A) else TsuyokuColors.GradientMid,
+            1f to if (neon) Color(0xFF00A6C8) else TsuyokuColors.GradientBottom,
             start = Offset(c.x - dx * half, c.y - dy * half),
             end = Offset(c.x + dx * half, c.y + dy * half),
         ),

@@ -1,5 +1,6 @@
 package com.tsuyoku.share
 
+import com.tsuyoku.ui.components.drawTsuyo
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -74,6 +75,7 @@ internal class CardPainter(
             ShareStyle.TRADING -> trading(card)
             ShareStyle.PHOTO -> photo(card, photo)
             ShareStyle.STICKER -> sticker(card)
+            ShareStyle.RETRO -> retro(card)
         }
     }
 
@@ -599,6 +601,46 @@ internal class CardPainter(
     }
 
     // ---- 10. Transparent sticker ---------------------------------------------------------------
+
+    /**
+     * Item 18, the hidden retro card: drawn small on a 72-pixel-wide grid and scaled up with no
+     * smoothing, so every number, the logo and Tsuyo come out as chunky pixels.
+     */
+    private fun DrawScope.retro(card: ShareCard) {
+        val cols = 72
+        val rows = (cols * size.height / size.width).toInt().coerceAtLeast(1)
+        val img = androidx.compose.ui.graphics.ImageBitmap(cols, rows)
+        val small = androidx.compose.ui.graphics.drawscope.CanvasDrawScope()
+        val d1 = androidx.compose.ui.unit.Density(1f)
+        small.draw(d1, layoutDirection, androidx.compose.ui.graphics.Canvas(img), Size(cols.toFloat(), rows.toFloat())) {
+            // Stepped sky bands, like an old console.
+            val bands = listOf(Color(0xFF12103A), Color(0xFF1C168F), Color(0xFF2A1FC9), Color(0xFF2F27E0), Color(0xFF4A45F5))
+            bands.forEachIndexed { i, c -> drawRect(c, Offset(0f, rows * i / bands.size.toFloat()), Size(cols.toFloat(), rows / bands.size.toFloat() + 1f)) }
+            // Pixel stars.
+            listOf(5 to 4, 18 to 9, 60 to 6, 44 to 3, 66 to 14, 9 to 16).forEach { (x, y) -> drawRect(Color.White, Offset(x.toFloat(), y.toFloat()), Size(1f, 1f)) }
+            // Tsuyo, 30 px wide, on a lime ground line.
+            val tw = 30f
+            withTransform({ translate(cols / 2f - tw / 2f, rows * 0.16f) }) {
+                val old = drawContext.size
+                drawContext.size = Size(tw, tw * com.tsuyoku.ui.components.TsuyoArt.VIEW_H / com.tsuyoku.ui.components.TsuyoArt.VIEW_W)
+                drawTsuyo(com.tsuyoku.ui.components.TsuyoMood.CHEERING)
+                drawContext.size = old
+            }
+            drawRect(CardColors.Lime, Offset(6f, rows * 0.16f + 20f), Size(cols - 12f, 1f))
+            fun line(t: String, y: Float, px: Float, c: Color) {
+                val l = m.measure(t, TextStyle(color = c, fontSize = px.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace), density = d1)
+                val sc = min(1f, (cols - 4f) / l.size.width)
+                withTransform({ translate((cols - l.size.width * sc) / 2f, y); scale(sc, sc, Offset.Zero) }) { drawText(l) }
+            }
+            line(card.hero, rows * 0.42f, 18f, Color.White)
+            line(card.heroUnit.uppercase(), rows * 0.42f + 19f, 7f, CardColors.Lime)
+            line(card.title.uppercase(), rows * 0.42f + 29f, 6f, Color.White)
+            card.stats.take(2).forEachIndexed { i, st -> line("${st.label.uppercase()} ${st.value}", rows * 0.42f + 39f + i * 8f, 5.5f, Color(0xFFD5D6FF)) }
+            line(card.dateLine, rows - 18f, 5f, Color(0xFFD5D6FF))
+            line("TSUYOKU", rows - 10f, 6f, CardColors.Lime)
+        }
+        drawImage(img, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
+    }
 
     private fun DrawScope.sticker(card: ShareCard) {
         // Nothing behind: the PNG keeps its transparency. White with a dark edge reads on any photo.

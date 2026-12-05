@@ -107,7 +107,10 @@ fun GoalsScreen(onStart: (GoalStep) -> Unit) {
     val goals = log.goals
     val shown = goals.firstOrNull { it.type == focus } ?: goals.firstOrNull()
     val step = shown?.let { g ->
-        GoalCoach.plan(g.type, g, log.latest(g.type), Coach.lastDaySets(workouts.sessions, g.type, today), Feel.NORMAL, teen)
+        GoalCoach.afterBreak(
+            GoalCoach.plan(g.type, g, log.latest(g.type), Coach.lastDaySets(workouts.sessions, g.type, today), Feel.NORMAL, teen),
+            Coach.lastTrained(workouts.sessions, log, g.type, today)?.let { today.toEpochDay() - it.toEpochDay() },
+        )
     }
 
     TabFrame("Goals", trailing = {

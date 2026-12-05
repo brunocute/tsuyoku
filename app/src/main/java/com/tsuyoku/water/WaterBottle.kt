@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
+import com.tsuyoku.ui.eggs.drawFish
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -85,7 +86,7 @@ private val WobbleB = listOf(0f to 0f, .40f to -4f, .75f to 3f, 1f to -1f)
  * settles. Animates only while the screen is resumed; still when system animations are off.
  */
 @Composable
-fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier = Modifier, pourKey: Int = 0, active: Boolean = true) {
+fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier = Modifier, pourKey: Int = 0, active: Boolean = true, fish: Boolean = false, goldCap: Boolean = false) {
     val reduce = rememberReduceMotion()
     // Item 9: only the bottle on screen, on the tab on screen, moves or listens to the sensor.
     val onScreen = active && com.tsuyoku.ui.main.LocalTabVisible.current
@@ -165,6 +166,8 @@ fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier 
                     if (reduce) drawWater(surface, t * 0.5f, nowMs, 0f, 0.6f, bubbles = false)
                     else drawWater(surface, t, nowMs, slosh.tilt, 1f + slosh.energy * 2.5f)
                 }
+                // Item 18: the bottle fish (shake the Water tab).
+                if (fish) drawFish(if (reduce) 0f else nowMs / 1000f, surface)
                 // Depth shading at the sides, the light base and the glass highlights.
                 drawRect(Brush.horizontalGradient(
                     0f to Color(0xFF06246B).copy(alpha = .38f), .22f to Color.Transparent, .72f to Color.Transparent,
@@ -188,7 +191,11 @@ fun WaterBottle(fraction: Float, contentDescription: String, modifier: Modifier 
             val lift = capLift(pour)
             translate(lift * 22f, -lift * 44f) {
                 rotate(lift * 18f, pivot = Offset(90f, 29f)) {
-                    drawRoundRect(Brush.horizontalGradient(
+                    // Item 18, golden cap: the water goal 7 days straight.
+                    drawRoundRect(if (goldCap) Brush.horizontalGradient(
+                        0f to Color(0xFF8A6210), .22f to Color(0xFFFFF0B3), .45f to Color(0xFFD9A520), .75f to Color(0xFFFFE07A), 1f to Color(0xFF7A560C),
+                        startX = 63f, endX = 117f,
+                    ) else Brush.horizontalGradient(
                         0f to Color(0xFF4A4A4C), .22f to Color(0xFFF4F4F5), .45f to Color(0xFF9D9DA1), .75f to Color(0xFFE2E2E5), 1f to Color(0xFF454548),
                         startX = 63f, endX = 117f,
                     ), Offset(63f, 8f), Size(54f, 42f), CornerRadius(9f))

@@ -34,6 +34,7 @@ class TsuyokuApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.tsuyoku.ui.eggs.Eggs.init(this)
         container.startBackgroundSync(this)
     }
 }

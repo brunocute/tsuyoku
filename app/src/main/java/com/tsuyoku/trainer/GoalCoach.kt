@@ -113,6 +113,13 @@ object GoalCoach {
         return GoalStep(type, Coach.SETS, v, why, change, last, reached)
     }
 
+    /** [Coach.afterBreak] for a goal step, so the Goals tab and the trainer show one plan. */
+    fun afterBreak(s: GoalStep, daysOff: Long?): GoalStep {
+        val i = Coach.afterBreak(CoachItem(s.type, s.sets, s.perSet, s.change, s.last), daysOff)
+        if (i.change != Change.BACK_AFTER_BREAK) return s
+        return s.copy(perSet = i.perSet, change = i.change, reached = false, why = "Welcome back after $daysOff days off: easing in under last time.")
+    }
+
     /**
      * What you can do now, learned from a finished workout: a set done in full with good form
      * that beats it raises it (never from a set you stopped early or a test to failure).

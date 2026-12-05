@@ -282,6 +282,17 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     LaunchedEffect(phase, state.count, perSet) {
         if (phase == Phase.COUNT && !flying && !state.paused && state.count >= perSet) finishSet()
     }
+    // Item 18, kanji stamp: the 100th push-up of the day (saved sets today plus this set).
+    var stamp by remember { mutableStateOf(false) }
+    var lastCount by remember { mutableIntStateOf(0) }
+    val pushUpsBefore = remember(log.sessions.size) {
+        log.sessions.filter { it.type == com.tsuyoku.data.ExerciseType.PUSH_UP && com.tsuyoku.data.WorkoutStats.localDate(it.startedAtMs) == java.time.LocalDate.now() }.sumOf { it.reps }
+    }
+    LaunchedEffect(state.count) {
+        if (type == com.tsuyoku.data.ExerciseType.PUSH_UP && phase == Phase.COUNT && !flying && state.count > lastCount &&
+            com.tsuyoku.ui.eggs.Eggs.hundredth(pushUpsBefore, state.count, lastCount)) stamp = true
+        lastCount = state.count
+    }
     // Break: wall-clock countdown (keeps time with the screen off), 3-2-1 voice and ticks.
     var restLeft by remember { mutableIntStateOf(0) }
     LaunchedEffect(phase, restEndsAt) {
@@ -557,6 +568,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             "Get into your start position to fly", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 80.dp).clip(RoundedCornerShape(20.dp)).background(Glass).padding(horizontal = 16.dp, vertical = 10.dp),
         )
+
+        if (stamp) com.tsuyoku.ui.eggs.KanjiStamp(onDone = { stamp = false })
 
         // Part 1b and 1e: framing warning and the live angle, small, under the top bar while counting.
         if (phase == Phase.COUNT && !flying && cue == null && !state.paused) Column(

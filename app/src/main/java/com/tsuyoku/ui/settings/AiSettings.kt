@@ -95,10 +95,12 @@ fun ModelRow(m: LocalModel, rec: Recommendation, onChanged: () -> Unit) {
                     SecondaryButton("Pause", onClick = { ModelDownloadWorker.stop(context, m, keepPart = true) }, height = 44.dp)
                     SecondaryButton("Cancel", onClick = { ModelDownloadWorker.stop(context, m, keepPart = false); tick++ }, height = 44.dp)
                 }
+                com.tsuyoku.ui.games.WaitingGames("Play something while it downloads:")
             }
             is DownloadState.Checking -> {
                 Text("Checking the file is genuine…", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
                 LinearProgressIndicator(progress = { (s.bytes.toFloat() / s.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = TsuyokuColors.Lime)
+                com.tsuyoku.ui.games.WaitingGames("Play something while it checks:")
             }
             is DownloadState.Waiting -> {
                 Text(if (s.forWifi) "Waiting for Wi-Fi." else "Waiting for a connection.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)

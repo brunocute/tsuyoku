@@ -279,7 +279,12 @@ fun TsuHeader(
             }
             Spacer(Modifier.width(2.dp))
         }
-        LogoMark()
+        // Item 18: tap the T 7 times for Overdrive (neon); 7 more to switch back.
+        val logoTaps = remember { com.tsuyoku.ui.eggs.TapCounter(7, 3_000) }
+        val logoView = androidx.compose.ui.platform.LocalView.current
+        LogoMark(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
+            if (logoTaps.tap(System.currentTimeMillis())) { com.tsuyoku.ui.eggs.Eggs.toggleOverdrive(); Haptics.play(logoView, HapticKind.SUCCESS) }
+        })
         Spacer(Modifier.width(10.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White, maxLines = 1, modifier = Modifier.weight(1f))
         trailing()

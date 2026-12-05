@@ -1,5 +1,6 @@
 package com.tsuyoku.share
 
+import androidx.compose.foundation.clickable
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -256,7 +257,8 @@ fun ShareScreen(kind: String, arg: String, onBack: () -> Unit) {
     val renderer = remember { CardRenderer(context.applicationContext) }
     var sizeName by rememberSaveable { mutableStateOf(ShareSize.STORY.name) }
     val size = ShareSize.valueOf(sizeName)
-    val pager = rememberPagerState { ShareStyle.entries.size }
+    val styles = ShareStyle.shown(com.tsuyoku.ui.eggs.Eggs.retro)
+    val pager = rememberPagerState { styles.size }
     var photo by remember { mutableStateOf<ImageBitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -264,7 +266,7 @@ fun ShareScreen(kind: String, arg: String, onBack: () -> Unit) {
     }
     // Previews at half size, a few kept at a time.
     val previews = remember { mutableStateMapOf<String, ImageBitmap>() }
-    val style = ShareStyle.entries[pager.currentPage]
+    val style = styles[pager.currentPage.coerceIn(0, styles.lastIndex)]
 
     ScreenScaffold(title = "Share", onBack = onBack) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -282,7 +284,7 @@ fun ShareScreen(kind: String, arg: String, onBack: () -> Unit) {
                 pager, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
                 contentPadding = PaddingValues(horizontal = 28.dp), pageSpacing = 14.dp,
             ) { page ->
-                val st = ShareStyle.entries[page]
+                val st = styles[page]
                 val key = previewKey(st, size, photo)
                 val have = previews[key] != null
                 // Re-runs whenever this page has no preview (also after it was dropped from the cache).
@@ -290,7 +292,7 @@ fun ShareScreen(kind: String, arg: String, onBack: () -> Unit) {
                     if (!have) {
                         val img = withContext(Dispatchers.Default) { renderer.render(cd, st, size, photo, 0.5f) }
                         // Keep the pages around the one on screen; drop the rest.
-                        val keep = (pager.currentPage - 1..pager.currentPage + 1).mapNotNull { ShareStyle.entries.getOrNull(it) }.map { previewKey(it, size, photo) }.toSet() + key
+                        val keep = (pager.currentPage - 1..pager.currentPage + 1).mapNotNull { styles.getOrNull(it) }.map { previewKey(it, size, photo) }.toSet() + key
                         previews.keys.filter { it !in keep }.forEach { previews.remove(it) }
                         previews[key] = img
                     }
@@ -306,9 +308,17 @@ fun ShareScreen(kind: String, arg: String, onBack: () -> Unit) {
                 }
             }
             // The style's name and where you are in the ten.
-            Text(style.label, style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
+            val labelTaps = remember { com.tsuyoku.ui.eggs.TapCounter(7, 3_000) }
+            val labelView = androidx.compose.ui.platform.LocalView.current
+            Text(style.label, style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White,
+                modifier = Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
+                    if (!com.tsuyoku.ui.eggs.Eggs.retro && labelTaps.tap(System.currentTimeMillis())) {
+                        com.tsuyoku.ui.eggs.Eggs.unlockRetro()
+                        com.tsuyoku.ui.components.Haptics.play(labelView, com.tsuyoku.ui.components.HapticKind.SUCCESS)
+                    }
+                })
             Row(Modifier.padding(top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(ShareStyle.entries.size) { i ->
+                repeat(styles.size) { i ->
                     Box(Modifier.size(if (i == pager.currentPage) 8.dp else 6.dp).clip(CircleShape).background(if (i == pager.currentPage) TsuyokuColors.Lime else Color.White.copy(alpha = 0.35f)))
                 }
             }

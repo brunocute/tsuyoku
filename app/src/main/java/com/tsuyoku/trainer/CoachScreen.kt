@@ -82,9 +82,12 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
     var aiText by remember(facts) { mutableStateOf<String?>(null) }
     var aiEngine by remember { mutableStateOf<AiEngine?>(null) }
     var askingWhy by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(facts, settings.aiCoach) {
-        if (!settings.aiCoach) return@LaunchedEffect
-        container.ai.write(CoachPrompt.intro(facts))?.let { (t, e) -> CoachPrompt.clean(t, facts)?.let { aiText = it; aiEngine = e } }
+        if (!settings.aiCoach || container.ai.activeModel() == null) return@LaunchedEffect
+        writing = true
+        try { container.ai.write(CoachPrompt.intro(facts))?.let { (t, e) -> CoachPrompt.clean(t, facts)?.let { aiText = it; aiEngine = e } } }
+        finally { writing = false }
     }
     androidx.compose.runtime.LaunchedEffect(askingWhy) {
         if (!askingWhy) return@LaunchedEffect
@@ -110,6 +113,8 @@ fun CoachScreen(onBack: () -> Unit, onStart: (CoachItem) -> Unit, onOldPlan: () 
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+            // Item 19: the built-in message is already showing; a game while the model rewords it.
+            if (writing) com.tsuyoku.ui.games.WaitingGames("The coach is rewording this on your phone. Play meanwhile?")
             // Always say who wrote the message: an AI model (which one) or the app's built-in rules.
             if (aiEngine == null) Text("Built-in message, not AI.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
             aiEngine?.let { e ->

@@ -37,6 +37,12 @@ enum class ShareStyle(val label: String) {
     TRADING("Trading card"),
     PHOTO("My photo"),
     STICKER("Sticker"),
+    /** Item 18: hidden until found (tap the style name 7 times on the share screen). */
+    RETRO("Retro pixel");
+
+    companion object {
+        fun shown(retro: Boolean) = entries.filter { it != RETRO || retro }
+    }
 }
 
 enum class ShareKind { RUN, WORKOUT, WEEK, BADGE }

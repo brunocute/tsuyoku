@@ -26,7 +26,10 @@ has only been checked with unit tests and on the Android emulator. See
 | Water home screen widget | Not tested on a phone |
 | Run tracker (GPS, foreground service) | Emulator with simulated GPS only. Not run outdoors |
 | 3D map (MapLibre + OpenFreeMap) | Emulator only |
-| Trainer | Unit-tested, emulator only |
+| Trainer | Unit-tested (including mock people: beginner, strong, tired, struggling, back after a break, under 18), emulator only |
+| Local AI coach (LiteRT-LM, Gemma 4 E2B / Qwen3 0.6B) | Unit-tested; not run on a phone. Built-in messages when the phone can't run a model |
+| Tsuyo (101 small acts, design/TSUYO.md) and easter eggs (design/EGGS.md) | Unit-tested, emulator only |
+| Mini games (Tsuyo Flight, Block stack) | Emulator only |
 
 ## Privacy
 
@@ -75,7 +78,12 @@ See [OWNERSHIP_AUDIT.md](OWNERSHIP_AUDIT.md) for what was checked.
 
 ## Tech
 Kotlin, Jetpack Compose, CameraX, ML Kit Pose Detection, MapLibre Native (OpenFreeMap tiles),
-kotlinx.serialization (local JSON storage), Navigation Compose.
+kotlinx.serialization (local JSON storage), Navigation Compose, WorkManager, LiteRT-LM (optional
+on-phone AI model, downloaded only when you ask).
+
+Debug builds have a debug menu at the bottom of Settings' Tsuyo section: every Tsuyo act, the
+gold lap, each easter egg, the badge show, the mini games and the trainer on mock people. It is
+not in release builds, and nothing it shows is saved.
 
 ## Build and run
 Requires JDK 17 and the Android SDK (compiles against platform 36, targets 35; Gradle fetches
