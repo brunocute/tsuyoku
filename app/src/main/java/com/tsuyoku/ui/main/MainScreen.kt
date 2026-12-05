@@ -15,6 +15,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -56,7 +59,11 @@ fun MainScreen(
     val reduce = rememberReduceMotion()
     val view = LocalView.current
 
-    fun select(tab: AppTab) {
+    // A tap on a tab ticks at once (every tap, even while a slide is still running); a swipe
+    // ticks when its tab settles.
+    var tapped by remember { mutableStateOf(false) }
+    fun select(tab: AppTab, haptic: Boolean = false) {
+        if (haptic) { com.tsuyoku.ui.components.Haptics.tick(view); tapped = true }
         scope.launch {
             if (reduce) pager.scrollToPage(tab.ordinal) else pager.animateScrollToPage(tab.ordinal, animationSpec = TabSpring)
         }
@@ -73,7 +80,7 @@ fun MainScreen(
     // Light tick each time a tab settles.
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.distinctUntilChanged().drop(1).collect {
-            com.tsuyoku.ui.components.Haptics.tick(view)
+            if (tapped) tapped = false else com.tsuyoku.ui.components.Haptics.tick(view)
         }
     }
 
@@ -112,7 +119,7 @@ fun MainScreen(
         com.tsuyoku.ui.components.RoamingTsuyo(page = pager.settledPage, hidden = pager.currentPage == AppTab.HOME.ordinal || navRise.value > 0.5f)
         TabBar(
             position = { pager.currentPage + pager.currentPageOffsetFraction },
-            onSelect = { select(it) },
+            onSelect = { select(it, haptic = true) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

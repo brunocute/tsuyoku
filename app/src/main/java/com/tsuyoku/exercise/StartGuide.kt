@@ -122,7 +122,7 @@ private fun figureFor(type: ExerciseType): Figure = when (type) {
 
 /**
  * Setup step over the camera while the counter waits for the start position: a big dashed box
- * ("Get in the box") that fills with lime as the pose is held (about a second). No figure: the
+ * (the sheet below says "Fit in the frame") that fills with lime as the pose is held (about a second). No figure: the
  * box's shape (wide for floor exercises, tall for standing ones) is the only hint needed. The tracker's status line, on the card, says exactly what's wrong in plain words.
  * Fades away once counting is armed.
  */
@@ -133,7 +133,7 @@ fun StartGuide(type: ExerciseType, progress: Float?, mirrored: Boolean, modifier
     val shown by animateFloatAsState(progress ?: 1f, tween(90), label = "hold")
     val figure = figureFor(type)
     Box(modifier.fillMaxSize().graphicsLayer { alpha = visible }.semantics {
-        contentDescription = "Get in the box and hold still for a second"
+        contentDescription = "Fit in the frame and hold still for a second"
     }) {
         Canvas(Modifier.fillMaxSize()) {
             // Between the debug panel (top left) and the counter card (bottom).
@@ -145,11 +145,11 @@ fun StartGuide(type: ExerciseType, progress: Float?, mirrored: Boolean, modifier
             val holding = (progress ?: 0f) > 0f
             val ink = if (holding) TsuyokuColors.Lime else Color.White
             drawFrame(box, shown)
-            val paint = labelPaint(30.sp.toPx()).apply { color = ink.toArgb() }
-            drawContext.canvas.nativeCanvas.drawText(
-                if (holding) "Hold still…" else "Get in the box",
-                box.center.x, box.center.y + paint.textSize / 3, paint,
-            )
+            // The sheet below already says "Fit in the frame"; only the hold gets a word here.
+            if (holding) {
+                val paint = labelPaint(30.sp.toPx()).apply { color = ink.toArgb() }
+                drawContext.canvas.nativeCanvas.drawText("Hold still…", box.center.x, box.center.y + paint.textSize / 3, paint)
+            }
         }
     }
 }
