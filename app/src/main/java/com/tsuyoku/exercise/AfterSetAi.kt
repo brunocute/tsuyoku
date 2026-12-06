@@ -42,6 +42,9 @@ class AfterSetAi(private val context: Context, private val container: AppContain
     /** From the camera's tracker thread when a set is saved. */
     @Synchronized fun add(t: SetTrace) { traces += t; while (traces.size > 12) traces.removeAt(0) }
 
+    /** A new camera session: the last set's card is old news. */
+    fun cameraOpened() { job?.cancel(); job = null; _state.value = State.Idle }
+
     /** From the camera's onCleared (after its last set is saved): now the AI may run. */
     fun cameraClosed() {
         val last = synchronized(this) { traces.lastOrNull() } ?: return
@@ -61,9 +64,11 @@ class AfterSetAi(private val context: Context, private val container: AppContain
         AiGate.skipReason(context, s.aiOnlyCharging, s.aiOnlyCool)?.let { _state.value = State.Skipped(t, it); return }
         _state.value = State.Looking(t)
         job = container.appScope.launch {
-            // Let the camera release first.
+            // Let the camera release first (never runs while it counts).
             delay(1_500)
-            if (AiCoach.cameraBusy) { _state.value = State.Ready(t); return@launch }
+            var waited = 0
+            while (AiCoach.cameraBusy && waited < 20) { delay(500); waited++ }
+            if (AiCoach.cameraBusy) { _state.value = State.Skipped(t, "Skipped: the camera is still open. Tap Try now after leaving it."); return@launch }
             val deeper = AiGate.charging(context) && AiGate.thermal(context) == 0
             val before = synchronized(this@AfterSetAi) { traces.filter { it.type == t.type && it !== t }.takeLast(3) }
             val prompt = SetFacts.prompt(t) + if (deeper && before.isNotEmpty()) "\nEarlier sets: " + before.joinToString(", ") { "${it.reps} of ${it.target}" } + "." else ""

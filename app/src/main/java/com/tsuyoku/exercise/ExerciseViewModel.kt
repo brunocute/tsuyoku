@@ -629,6 +629,7 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
     // Part 3: the local AI never runs while the camera is open, and its memory is freed now.
     init {
         com.tsuyoku.trainer.AiCoach.cameraOpened()
+        app.appContainer.setAi.cameraOpened()
         viewModelScope.launch { runCatching { app.appContainer.ai.release() } }
     }
 

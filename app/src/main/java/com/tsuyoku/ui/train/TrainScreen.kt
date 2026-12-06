@@ -208,7 +208,7 @@ fun TrainScreen(
                     if (hint.isNotEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = V3.Muted, textAlign = TextAlign.Center)
                 }
                 // NEXT2 3: the after-set AI, once the camera is closed.
-                Box(Modifier.align(Alignment.TopCenter).padding(12.dp).verticalScroll(rememberScrollState())) { com.tsuyoku.ui.components.AfterSetCard() }
+                Box(Modifier.align(Alignment.TopCenter).padding(12.dp).verticalScroll(rememberScrollState())) { com.tsuyoku.ui.components.AfterSetCard(onlyFor = (pick as? TrainPick.Exercise)?.type ?: ExerciseType.RUNNING) }
             }
             Column(
                 Modifier.fillMaxWidth().background(V3.Section).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),

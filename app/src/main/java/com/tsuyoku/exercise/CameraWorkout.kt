@@ -407,6 +407,11 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
 
     // Count pops on each rep.
     val pop = remember { Animatable(1f) }
+    // After a break the rep ring grows in at its spot (no jump from the middle of the screen).
+    val ringIn = remember { Animatable(1f) }
+    LaunchedEffect(phase) {
+        if (phase == Phase.SETUP && setIndex > 1 && !reduce) { ringIn.snapTo(0f); ringIn.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 260f)) }
+    }
     LaunchedEffect(viewModel) {
         viewModel.signals.collect { s ->
             if (s is CounterSignal.Rep && coached && phase == Phase.COUNT) { onCue(detector.onRep(System.currentTimeMillis(), repExtreme)); repExtreme = null }
@@ -600,7 +605,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             if (phase == Phase.SETUP || phase == Phase.COUNT || phase == Phase.CALIBRATE) RepRing(
                 count = ringCount, target = ringTarget, seconds = seconds && phase != Phase.CALIBRATE,
                 top = ringTop, bottom = ringBottom, size = ringSize, countSp = if (landscape) 58f else 66f,
-                modifier = ringMod.graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                modifier = ringMod.graphicsLayer { val k = pop.value * (0.6f + 0.4f * ringIn.value); scaleX = k; scaleY = k; alpha = ringIn.value.coerceIn(0f, 1f) }
                     .semantics { contentDescription = "$ringTop. $ringCount of $ringTarget ${if (seconds) "seconds" else "reps"}. $ringBottom"; liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -627,7 +632,12 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                 }
             }
         }
-        if (phase == Phase.REST) FullScreen(bottom = {
+        // The break fades and shrinks toward the rep ring when it ends, instead of vanishing.
+        AnimatedVisibility(
+            phase == Phase.REST,
+            enter = fadeIn(tween(250)),
+            exit = if (reduce) fadeOut(tween(150)) else fadeOut(tween(450)) + androidx.compose.animation.scaleOut(tween(450, easing = FastOutSlowInEasing), targetScale = 0.85f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.8f)),
+        ) { FullScreen(bottom = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlineButton("−15 s", Modifier.weight(1f)) { changeRest(-15) }
                 OutlineButton("+15 s", Modifier.weight(1f)) { changeRest(15) }
@@ -656,6 +666,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             if (settings.voiceCommands) VoiceLine(voiceAvailable, voiceListening, voiceNote, onUndo = voiceUndo?.let { u -> { u(); voiceUndo = null; voiceNote = "Undone" } })
             SetCards(sets, perSet, done, doneTargets, nextIndex = setIndex + 1)
             FixCountLink(state.lastSet, seconds) { fixingCount = true }
+        }
         }
         if (phase == Phase.DONE) FullScreen(bottom = { LimeButton("Done", Modifier.fillMaxWidth()) { onBack() } }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

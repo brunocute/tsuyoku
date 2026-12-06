@@ -37,10 +37,17 @@ import kotlinx.coroutines.launch
  * Fix and Retry; nothing rules-made appears in its place.
  */
 @Composable
-fun AfterSetCard(modifier: Modifier = Modifier) {
+fun AfterSetCard(modifier: Modifier = Modifier, onlyFor: com.tsuyoku.data.ExerciseType? = null) {
     val container = LocalContext.current.appContainer
     val setAi = container.setAi
     val st by setAi.state.collectAsStateWithLifecycle()
+    // Only about the exercise picked now: picking sit-ups hides the plank set's card.
+    val about = when (val x = st) {
+        is AfterSetAi.State.Ready -> x.trace; is AfterSetAi.State.Looking -> x.trace; is AfterSetAi.State.Skipped -> x.trace
+        is AfterSetAi.State.Failed -> x.trace; is AfterSetAi.State.Done -> x.trace; AfterSetAi.State.Idle -> null
+    }
+    if (about == null || (onlyFor != null && about.type != onlyFor)) return
+    val name = about.type.label.lowercase()
     val scope = rememberCoroutineScope()
     var fixing by remember { mutableStateOf(false) }
     val shell = modifier.fillMaxWidth().background(V3.Section, RoundedCornerShape(14.dp)).padding(16.dp)
@@ -48,7 +55,7 @@ fun AfterSetCard(modifier: Modifier = Modifier) {
     when (val s = st) {
         AfterSetAi.State.Idle -> Unit
         is AfterSetAi.State.Ready -> Column(shell, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            V3Kicker("Your last set")
+            V3Kicker("Your last $name set")
             Body("${s.trace.reps} ${s.trace.type.unitPlural}. The on-phone AI can look at it now.", muted = false)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LimePill("Analyse this set", onClick = { setAi.analyse(s.trace) }, modifier = Modifier.weight(1f), height = 46.dp)
@@ -56,12 +63,12 @@ fun AfterSetCard(modifier: Modifier = Modifier) {
             }
         }
         is AfterSetAi.State.Looking -> Column(shell, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            V3Kicker("After your set")
+            V3Kicker("After your $name set")
             Body("Tsuyo is looking at your set...", muted = false)
             OutlinePill("Cancel", onClick = { setAi.cancel() }, modifier = Modifier.fillMaxWidth())
         }
         is AfterSetAi.State.Skipped -> Column(shell, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            V3Kicker("After your set")
+            V3Kicker("After your $name set")
             Body(s.reason, muted = false)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinePill("Try now", onClick = { setAi.analyse(s.trace) }, modifier = Modifier.weight(1f))
@@ -90,7 +97,7 @@ fun AfterSetCard(modifier: Modifier = Modifier) {
             var used by remember(a) { mutableStateOf(setOf<String>()) }
             Column(shell, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    V3Kicker("What Tsuyo saw")
+                    V3Kicker("What Tsuyo saw: $name")
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                     Text("Close", style = MaterialTheme.typography.labelLarge, color = V3.Muted, modifier = Modifier.clickable { setAi.dismiss() }.padding(4.dp))
                 }
