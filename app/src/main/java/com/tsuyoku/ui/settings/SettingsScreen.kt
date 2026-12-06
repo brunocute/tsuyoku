@@ -96,8 +96,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
     val activityPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         scope.launch { container.settings.update { it.copy(autoDetect = ok) } }
     }
-    val backgroundLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        scope.launch { container.settings.update { it.copy(autoRecord = ok) } }
+
+    // Voice commands need the mic (NEXT2 8): asked with a one-line reason when turned on.
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        scope.launch { container.settings.setVoiceCommands(ok) }
     }
 
     // Reminders ask for notification permission the first time one is turned on.
@@ -178,6 +180,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                     Text(com.tsuyoku.data.RepDepths.describe(t, d) + if (own) "" else " (default)", style = MaterialTheme.typography.bodyMedium, color = if (own) TsuyokuColors.Lime else TsuyokuColors.Muted)
                 }
             }
+            VoiceCommandSettings(onNeedMic = {
+                if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) scope.launch { container.settings.setVoiceCommands(true) }
+                else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            })
             SwitchRow("Live angle during a set", "A small figure in the corner shows your angle and the target while you count.", settings.liveAngle) {
                 scope.launch { container.settings.setLiveAngle(it) }
             }
@@ -233,13 +239,19 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             )
             SecondaryButton("Delete my goal data", onClick = { deletingGoals = true }, height = 44.dp)
 
-            Section("AI coach")
-            SwitchRow("AI-written messages", "When this phone can run a model. Off: the built-in messages.", settings.aiCoach) { on -> scope.launch { container.settings.setAiCoach(on) } }
+            Section("On-phone AI")
+            AiModeSettings()
             AiCoachSettings()
+            Section("AI status")
+            AiStatusPanel()
             if (BuildConfig.DEBUG || !container.ai.fromPlay()) {
                 Section("Developer: test the AI")
+                AiTinyTest()
                 AiDebugMenu()
             }
+
+            Section("Usage data")
+            UsageSettings()
 
             Section("Safety")
             com.tsuyoku.ui.safety.SafetyList()
@@ -268,6 +280,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             SwitchRow("Step goal reached", "Once, when you pass your step goal.", r.stepGoal) { on -> setReminder(on) { it.copy(stepGoal = on) } }
             SwitchRow("Streak", "In the evening, only if you have a streak, nothing is logged today and it isn't a rest day.", r.streak) { on -> setReminder(on) { it.copy(streak = on) } }
             if (r.streak) TimeRangeRow("At", r.streakAt, null, is24, { m -> setReminder(false) { it.copy(streakAt = m) } }, null)
+            SwitchRow("Walk or run nudge", "In the evening if you haven't been out today. Follows your run/walk choice below; it only asks.", r.outdoor) { on -> setReminder(on) { it.copy(outdoor = on) } }
+            NudgeLimitsRow(r) { change -> setReminder(false, change) }
             SwitchRow("Weekly summary", "Your week in one line, on ${java.time.DayOfWeek.of(r.weeklyDay).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())}s.", r.weekly) { on -> setReminder(on) { it.copy(weekly = on) } }
             if (r.weekly) TimeRangeRow("At", r.weeklyAt, null, is24, { m -> setReminder(false) { it.copy(weeklyAt = m) } }, null)
             TimeRangeRow("Quiet hours", r.quietFrom, r.quietUntil, is24, { m -> setReminder(false) { it.copy(quietFrom = m) } }, { m -> setReminder(false) { it.copy(quietUntil = m) } })
@@ -276,26 +290,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             Section("Walks and runs")
             SwitchRow(
                 "Notice walks and runs",
-                "Asks \"Looks like you're running. Track it?\" after a minute of running or five of walking. Uses Android's activity recognition on this phone.",
+                "Asks \"Looks like you're walking. Start a walk?\" after a minute of running or five of walking. Uses Android's activity recognition on this phone.",
                 settings.autoDetect,
             ) { on ->
                 if (on && !com.tsuyoku.detect.ActivityDetection.hasPermission(context) && android.os.Build.VERSION.SDK_INT >= 29) {
                     activityPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
-                } else scope.launch { container.settings.update { it.copy(autoDetect = on, autoRecord = it.autoRecord && on) } }
+                } else scope.launch { container.settings.update { it.copy(autoDetect = on) } }
             }
-            if (settings.autoDetect) {
-                SwitchRow(
-                    "Record runs automatically",
-                    if (settings.autoRecord && !com.tsuyoku.detect.ActivityDetection.canAutoRecord(context))
-                        "Also needs battery optimisation off for Tsuyoku (Allow on the run screen), or you'll get the question instead."
-                    else "Starts recording a detected run without asking. Needs location \"Allow all the time\" and battery optimisation off.",
-                    settings.autoRecord,
-                ) { on ->
-                    if (on && android.os.Build.VERSION.SDK_INT >= 29 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        backgroundLocation.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                    } else scope.launch { container.settings.update { it.copy(autoRecord = on) } }
-                }
-            }
+            Text("It only ever asks. Nothing records until you press Start.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+            OutdoorChoice()
 
             Section("Weather")
             Row(

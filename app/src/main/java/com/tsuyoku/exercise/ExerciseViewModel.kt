@@ -59,6 +59,8 @@ data class ExerciseUiState(
     val lastSet: WorkoutSession? = null,
     /** This set's rep depth (Part 1e), for the live angle figure. */
     val depth: com.tsuyoku.data.RepDepth = com.tsuyoku.data.RepDepth(),
+    /** NEXT2 9: "Paused. Your hips dropped." / "Resumed" during a hold, shown as text too. */
+    val holdCue: String? = null,
 ) {
     val count: Int get() = update?.count ?: 0
 }
@@ -207,6 +209,19 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
     private val setFrames = ArrayList<PoseFrame>()
     private val setCounts = ArrayList<Long>()
     private val framing = FramingWatch()
+    /** NEXT2 3: this set's compact trace for the after-set AI. Tracker thread only. */
+    private val setRepMs = ArrayList<Long>()
+    private val setDepths = ArrayList<Double>()
+    private val setNotes = HashMap<String, Int>()
+    private var setTraceFrames = 0
+    private var repExtreme: Double? = null
+    private val deeperIsLower: Boolean? = com.tsuyoku.data.PersonalRanges.rules[initialType]?.deeperIsLower
+    /** NEXT2 9: spoken reasons when a hold pauses. */
+    private val holdVoice = HoldPauseVoice(muted = { muted })
+    private val setAi = app.appContainer.setAi
+    /** The set's target, from the screen (for the trace). */
+    @Volatile var currentTarget: Int = 0
+    @Volatile var currentRestSec: Int = 0
     private val settingsRepo = app.appContainer.settings
     @Volatile private var paused = false
     private var recorder: com.tsuyoku.data.RangeRecorder? = null
@@ -340,6 +355,10 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         _state.update { it.copy(type = t, detected = t, update = it.update?.copy(count = 0, event = null)) }
     }
 
+    /** NEXT2 5: this set's rep times so far (for near-failure in the auto rest); read before newSet(). */
+    @Volatile private var liveRepMs: List<Long> = emptyList()
+    fun currentRepMs(): List<Long> = liveRepMs
+
     /** Speaks [text] unless muted (break countdown). */
     fun say(text: String) { if (!muted) speaker.speak(text) }
 
@@ -369,6 +388,10 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         val reps = tracker.count
         val frames = ArrayList(setFrames); val counts = ArrayList(setCounts)
         setFrames.clear(); setCounts.clear()
+        if (reps > 0) setAi.add(SetTrace(type, currentTarget.takeIf { it > 0 } ?: reps, reps, ArrayList(setRepMs), ArrayList(setDepths), deeperIsLower,
+            HashMap(setNotes), setTraceFrames, holdVoice.pauses.map { it.reason }, currentRestSec, System.currentTimeMillis()))
+        liveRepMs = emptyList()
+        setRepMs.clear(); setDepths.clear(); setNotes.clear(); setTraceFrames = 0; repExtreme = null; holdVoice.reset()
         val session = setClock.finish(type, reps, recording, System.currentTimeMillis(), strictness)
             ?.copy(personalRange = _state.value.usesRange, customDepth = customDepth) ?: return 0
         appScope.launch { workouts.add(session) }
@@ -550,6 +573,26 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         if (setFrames.size < MAX_SET_FRAMES) setFrames += frame.copy(sourceTransform = null)
         if (update.event is TrackerEvent.Counted) setCounts += frame.timestampMs
         val note = if (update.startProgress == null) framing.update(FramingNote.check(type, frame), frame.timestampMs) else framing.update(null, frame.timestampMs)
+        // NEXT2 3: the compact trace (rep times, each rep's deepest angle, framing notes).
+        setTraceFrames++
+        note?.let { setNotes[it] = (setNotes[it] ?: 0) + 1 }
+        update.gauge?.raw?.let { raw -> val e = repExtreme; repExtreme = if (e == null) raw else if (deeperIsLower != false) minOf(e, raw) else maxOf(e, raw) }
+        val counted = update.event as? TrackerEvent.Counted
+        if (counted != null && type.measure != com.tsuyoku.data.Measure.SECONDS) {
+            setRepMs += counted.repDurationMs
+            liveRepMs = ArrayList(setRepMs)
+            repExtreme?.let { setDepths += it }
+            repExtreme = null
+        }
+        // NEXT2 9: say why a hold paused (from the tracker's own status), then "Resumed".
+        var holdCue = _state.value.holdCue
+        if (type.measure == com.tsuyoku.data.Measure.SECONDS && update.startProgress == null) {
+            val holding = update.phaseLabel == "HOLD" || update.phaseLabel == "HANG"
+            holdVoice.onFrame(frame.timestampMs, holding, update.status.takeIf { !holding })?.let { cue ->
+                holdCue = cue.text
+                if (cue.speak) speaker.speak(cue.text)
+            }
+        }
         when (val event = update.event) {
             is TrackerEvent.Counted -> {
                 if (!muted) speaker.speak(event.count.toString())
@@ -572,7 +615,7 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
                 (update.event?.let { " EVENT=$it" } ?: ""))
         }
         val detected = (tracker as? com.tsuyoku.detect.AutoTracker)?.detected
-        _state.update { it.copy(update = update, frame = frame, lastFeedback = lastFeedback, fps = fps, type = detected ?: it.type, detected = detected, framingNote = note) }
+        _state.update { it.copy(update = update, frame = frame, lastFeedback = lastFeedback, fps = fps, type = detected ?: it.type, detected = detected, framingNote = note, holdCue = holdCue) }
     }
 
     private fun updateFps(timestampMs: Long) {
@@ -593,7 +636,7 @@ class ExerciseViewModel(app: Application, initialType: ExerciseType, val auto: B
         com.tsuyoku.trainer.AiCoach.cameraClosed()
         // Leaving the screen saves the set; queued before shutdown so it runs after pending frames.
         // While recording, the recording's finish callback saves it instead, with the video.
-        onTracker { if (!recordingInProgress) saveCurrentSet() }
+        onTracker { if (!recordingInProgress) saveCurrentSet(); setAi.cameraClosed() }
         analyzer.close()
         analysisExecutor.shutdown()
         speaker.shutdown()

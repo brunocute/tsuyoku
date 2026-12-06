@@ -189,8 +189,13 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     // From the coach (item 22) when it opened this, else the timetable or goal.
     val coached = preset != null
     var sets by rememberSaveable { mutableIntStateOf(preset?.sets ?: 3) }
-    var perSet by rememberSaveable { mutableIntStateOf(preset?.perSet ?: SetPlan.forToday(planTotal).perSet) }
+    var perSet by rememberSaveable { mutableIntStateOf(preset?.perSet ?: container.setAi.nextTarget(type) ?: SetPlan.forToday(planTotal).perSet) }
     var restSec by rememberSaveable { mutableIntStateOf(preset?.restSec?.let { maxOf(it, com.tsuyoku.data.AgeRules.minRestSeconds(profile)) } ?: com.tsuyoku.data.AgeRules.restSeconds(profile)) }
+    /** NEXT2 5: the break is the auto formula unless the plan wheel or a coach preset set it. */
+    var restAuto by rememberSaveable { mutableStateOf(preset == null || preset.restSec <= 0) }
+    var restEdited by rememberSaveable { mutableStateOf(false) }
+    var restStartedAt by rememberSaveable { mutableLongStateOf(0L) }
+    LaunchedEffect(perSet, restSec) { viewModel.currentTarget = perSet; viewModel.currentRestSec = restSec }
     // Time and improvement (summary): when this workout's first set began, and when it ended.
     var workoutStartMs by rememberSaveable { mutableLongStateOf(0L) }
     var workoutEndMs by rememberSaveable { mutableLongStateOf(0L) }
@@ -269,6 +274,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
     fun finishSet() {
         justFinishedAt = System.currentTimeMillis()
         val reps = state.count
+        val repMs = viewModel.currentRepMs()
         viewModel.newSet()
         done = done + reps
         doneTargets = doneTargets + perSet
@@ -281,8 +287,16 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             phase = Phase.SETUP
         } else {
             viewModel.setPaused(true)
-            restEndsAt = System.currentTimeMillis() + restSec * 1000L
+            if (restAuto) restSec = AutoRest.seconds(type, reps, perSet, repMs, adjust = settings.restAdjust[type] ?: 0, minRest = com.tsuyoku.data.AgeRules.minRestSeconds(profile))
+            restEdited = false
+            restStartedAt = System.currentTimeMillis()
+            restEndsAt = restStartedAt + restSec * 1000L
             phase = Phase.REST
+        }
+        // NEXT2 7: written to the local log only when the user said yes (nothing is sent).
+        val share = com.tsuyoku.data.UsageConsent.active(settings.usageShare, profile.isMinor())
+        if (share && reps > 0) container.appScope.launch {
+            container.usage.record(com.tsuyoku.data.UsageRecord(type.name.lowercase(), reps, perSet, restSec, restEdited, plusUsed, com.tsuyoku.data.UsageRecord.deviceClass(container.ai.deviceRamGb())), true)
         }
     }
     LaunchedEffect(phase, state.count, perSet) {
@@ -318,6 +332,55 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             delay(200)
         }
     }
+
+    /** NEXT2 5: ±15 on the break, remembered for this exercise as the user's own change. */
+    fun changeRest(delta: Int) {
+        val min = maxOf(AutoRest.MIN, com.tsuyoku.data.AgeRules.minRestSeconds(profile))
+        val next = (restSec + delta).coerceIn(min, AutoRest.MAX_PULL)
+        if (next == restSec) return
+        restEndsAt += (next - restSec) * 1000L
+        restSec = next
+        restEdited = true
+        if (restAuto) container.appScope.launch { container.settings.setRestAdjust(type, (settings.restAdjust[type] ?: 0) + delta) }
+        Haptics.tick(view)
+    }
+
+    // NEXT2 8: offline voice commands, only on the break screen and only when turned on.
+    var voiceOn by remember { mutableStateOf(false) }
+    var voiceListening by remember { mutableStateOf(false) }
+    var voiceNote by remember { mutableStateOf<String?>(null) }
+    var voiceUndo by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var voiceMissed by remember { mutableStateOf(false) }
+    val voiceAvailable = remember { VoiceListener.available(context) }
+    val micOk = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    fun onHeard(text: String) {
+        val lim = VoiceCommands.Limits(maxOf(AutoRest.MIN, com.tsuyoku.data.AgeRules.minRestSeconds(profile)), AutoRest.MAX_PULL, 1, SetAdjust.cap(seconds, profile.isMinor()))
+        val c = VoiceCommands.parse(text, VoiceCommands.Context(hold = seconds))
+        if (c == null) {
+            if (!voiceMissed) { voiceMissed = true; voiceNote = VoiceCommands.NOT_UNDERSTOOD; viewModel.say(VoiceCommands.NOT_UNDERSTOOD) }
+            return
+        }
+        if (c == VoiceCommand.Undo) { voiceUndo?.invoke(); voiceUndo = null; voiceNote = "Undone"; viewModel.say("Undone"); return }
+        val left = ((restEndsAt - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
+        val r = VoiceCommands.apply(c, rest = restSec, target = perSet, lim = lim, hold = seconds)
+        voiceNote = r.said
+        viewModel.say(r.said)
+        if (!r.changed) return
+        when (c) {
+            is VoiceCommand.Rest -> { val old = restSec; changeRest(r.rest - restSec); voiceUndo = { changeRest(old - restSec) } }
+            is VoiceCommand.Target -> { val old = perSet; perSet = r.target; voiceUndo = { perSet = old } }
+            VoiceCommand.SkipRest, VoiceCommand.Start -> { val ends = restEndsAt; restEndsAt = System.currentTimeMillis(); voiceUndo = null; if (left < 0) restEndsAt = ends }
+            VoiceCommand.Undo -> Unit
+        }
+    }
+    val listener = remember { VoiceListener(context, onHeard = { t -> onHeard(t) }, onState = { voiceListening = it }) }
+    LaunchedEffect(phase, settings.voiceCommands, micOk) {
+        voiceOn = phase == Phase.REST && settings.voiceCommands && micOk && voiceAvailable
+        voiceMissed = false
+        if (phase != Phase.REST) { voiceNote = null; voiceUndo = null }
+    }
+    LaunchedEffect(voiceOn) { if (voiceOn) listener.start() else listener.stop() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { listener.stop() } }
 
     // Struggle cues (item 22, beta), only in a trainer session: compared with this set's first reps.
     val rule = PersonalRanges.rules[type]
@@ -406,7 +469,8 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         phase == Phase.COUNT && update?.startProgress != null && !state.paused -> "Get back in position: " + (update.status ?: state.setupHint)
         else -> null
     }
-    val warning = if (phase == Phase.COUNT && !state.paused && cue == null) state.framingNote else null
+    val holdPausedText = state.holdCue?.takeIf { update?.phaseLabel == "PAUSED" }
+    val warning = if (phase == Phase.COUNT && !state.paused && cue == null) holdPausedText ?: state.framingNote else null
 
     Box(Modifier.fillMaxSize().background(V3.Black)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -565,8 +629,9 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
         }
         if (phase == Phase.REST) FullScreen(bottom = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlineButton("+15 s", Modifier.weight(1f)) { restEndsAt += 15_000 }
-                LimeButton("Skip break", Modifier.weight(1f)) { restEndsAt = System.currentTimeMillis() }
+                OutlineButton("−15 s", Modifier.weight(1f)) { changeRest(-15) }
+                OutlineButton("+15 s", Modifier.weight(1f)) { changeRest(15) }
+                LimeButton("Skip", Modifier.weight(1f)) { restEndsAt = System.currentTimeMillis() }
             }
         }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -586,7 +651,9 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                     Text("seconds", color = V3.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            Text(if (restAuto) AutoRest.label(restSec) else "Rest $restSec s", color = V3.Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
             Text("Next: set ${setIndex + 1} of $sets · $perSet ${if (seconds) "seconds" else if (perSet == 1) "rep" else "reps"}", color = V3.Text, fontSize = 16.sp, textAlign = TextAlign.Center)
+            if (settings.voiceCommands) VoiceLine(voiceAvailable, voiceListening, voiceNote, onUndo = voiceUndo?.let { u -> { u(); voiceUndo = null; voiceNote = "Undone" } })
             SetCards(sets, perSet, done, doneTargets, nextIndex = setIndex + 1)
             FixCountLink(state.lastSet, seconds) { fixingCount = true }
         }
@@ -649,7 +716,7 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
             if (seconds) PlanWheel("Seconds each set", (5..SetAdjust.cap(true, teen) step 5).toList(), perSet - perSet % 5, { "$it" }, "s") { perSet = it }
             else PlanWheel("Reps each set", (1..repCap).toList(), perSet.coerceAtMost(repCap), { "$it" }, "reps") { perSet = it }
             val rests = (0..300 step 15).filter { it >= minRest }
-            PlanWheel("Break", rests, rests.minBy { abs(it - restSec) }, { "$it" }, "s") { restSec = it }
+            PlanWheel("Break", rests, rests.minBy { abs(it - restSec) }, { "$it" }, "s") { restSec = it; restAuto = false }
             PlanWheel("Break after every", (1..10).toList(), breakEvery, { "$it" }, if (breakEvery == 1) "set" else "sets") { breakEvery = it }
             if (!state.auto && com.tsuyoku.data.RepDepths.specs[type] != null) {
                 SettingRow("Range of motion", com.tsuyoku.data.RepDepths.describe(type, state.depth), "Change") { editingPlan = false; editingDepth = true }
@@ -742,6 +809,24 @@ private fun RoundControl(label: String, glyph: V3Glyph, style: ControlStyle, ena
             contentAlignment = Alignment.Center,
         ) { V3Icon(glyph, fg) }
         Text(label, color = V3.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** NEXT2 8: mic indicator, what was heard and Undo, on the break screen. */
+@Composable
+private fun VoiceLine(available: Boolean, listening: Boolean, note: String?, onUndo: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (listening) V3.Lime else V3.Track))
+        Text(
+            when {
+                !available -> "Voice commands need this phone's offline speech recognition."
+                note != null -> note
+                listening -> "Listening: try \"add 10 seconds\" or \"skip rest\""
+                else -> "Mic starting…"
+            },
+            color = if (listening) V3.Text else V3.Muted, fontSize = 13.sp,
+        )
+        if (onUndo != null) Text("Undo", color = V3.Lime, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onUndo).padding(6.dp))
     }
 }
 

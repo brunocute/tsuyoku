@@ -134,7 +134,7 @@ fun TrainScreen(
 
     // Today's coach move for this workout, if any: its sets, amount and rest show and Start uses them.
     val move = (pick as? TrainPick.Exercise)?.let { p ->
-        coach.accepted?.takeIf { com.tsuyoku.ui.Features.COACH }?.days?.firstOrNull { it.date == today }?.session?.moves?.firstOrNull { it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.REPS || it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.SECONDS }
+        coach.accepted?.takeIf { com.tsuyoku.ui.Features.coachOn() }?.days?.firstOrNull { it.date == today }?.session?.moves?.firstOrNull { it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.REPS || it.exercise == p.type && it.unit == com.tsuyoku.coach.StepUnit.SECONDS }
     }
 
     val stats: List<Pair<String, String>> = when (pick) {
@@ -207,6 +207,8 @@ fun TrainScreen(
                     Text(head, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp), color = V3.Text, textAlign = TextAlign.Center)
                     if (hint.isNotEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = V3.Muted, textAlign = TextAlign.Center)
                 }
+                // NEXT2 3: the after-set AI, once the camera is closed.
+                Box(Modifier.align(Alignment.TopCenter).padding(12.dp).verticalScroll(rememberScrollState())) { com.tsuyoku.ui.components.AfterSetCard() }
             }
             Column(
                 Modifier.fillMaxWidth().background(V3.Section).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
@@ -216,11 +218,14 @@ fun TrainScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     RoundAction(V3Icons.Swap, "Change", 56) { sheet = true; coachTip = false }
                     RoundAction(if (pick is TrainPick.Exercise && pick.type.camera) V3Icons.Camera else V3Icons.Play, "Start", 88, lime = true, lift = true) { start() }
-                    if (com.tsuyoku.ui.Features.COACH) RoundAction(V3Icons.Calendar, "Coach", 56) { coachTip = !coachTip }
+                    if (com.tsuyoku.ui.Features.coachOn()) RoundAction(V3Icons.Calendar, "Coach", 56) { coachTip = !coachTip }
                     else RoundAction(V3Icons.Progress, "Goals", 56) { onOpenRoute("goals") }
                 }
             }
         }
+
+        // NEXT2 7: asked once, after the first saved set.
+        if (container.workouts.log.collectAsStateWithLifecycle().value.sessions.isNotEmpty()) com.tsuyoku.ui.settings.UsageAsk()
 
         AnimatedVisibility(coachTip, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 210.dp)) {
             Column(Modifier.fillMaxWidth().background(V3.Sheet, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

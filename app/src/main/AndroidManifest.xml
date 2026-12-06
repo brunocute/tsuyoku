@@ -4,6 +4,8 @@
 
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- NEXT2 8: offline voice commands on break screens, only when turned on. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Run tracker: GPS while the app is in use, kept alive by a foreground service. -->
@@ -98,6 +100,8 @@
         </activity-alias>
 
         <receiver android:name=".detect.ActivityTransitionReceiver" android:exported="false" />
+        <receiver android:name=".detect.DetectActionReceiver" android:exported="false" />
+        <receiver android:name=".notify.NudgeActionReceiver" android:exported="false" />
         <receiver android:name=".notify.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
