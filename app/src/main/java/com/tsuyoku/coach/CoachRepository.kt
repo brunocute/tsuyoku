@@ -10,13 +10,27 @@ import java.time.temporal.TemporalAdjusters
  * The saved coach (coach.json): setup, ladders and the week. Building a week only proposes it;
  * [accept] makes it the plan. The user's timetable is never written from here.
  */
+sealed interface GoalRead {
+    data class Ok(val reading: GoalReading) : GoalRead
+    data class Failed(val reason: String) : GoalRead
+}
+
 class CoachRepository(private val store: JsonStore<CoachSaved>, private val ai: com.tsuyoku.trainer.AiCoach?) {
     val saved: StateFlow<CoachSaved> = store.data
 
-    /** Reads the typed goal with the local AI when one is installed; any bad answer uses keywords. */
-    suspend fun readGoal(text: String, today: LocalDate = LocalDate.now()): GoalReading {
-        val reply = runCatching { ai?.write(GoalReader.prompt(text, today), com.tsuyoku.trainer.AiCoach.GOAL_SYSTEM)?.first }.getOrNull()
-        return GoalReader.fromAi(reply, text, today) ?: GoalReader.keywords(text, today)
+    /**
+     * Reads the typed goal with the on-phone AI (TRAINER.md, 6 Dec: no rules fallback). A failed
+     * run or an answer that doesn't pass the checks comes back as [GoalRead.Failed] with the reason.
+     */
+    suspend fun readGoal(text: String, today: LocalDate = LocalDate.now()): GoalRead {
+        val ai = ai ?: return GoalRead.Failed("No AI on this phone.")
+        return when (val o = ai.run(GoalReader.prompt(text, today), com.tsuyoku.trainer.AiCoach.GOAL_SYSTEM)) {
+            is com.tsuyoku.trainer.AiOutcome.Failed -> GoalRead.Failed(o.reason)
+            is com.tsuyoku.trainer.AiOutcome.Ok -> {
+                val r = GoalReader.readAi(o.text, text, today)
+                r.reading?.let { GoalRead.Ok(it) } ?: GoalRead.Failed("The AI's answer didn't pass the checks: ${r.error}.").also { ai.recordParseFailure(it.reason) }
+            }
+        }
     }
 
     /** Monday of the week [day] is in. */

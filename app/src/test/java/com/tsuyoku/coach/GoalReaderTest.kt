@@ -143,7 +143,7 @@ class GoalReaderTest {
         )
         for (b in bad) assertNull(b, GoalReader.fromAi(b, "first pull up", today))
         // Small models add a line around the object: the one JSON object is used.
-        assertNotNull(GoalReader.fromAi("Sure! Here is the JSON: $good", "first pull up", today))
+        assertNull(GoalReader.fromAi("Sure! Here is the JSON: $good", "first pull up", today))
         // A code fence around valid JSON is fine.
         assertNotNull(GoalReader.fromAi("```json\n$good\n```", "first pull up", today))
         // The AI can't hide a pain word or a weight goal: keyword safety checks always run too.

@@ -40,7 +40,7 @@ data class AppSettings(
     val strictness: Strictness = Strictness.STANDARD,
     /** Notice walks and runs (Activity Recognition) and offer to track them. Off until turned on. */
     val autoDetect: Boolean = false,
-    /** Start recording a detected run without asking (needs background location). */
+    /** Removed (NEXT2 1: nothing ever starts a run or walk by itself). Kept so older files load; never read. */
     val autoRecord: Boolean = false,
     /** Reminders and summaries. All off until turned on in Settings. */
     val reminders: ReminderSettings = ReminderSettings(),
@@ -96,11 +96,33 @@ data class AppSettings(
     val haptics: Boolean = true,
     /** Item 11: how a lead change in a ghost race is told (the screen always shows it). */
     val ghostAlert: GhostAlert = GhostAlert.BUZZ,
+    /** NEXT2 4: when the on-phone AI runs. Off also hides the coach and AI analysis. */
+    val aiMode: AiMode = AiMode.AFTER_SETS,
+    /** NEXT2 4: run the AI only while charging. */
+    val aiOnlyCharging: Boolean = false,
+    /** NEXT2 4: run the AI only when the phone is cool (not even slightly warm). */
+    val aiOnlyCool: Boolean = false,
+    /** NEXT2 1: what outdoor nudges are about; null = not asked yet. */
+    val outdoor: OutdoorPref? = null,
+    /** NEXT2 7: share anonymous usage. Null = never asked; false = No thanks. Nothing is sent in this version. */
+    val usageShare: Boolean? = null,
+    /** NEXT2 8: offline voice commands on rest screens. Off until turned on. */
+    val voiceCommands: Boolean = false,
+    /** NEXT2 5: the user's rest change per exercise, in seconds on top of the auto rest. */
+    val restAdjust: Map<ExerciseType, Int> = emptyMap(),
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
     }
 }
+
+/** NEXT2 4: Off, after each set (default), or only when asked. */
+@Serializable
+enum class AiMode(val label: String) { OFF("Off"), AFTER_SETS("On-phone AI after sets"), ASK("Ask me each time") }
+
+/** NEXT2 1: which outdoor activity the user likes. Neither = no outdoor nudges. */
+@Serializable
+enum class OutdoorPref(val label: String) { RUN("Run"), WALK("Walk"), EITHER("Either"), NEITHER("Neither") }
 
 /** Item 11: off, a short buzz, or a spoken line when you or the ghost take the lead. */
 @Serializable
@@ -137,6 +159,11 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun unlockToAskAge() = update { it.copy(ageLocked = false) }
 
     suspend fun setAiCoach(on: Boolean) = update { it.copy(aiCoach = on) }
+    suspend fun setAiMode(m: AiMode) = update { it.copy(aiMode = m, aiCoach = m != AiMode.OFF) }
+    suspend fun setOutdoor(p: OutdoorPref) = update { it.copy(outdoor = p) }
+    suspend fun setUsageShare(on: Boolean) = update { it.copy(usageShare = on) }
+    suspend fun setVoiceCommands(on: Boolean) = update { it.copy(voiceCommands = on) }
+    suspend fun setRestAdjust(type: ExerciseType, sec: Int) = update { it.copy(restAdjust = if (sec == 0) it.restAdjust - type else it.restAdjust + (type to sec)) }
 
     suspend fun dismissAiOffer() = update { it.copy(aiOfferSeen = true) }
 
@@ -246,7 +273,17 @@ data class ReminderSettings(
     val weeklyAt: Int = 19 * 60,
     val quietFrom: Int = 22 * 60,
     val quietUntil: Int = 7 * 60 + 30,
+    /** NEXT2 1: walk/run nudges (only asks; never starts anything). */
+    val outdoor: Boolean = false,
+    /** NEXT2 1: from when the walk/run nudge may come (minutes after midnight). */
+    val outdoorAt: Int = 17 * 60 + 30,
+    /** NEXT2 1: at most this many nudges a day (weekly summary and step goal don't count). */
+    val maxPerDay: Int = 2,
+    /** NEXT2 1: no nudges until this time (epoch ms). */
+    val snoozeUntil: Long = 0L,
+    /** NEXT2 1: nudges ignored in a row; at 3 they go quiet until one is tapped or turned on again. */
+    val ignoredInRow: Int = 0,
 ) {
     /** Any reminder that still exists is on. */
-    val anyOn: Boolean get() = workouts || stepGoal || streak || weekly
+    val anyOn: Boolean get() = workouts || stepGoal || streak || weekly || outdoor
 }

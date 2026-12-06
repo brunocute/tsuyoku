@@ -5,7 +5,7 @@ import com.tsuyoku.ai.ReplyRules
 /**
  * The coach's words (TRAINER.md 9). The local AI gets the finished session as facts and may only
  * reword it. A reply that changes a number, names an exercise that isn't in the plan, or runs
- * long is thrown away and the built-in template shows instead. Works without any model.
+ * long counts as an AI failure (TRAINER.md 6 Dec: no rules-made words).
  */
 object CoachWords {
     /** Exercise words a reply could invent. Any of these must already be in the facts. */
@@ -25,17 +25,7 @@ object CoachWords {
     fun prompt(s: Session, goal: GoalReading? = null): String =
         "Facts: ${facts(s, goal)}\n\nIn one or two short sentences, tell the user what today's session is for. Use only exercise names and numbers from the facts."
 
-    /** The built-in line: always available, always true to the plan. */
-    fun template(s: Session): String {
-        val first = s.moves.firstOrNull() ?: return "${s.title} today."
-        return when (s.kind) {
-            SessionKind.STRENGTH -> "${s.title}: ${first.name.lowercase()} first. ${first.why} Stop each set with about 2 left."
-            SessionKind.RUN -> "Run day: ${first.amountText}. ${first.why}"
-            SessionKind.WALK -> "An easy walk today. ${first.why}"
-        }
-    }
-
-    /** The model's reply if it's safe to show, else null (the template shows). */
+    /** The model's reply if it's safe to show, else null (shown as "AI failed"). */
     fun clean(reply: String?, s: Session, goal: GoalReading? = null): String? {
         val f = facts(s, goal)
         val t = ReplyRules.clean(reply, f) ?: return null

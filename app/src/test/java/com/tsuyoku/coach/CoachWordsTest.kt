@@ -27,10 +27,8 @@ class CoachWordsTest {
     }
 
     @Test
-    fun theTemplateNeedsNoModelAndMatchesThePlan() {
-        val t = CoachWords.template(session)
-        assertTrue(t.startsWith("Pull-up day: dead hang first."))
-        assertEquals(t, CoachWords.clean(t, session) ?: t)
+    fun thePromptCarriesThePlanAndThereIsNoTemplate() {
+        assertTrue(CoachWords::class.java.declaredMethods.none { it.name == "template" })
         val p = CoachWords.prompt(session)
         assertTrue(p.contains("Dead hang 3 × 20 s"))
         assertTrue(p.contains("rest 60 s"))

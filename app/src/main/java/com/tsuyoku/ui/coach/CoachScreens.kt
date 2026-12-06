@@ -57,6 +57,7 @@ import com.tsuyoku.coach.BusyBlock
 import com.tsuyoku.coach.CoachRules
 import com.tsuyoku.coach.CoachSetup
 import com.tsuyoku.coach.CoachWords
+import com.tsuyoku.ui.components.AiFailedCard
 import com.tsuyoku.coach.Equipment
 import com.tsuyoku.coach.Feel
 import com.tsuyoku.coach.FeedbackResult
@@ -191,12 +192,18 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
     var editingBusy by remember { mutableStateOf<BusyBlock?>(null) }
     var saving by remember { mutableStateOf(false) }
 
-    // Read the goal when typing pauses: the local AI if installed, keywords otherwise.
-    LaunchedEffect(text) {
-        if (text.isBlank()) { reading = null; return@LaunchedEffect }
-        kotlinx.coroutines.delay(700)
+    var aiError by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    var fixing by remember { mutableStateOf(false) }
+    // Read the goal when typing pauses. Only the on-phone AI reads it; if it fails, say so (no keyword answer).
+    LaunchedEffect(text, retry) {
+        if (text.isBlank()) { reading = null; aiError = null; return@LaunchedEffect }
+        if (retry == 0) kotlinx.coroutines.delay(700)
         reading_ = true
-        reading = container.coach.readGoal(text.trim())
+        when (val r = container.coach.readGoal(text.trim())) {
+            is com.tsuyoku.coach.GoalRead.Ok -> { reading = r.reading; aiError = null }
+            is com.tsuyoku.coach.GoalRead.Failed -> { reading = null; aiError = r.reason }
+        }
         reading_ = false
     }
     val pages = if (fresh) 7 else 6
@@ -248,7 +255,19 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
                         EXAMPLES.forEach { e -> Chip(e) { text = e } }
                     }
                     val r = reading
+                    val err = aiError
                     if (reading_) Body("Reading your goal…")
+                    else if (err != null && r == null) AiFailedCard(err, fixing,
+                        onFix = {
+                            fixing = true
+                            scope.launch {
+                                val m = container.ai.activeModel()
+                                aiError = if (m == null) "No model is installed. Download one in Settings, On-phone AI." else container.ai.repair(m)
+                                fixing = false
+                                retry++
+                            }
+                        },
+                        onRetry = { retry++ })
                     else if (r != null) Column(
                         Modifier.fillMaxWidth().background(V3.Section, RoundedCornerShape(14.dp)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -257,7 +276,7 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
                         Text(GoalReader.understood(r), style = MaterialTheme.typography.titleMedium, color = V3.Lime)
                         Body(r.followUp ?: GoalReader.planLine(r), muted = false)
                         GoalReader.note(r)?.let { Body(it) }
-                        Body(if (r.source == com.tsuyoku.coach.GoalSource.AI) "Read by the AI on your phone. Wrong? Edit your words above." else "Read from your words. Wrong? Edit them above.")
+                        Body("Read by the AI on your phone. Wrong? Edit your words above.")
                     }
                 }
                 1 -> Equipment.entries.forEach { e ->
@@ -490,13 +509,22 @@ fun CoachSessionScreen(onBack: () -> Unit, onOpenRoute: (String) -> Unit) {
     var feel by rememberSaveable { mutableStateOf<Feel?>(null) }
     var outcome by remember { mutableStateOf<FeedbackResult?>(null) }
     var logging by remember { mutableStateOf<Pair<ExerciseType, Int>?>(null) }
-    var words by remember(session) { mutableStateOf(session?.let(CoachWords::template)) }
+    var words by remember(session) { mutableStateOf<String?>(null) }
+    var wordsError by remember(session) { mutableStateOf<String?>(null) }
+    var wordsTry by remember { mutableIntStateOf(0) }
+    var fixing by remember { mutableStateOf(false) }
 
-    // The AI may reword the session; anything that changes it is dropped (CoachWords.clean).
-    LaunchedEffect(session) {
+    // The on-phone AI words the session. A reply that changes the plan is a failure (CoachWords.clean); no template.
+    LaunchedEffect(session, wordsTry) {
         val s = session ?: return@LaunchedEffect
-        val reply = runCatching { container.ai.write(CoachWords.prompt(s, st?.setup?.goal))?.first }.getOrNull()
-        CoachWords.clean(reply, s, st?.setup?.goal)?.let { words = it }
+        when (val r = container.ai.run(CoachWords.prompt(s, st?.setup?.goal))) {
+            is com.tsuyoku.trainer.AiOutcome.Ok -> {
+                val t = CoachWords.clean(r.text, s, st?.setup?.goal)
+                if (t != null) { words = t; wordsError = null }
+                else { wordsError = "its answer changed the plan or ran long"; container.ai.recordParseFailure("The AI's session words didn't pass the checks.") }
+            }
+            is com.tsuyoku.trainer.AiOutcome.Failed -> wordsError = r.reason
+        }
     }
 
     if (session == null || st == null) {
@@ -574,6 +602,17 @@ fun CoachSessionScreen(onBack: () -> Unit, onOpenRoute: (String) -> Unit) {
             V3Stats(listOf("Time" to "${session.minutes} min", "Moves" to "${session.moves.size}", "Effort" to if (strength) "Leave 2" else "Easy"))
             Body(if (strength) "Stop each set while you could still do about 2 more." else "Easy enough to talk in short sentences. Walk whenever you need to.")
             words?.let { Body(it, muted = false) }
+            val we = wordsError
+            if (words == null && we != null) AiFailedCard(we, fixing,
+                onFix = {
+                    fixing = true
+                    scope.launch {
+                        container.ai.activeModel()?.let { wordsError = container.ai.repair(it) }
+                        fixing = false
+                        wordsTry++
+                    }
+                },
+                onRetry = { wordsTry++ })
         }
         V3Section(spacing = 6.dp) {
             Row { V3Title("Warm-up"); Spacer(Modifier.weight(1f)); Text("${session.warmup.minutes} min", style = MaterialTheme.typography.titleSmall, color = V3.Muted) }

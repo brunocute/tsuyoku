@@ -171,7 +171,7 @@ fun ProgressScreen(onOpenSettings: () -> Unit, onOpenRoute: (String) -> Unit) {
             V3Section(spacing = 14.dp) {
                 V3Title("Goals")
                 val st = coach.state
-                val ladders = st?.takeIf { com.tsuyoku.ui.Features.COACH }?.setup?.goal?.goals.orEmpty().mapNotNull { g -> com.tsuyoku.coach.Ladders.forGoal(g) }.distinct()
+                val ladders = st?.takeIf { com.tsuyoku.ui.Features.coachOn() }?.setup?.goal?.goals.orEmpty().mapNotNull { g -> com.tsuyoku.coach.Ladders.forGoal(g) }.distinct()
                 ladders.forEach { id ->
                     val l = st?.ladder(id) ?: return@forEach
                     val steps = com.tsuyoku.coach.Ladders.steps(id)
@@ -185,7 +185,7 @@ fun ProgressScreen(onOpenSettings: () -> Unit, onOpenRoute: (String) -> Unit) {
                 }
                 if (ladders.isEmpty() && goalLog.goals.isEmpty()) Text("No goals yet. Set one for a workout and get a next step each time.", style = MaterialTheme.typography.bodyMedium, color = V3.Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (com.tsuyoku.ui.Features.COACH) OutlinePill(if (st == null) "Set up coach" else "My coach", onClick = { onOpenRoute(if (st == null) "coach/setup" else "coach") }, modifier = Modifier.weight(1f))
+                    if (com.tsuyoku.ui.Features.coachOn()) OutlinePill(if (st == null) "Set up coach" else "My coach", onClick = { onOpenRoute(if (st == null) "coach/setup" else "coach") }, modifier = Modifier.weight(1f))
                     OutlinePill("Set goals", onClick = { onOpenRoute("goals") }, modifier = Modifier.weight(1f))
                 }
             }

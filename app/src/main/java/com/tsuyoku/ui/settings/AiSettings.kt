@@ -141,14 +141,14 @@ fun AiCoachSettings() {
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "The coach's messages can be reworded by an AI model that runs on this phone: free, no account, nothing leaves the phone. The plan and every number always come from the app's tested rules; the model only rewords them.",
+            "The coach and set analysis use an AI model that runs on this phone: free, no account, nothing leaves the phone. Every number it proposes is checked against safe limits, and you have the last word. Sizes are shown before anything downloads.",
             style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
         )
         Text(
-            "Now: " + (active?.label ?: "built-in messages") + ". " + when (rec.tier) {
+            "Now: " + (active?.label ?: "no model") + ". " + when (rec.tier) {
                 Tier.GEMMA -> "Suggested here: Gemma 4 E2B."
                 Tier.QWEN -> "Suggested here: Qwen3 0.6B."
-                Tier.BUILT_IN -> "Suggested here: the built-in messages."
+                Tier.BUILT_IN -> "This phone can't run a model, so the coach and AI analysis are hidden."
             },
             style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White,
         )
@@ -184,7 +184,7 @@ fun AiDownloadOffer(onDone: () -> Unit) {
     val rec = remember { ai.recommend() }
     val m = rec.model
     if (m == null) {
-        Text("This phone works best with the built-in messages.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+        Text("This phone can't run the on-phone AI, so the coach stays hidden.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
         return
     }
     rec.reasons.lastOrNull()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted) }
@@ -215,11 +215,10 @@ fun AiDebugMenu() {
         PrimaryButton(if (busy) "Thinking…" else "Ask the AI", enabled = !busy && prompt.isNotBlank(), onClick = {
             busy = true; reply = null; info = ""
             scope.launch {
-                val t0 = System.currentTimeMillis()
-                val r = ai.write(prompt)
-                val ms = System.currentTimeMillis() - t0
-                reply = r?.first ?: "No reply (no model on this phone, an error, or over 25 s)."
-                info = if (r != null) "AI reply · ${r.second.label} · ${ms} ms" else "Not AI · ${ms} ms"
+                when (val r = ai.run(prompt)) {
+                    is com.tsuyoku.trainer.AiOutcome.Ok -> { reply = r.text; info = "AI reply · ${r.engine.label} · ${r.ms} ms" }
+                    is com.tsuyoku.trainer.AiOutcome.Failed -> { reply = r.reason; info = "AI failed · ${r.kind.name.lowercase()}" }
+                }
                 busy = false
             }
         }, height = 44.dp)

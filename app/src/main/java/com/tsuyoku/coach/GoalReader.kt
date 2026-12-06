@@ -219,51 +219,51 @@ object GoalReader {
     // ---------- local AI ----------
     @Serializable
     private data class AiGoal(
-        val goals: List<String> = emptyList(),
-        val target: Int? = null,
-        val date: String? = null,
-        val unclear: Boolean = false,
-        val unsupported: String? = null,
-        val weight: Boolean = false,
-        val pain: Boolean = false,
+        val goals: List<String>,
+        val target: Int?,
+        val date: String?,
+        val unclear: Boolean,
+        val unsupported: String?,
+        val weight: Boolean,
+        val pain: Boolean,
     )
 
-    // Unknown keys are still refused; a key the small model leaves out takes its safe default.
-    private val strict = Json { ignoreUnknownKeys = false; isLenient = false; explicitNulls = false }
+    // Every key required, nothing extra: an answer that doesn't fit exactly is a failure, never guessed.
+    private val strict = Json { ignoreUnknownKeys = false; isLenient = false; explicitNulls = true }
 
-    /** "pull-up", "Pull Up" and "pullup" all mean pull_up. */
-    private fun goalId(raw: String): GoalId? {
-        val k = raw.trim().lowercase().replace('-', '_').replace(' ', '_')
-        return GoalId.byId(k) ?: GoalId.entries.firstOrNull { it.id.replace("_", "") == k.replace("_", "") }
-    }
-
-    /** The prompt for the local model: the text, the supported ids, and the exact JSON shape. */
+    /** The prompt for the local model: the text, the supported ids, the exact JSON shape and one example. */
     fun prompt(text: String, today: LocalDate): String = buildString {
         append("Today is ").append(today).append(". Read a fitness goal a teenager typed (it may mix Hindi and English or have typos).\n")
         append("Supported goal ids: ").append(GoalId.entries.joinToString(", ") { it.id }).append(".\n")
-        append("Answer with JSON only, exactly these keys and nothing else:\n")
-        append("""{"goals":[ids, most important first, at most 3],"target":number or null,"date":"YYYY-MM-DD" or null,"unclear":true/false,"unsupported":"the unsupported skill in 1-2 words" or null,"weight":true/false,"pain":true/false}""").append('\n')
+        append("Answer with one JSON object only, exactly these 7 keys, no other text:\n")
+        append("""{"goals":[ids, most important first, at most 3],"target":number or null,"date":"YYYY-MM-DD" or null,"unclear":true or false,"unsupported":"the unsupported skill in 1-2 words" or null,"weight":true or false,"pain":true or false}""").append('\n')
         append("target is reps, plank seconds, or km for run, only if they typed a number. weight is true for weight, diet or body-shape goals. pain is true for any pain or injury.\n")
+        append("Example. Goal text: 20 pushups\n")
+        append("""{"goals":["push_up"],"target":20,"date":null,"unclear":false,"unsupported":null,"weight":false,"pain":false}""").append('\n')
         append("Goal text: ").append(text.trim())
     }
 
-    /** The model's reply, if it's strict JSON that passes every check; null means use [keywords]. */
-    fun fromAi(reply: String?, text: String, today: LocalDate): GoalReading? {
-        val raw = reply?.trim() ?: return null
-        // Small models often add a line around the object: use the one JSON object in the reply.
-        val a = raw.indexOf('{'); val b = raw.lastIndexOf('}')
-        if (a < 0 || b <= a) return null
-        val t = raw.substring(a, b + 1)
-        val ai = runCatching { strict.decodeFromString(AiGoal.serializer(), t) }.getOrNull() ?: return null
-        val goals = ai.goals.map { goalId(it) ?: return null }
-        if (goals.size > 3 || goals.distinct().size != goals.size) return null
-        if (goals.isEmpty() && !ai.unclear && !ai.weight && !ai.pain) return null
+    /** The model's answer read strictly: a reading, or the exact reason it was rejected. */
+    data class AiRead(val reading: GoalReading?, val error: String?)
+
+    /** The model's reply, if it's strict JSON that passes every check; else null (shown as "AI failed"). */
+    fun fromAi(reply: String?, text: String, today: LocalDate): GoalReading? = readAi(reply, text, today).reading
+
+    fun readAi(reply: String?, text: String, today: LocalDate): AiRead {
+        fun fail(why: String) = AiRead(null, why)
+        var t = reply?.trim() ?: return fail("no answer")
+        if (t.startsWith("```")) t = t.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        if (!t.startsWith("{") || !t.endsWith("}")) return fail("the answer wasn't only JSON")
+        val ai = runCatching { strict.decodeFromString(AiGoal.serializer(), t) }.getOrElse { return fail("the JSON didn't match: ${it.message?.lineSequence()?.firstOrNull()?.take(120)}") }
+        val goals = ai.goals.map { GoalId.byId(it) ?: return fail("unknown goal id \"$it\"") }
+        if (goals.size > 3 || goals.distinct().size != goals.size) return fail("too many or repeated goals")
+        if (goals.isEmpty() && !ai.unclear && !ai.weight && !ai.pain) return fail("no goal and not marked unclear")
         val target = ai.target
-        if (target != null && (goals.isEmpty() || target !in 1..(if (goals.first() == GoalId.RUN) 50 else 1_000))) return null
-        val date = ai.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: return null }
-        if (date != null && (!date.isAfter(today) || date.isAfter(today.plusYears(3)))) return null
+        if (target != null && (goals.isEmpty() || target !in 1..(if (goals.first() == GoalId.RUN) 50 else 1_000))) return fail("target $target is outside the safe range")
+        val date = ai.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() ?: return fail("date \"$it\" isn't a date") }
+        if (date != null && (!date.isAfter(today) || date.isAfter(today.plusYears(3)))) return fail("date $date is in the past or too far ahead")
         val unsupported = ai.unsupported?.trim()?.lowercase()
-        if (unsupported != null && (unsupported.length > 40 || !unsupported.all { it.isLetter() || it == ' ' || it == '-' })) return null
+        if (unsupported != null && (unsupported.length > 40 || !unsupported.all { it.isLetter() || it == ' ' || it == '-' })) return fail("unsupported skill text isn't plain words")
 
         // Safety never depends on the model: the keyword checks always run as well.
         val kw = keywords(text, today)
@@ -274,7 +274,7 @@ object GoalReader {
         if (weight) { g = listOf(GoalId.GENERAL, GoalId.RUN); targets = emptyMap() }
         if (g.isEmpty() && pain) g = listOf(GoalId.GENERAL)
         val r = GoalReading(text.trim(), g, targets, date?.toEpochDay(), if (ai.unclear && g.isEmpty()) FOLLOW_UP else null, unsupported?.takeIf { it.isNotEmpty() }, weight, pain, source = GoalSource.AI)
-        return r.copy(dateNotGuaranteed = unrealistic(r, today))
+        return AiRead(r.copy(dateNotGuaranteed = unrealistic(r, today)), null)
     }
 
     // ---------- words shown ----------

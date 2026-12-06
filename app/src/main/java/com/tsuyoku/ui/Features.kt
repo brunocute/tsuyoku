@@ -1,5 +1,6 @@
 package com.tsuyoku.ui
 
+import com.tsuyoku.appContainer
 import com.tsuyoku.data.ExerciseType
 
 /**
@@ -7,12 +8,19 @@ import com.tsuyoku.data.ExerciseType
  * exercise, if any) here. Its code, screens and saved data stay as they are.
  */
 object Features {
-    /** The coach is hidden for now (its goal reading needs more work on phones); the code stays. */
-    const val COACH = false
+    /**
+     * The coach shows only where the on-phone AI works and AI isn't Off (NEXT2 2, TRAINER.md 6 Dec).
+     * Settings says why when it's hidden ([com.tsuyoku.trainer.AiCoach.coachBlock]).
+     */
+    @androidx.compose.runtime.Composable
+    fun coachOn(): Boolean {
+        val c = androidx.compose.ui.platform.LocalContext.current.appContainer
+        return c.ai.coachBlock(c.settings.value.aiMode) == null
+    }
 
     val visibleRoutes: Set<String> = setOf(
         Routes.HOME, Routes.PUSH_UPS, Routes.PULL_UPS, Routes.MUSCLE_UPS, Routes.MUSCLE_UP_COUNTER,
-        Routes.TRAINER, Routes.RUN, Routes.HISTORY, Routes.REPLAY, Routes.SETTINGS, Routes.CALORIES, Routes.LICENCES, Routes.BADGES,
+        Routes.RUN, Routes.HISTORY, Routes.REPLAY, Routes.SETTINGS, Routes.CALORIES, Routes.LICENCES, Routes.BADGES,
     )
 
     val visibleExercises: Set<ExerciseType> = ExerciseType.entries.toSet()
