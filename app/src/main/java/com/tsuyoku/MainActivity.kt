@@ -2,6 +2,7 @@ package com.tsuyoku
 
 import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -25,6 +26,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Route to open on launch, e.g. from the water widget. */
         const val EXTRA_ROUTE = "route"
+        /** Opened from a nudge: it wasn't ignored (NEXT2 1). */
+        const val EXTRA_NUDGE = "nudge"
     }
 
     /** Route requested by the launching intent (widget, notification); consumed by AppNav. */
@@ -37,7 +40,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) requestedRoute.value = intent?.getStringExtra(EXTRA_ROUTE)
+        if (savedInstanceState == null) requestedRoute.value = routeFrom(intent)
         // The logo intro plays when the app is opened fresh, not after rotation, not when a
         // widget or notification asked for a specific screen, and not with animations off.
         val animationsOff = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -76,6 +79,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_ROUTE)?.let { requestedRoute.value = it }
+        routeFrom(intent)?.let { requestedRoute.value = it }
+    }
+
+    /** NEXT2 1: nothing from outside starts a run or walk; a tapped nudge resets the ignored count. */
+    private fun routeFrom(intent: Intent?): String? {
+        if (intent?.getBooleanExtra(EXTRA_NUDGE, false) == true) {
+            val c = appContainer
+            c.appScope.launch { c.settings.update { it.copy(reminders = com.tsuyoku.notify.NudgeLimits.tapped(it.reminders)) } }
+        }
+        return com.tsuyoku.notify.NoAutoStart.route(intent?.getStringExtra(EXTRA_ROUTE))
     }
 }

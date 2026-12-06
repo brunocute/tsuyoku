@@ -6,6 +6,23 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.IsoFields
 
+/** NEXT2 1: snooze and auto-quiet bookkeeping (pure). */
+object NudgeLimits {
+    const val QUIET_AFTER = 3
+    fun quiet(s: ReminderSettings): Boolean = s.ignoredInRow >= QUIET_AFTER
+    fun ignored(s: ReminderSettings): ReminderSettings = s.copy(ignoredInRow = s.ignoredInRow + 1)
+    fun tapped(s: ReminderSettings): ReminderSettings = s.copy(ignoredInRow = 0)
+    fun snooze(s: ReminderSettings, untilMs: Long): ReminderSettings = s.copy(snoozeUntil = untilMs)
+}
+
+/**
+ * NEXT2 1: nothing from outside the app (notification, shortcut) may start a run or walk. A start
+ * route is turned into its plain screen, where the user presses Start.
+ */
+object NoAutoStart {
+    fun route(r: String?): String? = r?.let { x -> com.tsuyoku.data.ActivityKind.entries.firstOrNull { it.startRoute == x }?.route ?: x }
+}
+
 /** What the planner needs to know right now (all real data, gathered by the worker). */
 data class ReminderState(
     val settings: ReminderSettings,
@@ -19,6 +36,16 @@ data class ReminderState(
     val week: WeekSummary? = null,
     /** Today is a timetable rest day: no workout or streak nudges. */
     val restToday: Boolean = false,
+    /** NEXT2 1: run/walk preference; null (not asked) or Neither = no outdoor nudges. */
+    val outdoorPref: com.tsuyoku.data.OutdoorPref? = null,
+    /** A walk or run is already saved today. */
+    val movedOutdoorToday: Boolean = false,
+    /** Inside a busy block from the timetable or coach setup (school, tuition): no nudges. */
+    val busyNow: Boolean = false,
+    /** Nudges already posted today (they count against [ReminderSettings.maxPerDay]). */
+    val nudgesToday: Int = 0,
+    /** Now, for snooze. */
+    val nowMs: Long = System.currentTimeMillis(),
 )
 
 /** A timed block today, as the planner sees it. */
@@ -36,7 +63,7 @@ data class BlockDue(
 
 data class WeekSummary(val workoutSets: Int, val reps: Int, val runKm: Double, val steps: Int?)
 
-enum class ReminderKind { WORKOUT, STEP_GOAL, STREAK, WEEKLY }
+enum class ReminderKind { WORKOUT, STEP_GOAL, STREAK, WEEKLY, OUTDOOR }
 
 /** One notification to post. [key] makes it unique: a key is never posted twice. */
 data class Reminder(
@@ -63,6 +90,12 @@ data class Reminder(
  */
 object ReminderPlanner {
     const val WINDOW_MIN = 15
+    /** Kinds that nudge (capped per day, snoozable, auto-quiet); the step goal and weekly summary are news. */
+    val NUDGES = setOf(ReminderKind.WORKOUT, ReminderKind.STREAK, ReminderKind.OUTDOOR)
+
+    /** Own lines, warm and a little playful (NEXT2 1). Picked by the day so they vary. */
+    private val workoutLines = listOf("Camera's warmed up.", "Your muscles left a note: today?", "Quick one, then back to life.", "Tsuyo is stretching already.")
+    private val streakLines = listOf("is peeking at you", "would love one more day", "is right here, don't leave it hanging")
 
     fun quiet(minute: Int, s: ReminderSettings): Boolean =
         if (s.quietFrom <= s.quietUntil) minute in s.quietFrom until s.quietUntil
@@ -76,18 +109,30 @@ object ReminderPlanner {
         val out = mutableListOf<Reminder>()
         fun add(r: Reminder) { if (r.key !in sent) out += r }
 
+        val pick = day.dayOfYear
         if (s.workouts) state.blocks.forEachIndexed { i, b ->
             if (!b.done && minute in b.minute until b.minute + WINDOW_MIN) {
-                add(Reminder("block-${b.id}-$day", ReminderKind.WORKOUT, b.title, "${b.minutes} minutes in your timetable. Tap Start when you're ready.", b.route, i))
+                add(Reminder("block-${b.id}-$day", ReminderKind.WORKOUT, b.title, "${workoutLines[pick % workoutLines.size]} ${b.minutes} min in your timetable. Tap to open it; counting starts when you're in position.", b.route, i))
             }
         }
 
         if (s.stepGoal && state.steps != null && state.steps >= state.stepGoal) {
-            add(Reminder("steps-$day", ReminderKind.STEP_GOAL, "Step goal reached", "%,d steps today. Nice work.".format(state.steps), "tab/STEPS"))
+            add(Reminder("steps-$day", ReminderKind.STEP_GOAL, "Step goal reached", "%,d steps today. Nice work. Tap to see your steps.".format(state.steps), "tab/STEPS"))
         }
 
         if (s.streak && state.streakDays > 0 && !state.loggedToday && !state.restToday && minute in s.streakAt until s.quietFrom.let { if (it > s.streakAt) it else 24 * 60 }) {
-            add(Reminder("streak-$day", ReminderKind.STREAK, "Keep your ${state.streakDays} day streak", "Nothing logged today yet. A quick set keeps it going.", "tab/WORKOUT"))
+            add(Reminder("streak-$day", ReminderKind.STREAK, "Your ${state.streakDays} day streak ${streakLines[pick % streakLines.size]}", "One quick set keeps it going. Tap to open Train.", "tab/WORKOUT"))
+        }
+
+        val pref = state.outdoorPref
+        if (s.outdoor && pref != null && pref != com.tsuyoku.data.OutdoorPref.NEITHER && !state.movedOutdoorToday &&
+            minute >= s.outdoorAt && minute < s.quietFrom.let { if (it > s.outdoorAt) it else 24 * 60 }) {
+            val (title, kind) = when (pref) {
+                com.tsuyoku.data.OutdoorPref.RUN -> "Your sneakers called. Run? 10 easy min is plenty." to com.tsuyoku.data.ActivityKind.RUN
+                com.tsuyoku.data.OutdoorPref.WALK -> "Your sneakers called. Walk? 10 min is plenty." to com.tsuyoku.data.ActivityKind.WALK
+                else -> "Fresh air break? Walk or run, 10 min is plenty." to com.tsuyoku.data.ActivityKind.WALK
+            }
+            add(Reminder("outdoor-$day", ReminderKind.OUTDOOR, title, "Tap to open the ${kind.noun} screen. Nothing records until you press Start.", kind.route))
         }
 
         val w = state.week
@@ -99,9 +144,12 @@ object ReminderPlanner {
                 w.steps?.let { append(", %,d steps".format(it)) }
                 append(".")
             }
-            add(Reminder("weekly-$week", ReminderKind.WEEKLY, "Your week", text, "home"))
+            add(Reminder("weekly-$week", ReminderKind.WEEKLY, "Your week", "$text Tap to open Today.", "home"))
         }
-        return out
+        // Nudges: none while snoozed, after 3 ignored in a row or in a busy block, and at most maxPerDay a day.
+        val blocked = state.nowMs < s.snoozeUntil || NudgeLimits.quiet(s) || state.busyNow
+        var room = if (blocked) 0 else (s.maxPerDay - state.nudgesToday).coerceAtLeast(0)
+        return out.filter { r -> r.kind !in NUDGES || room-- > 0 }
     }
 
     /** Whether the weekly summary could be due now (so the worker only gathers the week then). */

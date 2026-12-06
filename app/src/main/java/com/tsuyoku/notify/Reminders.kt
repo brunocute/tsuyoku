@@ -31,6 +31,7 @@ import com.tsuyoku.detect.ActivityDetection
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 /** Posting, scheduling and actions for reminders. The decisions are in [ReminderPlanner]. */
 object Reminders {
@@ -55,6 +56,7 @@ object Reminders {
         ReminderKind.STEP_GOAL -> Triple("step-goal", "Step goal", "When you reach your step goal")
         ReminderKind.STREAK -> Triple("streak", "Streak", "In the evening if nothing is logged and a streak would break")
         ReminderKind.WEEKLY -> Triple("weekly", "Weekly summary", "Your week in one line")
+        ReminderKind.OUTDOOR -> Triple("outdoor", "Walk and run nudges", "Asks if you'd like a walk or run. Never starts one.")
     }
 
     fun post(context: Context, r: Reminder) {
@@ -62,10 +64,16 @@ object Reminders {
         val (id, name, desc) = channel(r.kind)
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT).apply { description = desc })
+        val nudge = r.kind in ReminderPlanner.NUDGES
+        // NEXT2 1: a notification never opens a start route (NoAutoStart), and a tap on a nudge resets "ignored".
         fun open(route: String, code: Int) = PendingIntent.getActivity(
             context, code,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, route)
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, NoAutoStart.route(route)).putExtra(MainActivity.EXTRA_NUDGE, nudge)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        fun action(what: String, code: Int) = PendingIntent.getBroadcast(
+            context, code, Intent(context, NudgeActionReceiver::class.java).setAction(what).putExtra("id", r.kind.ordinal + 100),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val nid = r.kind.ordinal + 100
@@ -77,11 +85,16 @@ object Reminders {
             .setContentIntent(open(r.route, 200 + r.kind.ordinal))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+        if (nudge) {
+            b.setDeleteIntent(action(NudgeActionReceiver.IGNORED, 260 + r.kind.ordinal))
+            b.addAction(0, "Snooze 3 h", action(NudgeActionReceiver.SNOOZE, 270 + r.kind.ordinal))
+        }
         when (r.kind) {
             ReminderKind.WORKOUT -> {
-                b.addAction(0, "Start", open(r.route, 210 + r.actionCode.coerceIn(0, 49)))
+                b.addAction(0, "Open", open(r.route, 210 + r.actionCode.coerceIn(0, 49)))
                 b.setTimeoutAfter(60 * 60_000L)
             }
+            ReminderKind.OUTDOOR -> b.setTimeoutAfter(2 * 60 * 60_000L)
             ReminderKind.STREAK -> b.setTimeoutAfter(4 * 60 * 60_000L)
             else -> Unit
         }
@@ -133,7 +146,17 @@ object Reminders {
         )
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val sent = ReminderPlanner.prune(prefs.getStringSet("sent", emptySet()).orEmpty(), today)
-        val due = ReminderPlanner.plan(now, state, sent)
+        val nudgeKeys = listOf("block-", "streak-", "outdoor-")
+        val minute = now.hour * 60 + now.minute
+        val busy = c.coach.saved.value.state?.setup?.busy.orEmpty().any { b -> now.dayOfWeek in b.days && minute in b.startMin until b.endMin }
+        val withNudges = state.copy(
+            outdoorPref = settings.outdoor,
+            movedOutdoorToday = runs.any { WorkoutStats.localDate(it.startedAtMs) == today },
+            busyNow = busy,
+            nudgesToday = sent.count { k -> nudgeKeys.any { k.startsWith(it) } && k.contains(today.toString()) },
+            nowMs = System.currentTimeMillis(),
+        )
+        val due = ReminderPlanner.plan(now, withNudges, sent)
         due.forEach { post(context, it) }
         prefs.edit().putStringSet("sent", sent + due.map { it.key }).apply()
     }
@@ -141,6 +164,26 @@ object Reminders {
     /** Water reminders were removed (5 Dec): drops their old notification channel, if any. */
     fun removeOldChannels(context: Context) {
         runCatching { context.getSystemService(NotificationManager::class.java).deleteNotificationChannel("water-reminders") }
+    }
+}
+
+/** Snooze and "ignored" on nudges (NEXT2 1). Swiping a nudge away counts as ignored; 3 in a row go quiet. */
+class NudgeActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val c = context.appContainer
+        val change: (com.tsuyoku.data.ReminderSettings) -> com.tsuyoku.data.ReminderSettings = when (intent.action) {
+            SNOOZE -> { s -> NudgeLimits.snooze(s, System.currentTimeMillis() + 3 * 60 * 60_000L) }
+            IGNORED -> NudgeLimits::ignored
+            else -> return
+        }
+        if (intent.action == SNOOZE) NotificationManagerCompat.from(context).cancel(intent.getIntExtra("id", 0))
+        val pending = goAsync()
+        c.appScope.launch { try { c.settings.update { it.copy(reminders = change(it.reminders)) } } finally { pending.finish() } }
+    }
+
+    companion object {
+        const val SNOOZE = "com.tsuyoku.notify.SNOOZE"
+        const val IGNORED = "com.tsuyoku.notify.IGNORED"
     }
 }
 

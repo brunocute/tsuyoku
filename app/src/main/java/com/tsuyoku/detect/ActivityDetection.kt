@@ -100,52 +100,91 @@ object ActivityDetection {
         val stillGoing = prefs.getString("current", null) == activity.name
         val recent = System.currentTimeMillis() - prefs.getLong("prompted", 0) < 30 * 60_000
         if (!WalkRunDetector().shouldPrompt(stillGoing, runInProgress(context), recent)) return
+        // "Not today" was tapped: no more asking until tomorrow.
+        if (prefs.getLong("notToday", -1) == java.time.LocalDate.now().toEpochDay()) return
+        // NEXT2 1: never starts a recording. It only asks; nothing records until Start on the screen.
+        val p = DetectPrompt.of(activity, context.appContainer.settings.value.outdoor) ?: return
         prefs.edit().putLong("prompted", System.currentTimeMillis()).apply()
-        val settings = context.appContainer.settings.value
-        if (activity == WalkRunDetector.Activity.RUNNING && settings.autoRecord && canAutoRecord(context)) {
-            val started = runCatching { RunService.send(context, RunService.ACTION_START, com.tsuyoku.data.ActivityKind.RUN) }.isSuccess
-            if (started) return
-        }
-        prompt(context, activity)
+        prompt(context, activity, p)
     }
 
-    /**
-     * Android only lets an app start location tracking from the background when it has
-     * background location ("Allow all the time") and is exempt from battery optimisation.
-     */
-    fun canAutoRecord(context: Context): Boolean {
-        val bg = Build.VERSION.SDK_INT < 29 ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val battery = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
-        return bg && battery
+    /** "Not today" from the notification. */
+    fun notToday(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("notToday", java.time.LocalDate.now().toEpochDay()).apply()
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
+
+    fun dismiss(context: Context) = NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
 
     /** Walking is offered as a walk (switch to brisk walk on the map, or from the speed suggestion). */
     internal fun kindFor(activity: WalkRunDetector.Activity) =
         if (activity == WalkRunDetector.Activity.RUNNING) com.tsuyoku.data.ActivityKind.RUN else com.tsuyoku.data.ActivityKind.WALK
 
-    private fun prompt(context: Context, activity: WalkRunDetector.Activity) {
+    private fun prompt(context: Context, activity: WalkRunDetector.Activity, p: DetectPrompt) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Walk and run detection", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Asks whether to track a walk or run it noticed"
+            description = "Asks whether to track a walk or run it noticed. It never starts one by itself."
         })
+        // The tap and Start open the walk/run screen with this kind picked; recording waits for Start there.
         val open = PendingIntent.getActivity(
             context, 31,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, kindFor(activity).startRoute)
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, p.route)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val word = if (activity == WalkRunDetector.Activity.RUNNING) "running" else "out for a walk"
-        val kind = kindFor(activity)
+        fun action(code: Int, what: String) = PendingIntent.getBroadcast(
+            context, code, Intent(context, DetectActionReceiver::class.java).setAction(what),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_run)
-            .setContentTitle("Looks like you're $word")
-            .setContentText("Track it as a ${kind.noun}? Tap to start recording.")
+            .setContentTitle(p.title)
+            .setContentText(p.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(p.text))
             .setContentIntent(open)
+            .addAction(0, DetectPrompt.ACTIONS[0], open)
+            .addAction(0, DetectPrompt.ACTIONS[1], action(32, DetectActionReceiver.NOT_NOW))
+            .addAction(0, DetectPrompt.ACTIONS[2], action(33, DetectActionReceiver.NOT_TODAY))
             .setAutoCancel(true)
             .setTimeoutAfter(15 * 60_000)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, n) }
+    }
+}
+
+/** NEXT2 1: what the detection notification says. It asks; a tap opens the screen, never a recording. */
+data class DetectPrompt(val title: String, val text: String, val route: String) {
+    companion object {
+        val ACTIONS = listOf("Start", "Not now", "Not today")
+
+        /** Null when the run/walk preference says not to ask about this one. */
+        fun of(a: WalkRunDetector.Activity, pref: com.tsuyoku.data.OutdoorPref?): DetectPrompt? {
+            val running = a == WalkRunDetector.Activity.RUNNING
+            when (pref) {
+                com.tsuyoku.data.OutdoorPref.NEITHER -> return null
+                com.tsuyoku.data.OutdoorPref.RUN -> if (!running) return null
+                com.tsuyoku.data.OutdoorPref.WALK -> if (running) return null
+                else -> Unit
+            }
+            val kind = if (running) com.tsuyoku.data.ActivityKind.RUN else com.tsuyoku.data.ActivityKind.WALK
+            val title = if (running) "Looks like you're running. Start a run?" else "Looks like you're walking. Start a walk?"
+            return DetectPrompt(title, "Tap Start to open the ${kind.noun} screen. Nothing records until you press Start there.", kind.route)
+        }
+    }
+}
+
+/** Not now / Not today on the detection notification. */
+class DetectActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            NOT_TODAY -> ActivityDetection.notToday(context)
+            NOT_NOW -> ActivityDetection.dismiss(context)
+        }
+    }
+
+    companion object {
+        const val NOT_NOW = "com.tsuyoku.detect.NOT_NOW"
+        const val NOT_TODAY = "com.tsuyoku.detect.NOT_TODAY"
     }
 }
 
