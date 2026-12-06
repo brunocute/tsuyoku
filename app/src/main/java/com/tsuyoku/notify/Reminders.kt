@@ -140,7 +140,7 @@ object Reminders {
             steps = history?.on(today),
             stepGoal = settings.stepGoal,
             // Same streak as Home: days with counted or logged reps, or a run.
-            streakDays = WorkoutStats.streakDays(activeDays, today, timetable::isRest),
+            streakDays = WorkoutStats.streakDays(activeDays, today) { d -> timetable.isRest(d) || c.coach.saved.value.accepted?.days?.any { it.date == d && it.session == null } == true },
             loggedToday = today in activeDays,
             week = week,
         )

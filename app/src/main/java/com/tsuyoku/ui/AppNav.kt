@@ -232,7 +232,7 @@ fun AppNav(requestedRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             )
         }
         composable("coach/setup") { entry ->
-            com.tsuyoku.ui.coach.CoachSetupScreen(onBack = { nav.backFrom(entry) }, onDone = {
+            com.tsuyoku.ui.coach.CoachSetupScreen(onBack = { nav.backFrom(entry) }, onOpenRoute = { nav.openFrom(entry, it) }, onDone = {
                 nav.popBackStack("coach/setup", inclusive = true)
                 nav.navigate("coach") { launchSingleTop = true }
             })

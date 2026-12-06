@@ -57,6 +57,7 @@ import com.tsuyoku.coach.BusyBlock
 import com.tsuyoku.coach.CoachRules
 import com.tsuyoku.coach.CoachSetup
 import com.tsuyoku.coach.CoachWords
+import com.tsuyoku.coach.Assessment
 import com.tsuyoku.ui.components.AiFailedCard
 import com.tsuyoku.coach.Equipment
 import com.tsuyoku.coach.Feel
@@ -168,7 +169,7 @@ private val EXAMPLES = listOf("My first pull-up by March", "20 push-ups in a row
  * starting checks. Saving builds a week for you to approve; nothing is planned until you do.
  */
 @Composable
-fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
+fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenRoute: (String) -> Unit = {}) {
     val context = LocalContext.current
     val container = context.appContainer
     val saved by container.coach.saved.collectAsStateWithLifecycle()
@@ -188,7 +189,17 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
     var preferred by remember { mutableStateOf(old?.preferred ?: TimeOfDay.ANY) }
     var length by rememberSaveable { mutableIntStateOf(old?.sessionMin ?: 20) }
     var limits by remember { mutableStateOf(old?.limits ?: Limits()) }
-    var start by remember { mutableStateOf(StartLevel()) }
+    // The camera check: results per exercise, and when each test was opened (to read its saved set back).
+    var measured by rememberSaveable { mutableStateOf(saved.state?.measured.orEmpty().mapKeys { it.key.name }) }
+    var testStarts by rememberSaveable { mutableStateOf(mapOf<String, Long>()) }
+    var age by rememberSaveable { mutableIntStateOf(profile.ageYears ?: 15) }
+    val log by container.workouts.log.collectAsStateWithLifecycle()
+    LaunchedEffect(log, testStarts) {
+        testStarts.forEach { (name, since) ->
+            val got = log.sessions.filter { it.type.name == name && it.startedAtMs >= since }.maxOfOrNull { it.reps }
+            if (got != null) measured = measured + (name to got)
+        }
+    }
     var editingBusy by remember { mutableStateOf<BusyBlock?>(null) }
     var saving by remember { mutableStateOf(false) }
 
@@ -206,7 +217,7 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
         }
         reading_ = false
     }
-    val pages = if (fresh) 7 else 6
+    val pages = 7
     fun back() { if (page > 0) page-- else onBack() }
     BackHandler { back() }
 
@@ -217,9 +228,10 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
         "When do you like to train?" to "Sessions go in your free time, at least an hour before you sleep.",
         "How long can a session be?" to "Short and regular beats long and rare.",
         "Anything the coach should know?" to "If something hurts or a doctor has limited exercise, check with them first.",
-        "Where are you starting?" to "Optional. Stop each test while you could still do about 2 more. Skip any you like.",
+        "Where are you starting?" to "The camera measures at least 5 exercises. One set each: stop while you could still do about 2 more.",
     )[page]
-    val canGo = when (page) { 0 -> reading?.goals?.isNotEmpty() == true && !reading_; 1 -> equipment.isNotEmpty(); else -> true }
+    val tests = Assessment.tests(equipment, length)
+    val canGo = when (page) { 0 -> reading?.goals?.isNotEmpty() == true && !reading_; 1 -> equipment.isNotEmpty(); 6 -> tests.count { it.name in measured } >= 5; else -> true }
 
     CoachFrame("Set up coach", onBack = ::back, bottom = {
         LimePill(
@@ -229,9 +241,14 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
                 if (page < pages - 1) { page++; return@LimePill }
                 saving = true
                 scope.launch {
-                    val setup = CoachSetup(reading ?: GoalReading(text), equipment, busy, sleep, preferred, length, limits)
-                    container.coach.saveSetup(setup, if (fresh) start else null, profile.isMinor())
-                    container.coach.propose()
+                    val setup = CoachSetup(reading ?: GoalReading(text), equipment, busy, sleep, preferred, length, limits, runDaily = old?.runDaily ?: false)
+                    if (profile.ageYears == null) container.profile.setAge(age)
+                    val m = measured.mapNotNull { (k, v) -> runCatching { com.tsuyoku.data.ExerciseType.valueOf(k) }.getOrNull()?.let { it to v } }.toMap()
+                    val teen = container.profile.state.value.isMinor()
+                    container.coach.saveSetup(setup, if (fresh || m != saved.state?.measured) Assessment.startLevel(m) else null, teen)
+                    // Streak nudges come with the coach (they still need notifications allowed).
+                    container.settings.update { it.copy(reminders = it.reminders.copy(streak = true)) }
+                    container.coach.propose(best = bestSets(container))
                     saving = false
                     onDone()
                 }
@@ -313,8 +330,15 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
                     Choice("Something hurts right now", limits.hurtsNow) { limits = limits.copy(hurtsNow = !limits.hurtsNow) }
                     Choice("A doctor has told me to limit exercise", limits.doctor) { limits = limits.copy(doctor = !limits.doctor, cleared = false) }
                     if (limits.hurtsNow || limits.doctor) Body("The coach won't plan training until you've checked with a doctor or the pain has gone. You can change this later in Edit setup.")
+                    if (profile.ageYears == null) {
+                        Text("How old are you?", style = MaterialTheme.typography.titleSmall, color = V3.Text)
+                        Body("Under 18s get gentler limits: fewer reps per set and longer rests.")
+                        Stepper("$age", unit = "years", onMinus = { age = (age - 1).coerceAtLeast(13) }, onPlus = { age = (age + 1).coerceAtMost(80) })
+                    }
                 }
-                6 -> StartChecks(start, equipment) { start = it }
+                6 -> CameraChecks(tests, measured, profile.isMinor(),
+                    onTest = { t -> testStarts = testStarts + (t.name to System.currentTimeMillis()); onOpenRoute("coach/${t.name}/1/${Assessment.testTarget(t, profile.isMinor())}") },
+                    onCant = { t -> measured = measured + (t.name to 0) })
             }
         }
     }
@@ -338,35 +362,28 @@ fun CoachSetupScreen(onBack: () -> Unit, onDone: () -> Unit) {
     }
 }
 
-/** The starting checks (TRAINER.md 3): each optional; skipped ones start at step 1. */
+/** Best set per exercise from history, so the AI's targets grow as you do. */
+internal fun bestSets(container: com.tsuyoku.AppContainer): Map<com.tsuyoku.data.ExerciseType, Int> =
+    container.workouts.log.value.sessions.filter { it.reps > 0 }.groupBy { it.type }.mapValues { (_, v) -> v.maxOf { it.verifiedReps } }
+
+/** The camera check: one set of each, read back from the saved set. "Can't yet" is a result too. */
 @Composable
-private fun StartChecks(start: StartLevel, equipment: Set<Equipment>, onChange: (StartLevel) -> Unit) {
-    @Composable
-    fun Check(title: String, value: Int?, unit: String, step: Int, set: (Int?) -> Unit) {
-        V3Section(Modifier.clip(RoundedCornerShape(14.dp)), spacing = 8.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = V3.Text, modifier = Modifier.weight(1f))
-                Chip(if (value == null) "Skipped" else "Skip", on = value == null) { set(if (value == null) 0 else null) }
-            }
-            if (value != null) Stepper("$value", unit = unit, onMinus = { set((value - step).coerceAtLeast(0)) }, onPlus = { set(value + step) })
-        }
-    }
+private fun CameraChecks(tests: List<com.tsuyoku.data.ExerciseType>, measured: Map<String, Int>, teen: Boolean, onTest: (com.tsuyoku.data.ExerciseType) -> Unit, onCant: (com.tsuyoku.data.ExerciseType) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        V3Section(Modifier.clip(RoundedCornerShape(14.dp)), spacing = 8.dp) {
-            Text("Push-ups: the hardest kind you can do", style = MaterialTheme.typography.titleSmall, color = V3.Text)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("Skip", start.pushUp == null) { onChange(start.copy(pushUp = null)) }
-                PushVariant.entries.forEach { v -> Chip(v.label, start.pushUp?.variant == v) { onChange(start.copy(pushUp = PushCheck(v, start.pushUp?.reps ?: 5))) } }
+        Body("${tests.count { it.name in measured }} of ${tests.size} done. Each test ends by itself at ${if (teen) "40" else "60"} reps or 60 seconds, or tap Done.")
+        tests.forEach { t ->
+            val v = measured[t.name]
+            Row(
+                Modifier.fillMaxWidth().background(V3.Section, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.label, style = MaterialTheme.typography.titleSmall, color = V3.Text)
+                    Body(when { v == null -> "Not tested"; v <= 0 -> "Can't yet: not planned until you test again"; else -> t.amount(v) })
+                }
+                OutlinePill(if (v == null) "Test" else "Again", onClick = { onTest(t) }, height = 40.dp)
+                if (v == null) OutlinePill("Can't", onClick = { onCant(t) }, height = 40.dp)
             }
-            start.pushUp?.let { p ->
-                Stepper("${p.reps}", unit = "reps", onMinus = { onChange(start.copy(pushUp = p.copy(reps = (p.reps - 1).coerceAtLeast(0)))) }, onPlus = { onChange(start.copy(pushUp = p.copy(reps = p.reps + 1))) })
-            }
-        }
-        Check("Squats in a row", start.squats, "reps", 1) { onChange(start.copy(squats = it)) }
-        Check("Plank hold", start.plankSec, "s", 5) { onChange(start.copy(plankSec = it)) }
-        if (Equipment.BAR in equipment) {
-            Check("Dead hang", start.deadHangSec, "s", 5) { onChange(start.copy(deadHangSec = it)) }
-            Check("Pull-ups (0 if not yet)", start.pullUps, "reps", 1) { onChange(start.copy(pullUps = it)) }
         }
     }
 }
@@ -383,13 +400,14 @@ fun CoachWeekScreen(onBack: () -> Unit, onSetup: () -> Unit, onSession: () -> Un
     val is24 = android.text.format.DateFormat.is24HourFormat(context)
     val st = saved.state
     var result by remember { mutableStateOf<WeekResult?>(null) }
+    var planFixing by remember { mutableStateOf(false) }
     val today = LocalDate.now()
 
     LaunchedEffect(st == null) { if (st == null) onSetup() }
     LaunchedEffect(Unit) {
         val week = container.coach.weekOf(today)
         // Build this week's proposal when nothing for this week is waiting or accepted yet.
-        if (st != null && saved.pending?.weekStart != week && saved.accepted?.weekStart != week) result = container.coach.propose(today)
+        if (st != null && saved.pending?.weekStart != week && saved.accepted?.weekStart != week) result = container.coach.propose(today, bestSets(container))
         else if (st != null) result = CoachRules.blocked(st)?.let { WeekResult.Blocked(it) }
     }
     if (st == null) return
@@ -412,9 +430,19 @@ fun CoachWeekScreen(onBack: () -> Unit, onSetup: () -> Unit, onSession: () -> Un
                 is WeekResult.Blocked -> {
                     Body(r.reason, muted = false)
                     OutlinePill("I've been cleared / it's better", onClick = {
-                        scope.launch { container.coach.setLimits(Limits(doctor = st.setup.limits.doctor, cleared = true)); result = container.coach.propose(today) }
+                        scope.launch { container.coach.setLimits(Limits(doctor = st.setup.limits.doctor, cleared = true)); result = container.coach.propose(today, bestSets(container)) }
                     }, modifier = Modifier.fillMaxWidth())
                 }
+                is WeekResult.AiFailed -> AiFailedCard(r.reason, planFixing,
+                    onFix = {
+                        planFixing = true
+                        scope.launch {
+                            container.ai.activeModel()?.let { container.ai.repair(it) }
+                            planFixing = false
+                            result = container.coach.propose(today, bestSets(container))
+                        }
+                    },
+                    onRetry = { scope.launch { result = container.coach.propose(today, bestSets(container)) } })
                 is WeekResult.NoTime -> {
                     Body("There's no free time this week with your busy times and a gap before sleep.", muted = false)
                     r.offer?.let { offer -> OutlinePill("Plan 10 minute sessions instead", onClick = { scope.launch { container.coach.proposePlan(offer) } }, modifier = Modifier.fillMaxWidth()) }
@@ -434,12 +462,20 @@ fun CoachWeekScreen(onBack: () -> Unit, onSetup: () -> Unit, onSession: () -> Un
                     }
                 }
             }
+            if (com.tsuyoku.coach.GoalId.RUN in st.setup.goal.goals) {
+                // Runs are spaced out even if you asked for every day; you can switch it, and switch back.
+                Body(if (st.setup.runDaily) "You chose to run every day. Your legs need rest days to get faster; switch back any time."
+                    else "Runs are never on back-to-back days (at most 3 a week), even if you asked for every day. Rest days are when you get faster.")
+                OutlinePill(if (st.setup.runDaily) "Back to the safer plan" else "Run every day anyway", onClick = {
+                    scope.launch { container.coach.setRunDaily(!st.setup.runDaily); result = container.coach.propose(today, bestSets(container)) }
+                }, modifier = Modifier.fillMaxWidth())
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Exam week", style = MaterialTheme.typography.titleSmall, color = V3.Text)
                     Body("${CoachRules.EXAM_MIN} minute sessions; progress is held, not lost.")
                 }
-                Switch(st.examWeek, { on -> scope.launch { container.coach.setExamWeek(on); result = container.coach.propose(today) } },
+                Switch(st.examWeek, { on -> scope.launch { container.coach.setExamWeek(on); result = container.coach.propose(today, bestSets(container)) } },
                     colors = SwitchDefaults.colors(checkedTrackColor = V3.Lime, checkedThumbColor = V3.Black, uncheckedTrackColor = V3.Divider, uncheckedBorderColor = V3.Outline, uncheckedThumbColor = V3.Muted))
             }
         }

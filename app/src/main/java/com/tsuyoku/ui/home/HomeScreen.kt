@@ -274,7 +274,17 @@ fun HomeScreen(
     // Real activity streak: days with counted or logged reps, or a run. Rest days don't break it.
     val activeDays = log.sessions.filter { it.reps > 0 }.map { WorkoutStats.localDate(it.startedAtMs) }.toSet() +
         runs.runs.map { WorkoutStats.localDate(it.startedAtMs) }
-    val streak = WorkoutStats.streakDays(activeDays, today, timetable::isRest)
+    // Coach rest days (no session in the accepted week) don't break it either: training isn't every day.
+    val coachWeek = container.coach.saved.collectAsStateWithLifecycle().value.accepted
+    val streak = WorkoutStats.streakDays(activeDays, today) { d -> timetable.isRest(d) || coachWeek?.days?.any { it.date == d && it.session == null } == true }
+    // Milestone days (3, 7, 14, 30…): the fire plays once.
+    var fire by remember { mutableStateOf(false) }
+    LaunchedEffect(streak) {
+        if (today in activeDays && com.tsuyoku.coach.StreakMilestones.celebrate(streak, settings.streakCelebrated)) {
+            fire = true
+            container.settings.update { it.copy(streakCelebrated = streak) }
+        }
+    }
 
     fun planFor(day: LocalDate) = progress.trainer.startedOnEpochDay?.let {
         val next = MuscleUpSteps.firstOrNull { s -> s.id !in progress.completedSteps }?.title
@@ -324,6 +334,7 @@ fun HomeScreen(
     val activeThisWeek = weekDays.count { it in activeDays }
     val V = com.tsuyoku.ui.theme.V3
 
+    if (fire) com.tsuyoku.ui.components.FireStreak(streak) { fire = false }
     Column(Modifier.fillMaxSize()) {
         com.tsuyoku.ui.components.V3Header(
             "Today",

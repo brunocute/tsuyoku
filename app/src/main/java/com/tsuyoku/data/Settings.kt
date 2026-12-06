@@ -110,6 +110,8 @@ data class AppSettings(
     val voiceCommands: Boolean = false,
     /** NEXT2 5: the user's rest change per exercise, in seconds on top of the auto rest. */
     val restAdjust: Map<ExerciseType, Int> = emptyMap(),
+    /** The last streak milestone the fire animation played for. */
+    val streakCelebrated: Int = 0,
 ) {
     companion object {
         const val DEFAULT_STEP_GOAL = 10_000
