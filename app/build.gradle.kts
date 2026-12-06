@@ -36,9 +36,15 @@ android {
         // a major overhaul moves to the next number (2.1). versionCode just counts up.
         versionName = "2.2"
 
-        // `-PphoneOnly`: only real-phone (arm64) native code, for a much smaller USB install.
-        // Without it, x86/x86_64 stay so the app runs on the Android emulator.
-        if (project.hasProperty("phoneOnly")) ndk { abiFilters += "arm64-v8a" }
+        // Phones only: arm64 and 32-bit arm native code. `-Pemulator` adds x86/x86_64 for the
+        // Android emulator on a PC; `-PphoneOnly` keeps just arm64 for the smallest USB install.
+        ndk {
+            abiFilters += when {
+                project.hasProperty("emulator") -> listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                project.hasProperty("phoneOnly") -> listOf("arm64-v8a")
+                else -> listOf("arm64-v8a", "armeabi-v7a")
+            }
+        }
 
         // WeatherAPI.com key from local.properties (gitignored). Empty means "Weather not set up".
         val localProps = Properties().apply {
