@@ -74,6 +74,10 @@ class AppContainer(private val context: Context) {
     }
     /** On-phone AI for the coach's words (Gemma, local only). */
     val ai by lazy { com.tsuyoku.trainer.AiCoach(context.applicationContext) }
+    /** NEXT2 7: the local "would be sent" usage log. Nothing is sent anywhere. */
+    val usage by lazy { com.tsuyoku.data.UsageLog(File(context.filesDir, "usage")) }
+    /** NEXT2 3: after-set AI analysis, run once the camera is closed. */
+    val setAi by lazy { com.tsuyoku.exercise.AfterSetAi(context.applicationContext, this) }
     /** The coach: setup, ladders and the week (TRAINER.md). Private like goals: never in [backupStores]. */
     val coach by lazy {
         com.tsuyoku.coach.CoachRepository(JsonStore(File(dir, "coach.json"), com.tsuyoku.coach.CoachSaved.serializer(), com.tsuyoku.coach.CoachSaved()), ai)
