@@ -97,6 +97,8 @@ data class CoachSetup(
     val preferred: TimeOfDay = TimeOfDay.ANY,
     val sessionMin: Int = 20,
     val limits: Limits = Limits(),
+    /** "Run every day anyway": off by default, so runs never fall on back-to-back days. */
+    val runDaily: Boolean = false,
 )
 
 @Serializable
@@ -116,6 +118,8 @@ data class StartLevel(
     val deadHangSec: Int? = null,
     /** 0 = can't do one yet. */
     val pullUps: Int? = null,
+    /** Camera check results (reps, or seconds for holds); 0 = can't do it yet. Empty in older files. */
+    val measured: Map<ExerciseType, Int> = emptyMap(),
 )
 
 @Serializable
@@ -181,6 +185,8 @@ data class CoachState(
     val bestDips: Int? = null,
     /** Running minutes planned last week: this week rises at most about 10%. */
     val lastWeekRunMinutes: Int = 0,
+    /** The camera check (Assessment); the AI plans only from these. Empty in older files. */
+    val measured: Map<ExerciseType, Int> = emptyMap(),
 ) {
     fun ladder(id: LadderId): LadderState? = ladders.firstOrNull { it.ladder == id }
     fun withLadder(l: LadderState) = copy(ladders = ladders.map { if (it.ladder == l.ladder) l else it })
@@ -259,6 +265,8 @@ sealed interface WeekResult {
     data class Blocked(val reason: String) : WeekResult
     /** No free slot. [offer]: a 10 minute week, only if the user picks it. */
     data class NoTime(val offer: WeekPlan?) : WeekResult
+    /** The on-phone AI couldn't make the sessions (shown with Fix and Retry; no rules-made week). */
+    data class AiFailed(val reason: String) : WeekResult
 }
 
 /** How the session felt (Feedback.dc.html). */

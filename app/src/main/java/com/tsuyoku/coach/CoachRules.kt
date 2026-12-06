@@ -98,7 +98,7 @@ object CoachRules {
             }
         }
         val ladders = listOf(pull, push, at(LadderId.DIP, 0), at(LadderId.MUSCLE_UP, 0), squat, core, at(LadderId.RUN, 0))
-        return CoachState(setup, ladders, teen, bestPullUps = start.pullUps)
+        return CoachState(setup, ladders, teen, bestPullUps = start.pullUps, measured = start.measured)
     }
 
     // ---------- the week ----------
@@ -182,7 +182,9 @@ object CoachRules {
         val wantCardio = if (runner) 3 else 2
         val cardio = ArrayList<Int>()
         val taken = strength.toMutableSet()
-        repeat(wantCardio) {
+        // Runs: never back-to-back and at most 3, unless "Run every day anyway" is on.
+        if (runner) RunSpacing.days(free, strength, if (s.runDaily) 7 else wantCardio, s.runDaily).let { cardio += it; taken += it }
+        if (!runner) repeat(wantCardio) {
             if (taken.size >= 6) return@repeat
             val options = free.filter { it !in taken }
             val pick = options.minByOrNull { d -> listOf((d + 6) % 7, (d + 1) % 7).count { it in taken } * 10 + d } ?: return@repeat
