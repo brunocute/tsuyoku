@@ -65,17 +65,22 @@ class SkyMathTest {
 
     @Test
     fun forecastBodyParses() {
-        val json = """{"location":{"name":"London","localtime":"2026-12-03 9:15"},
-            "current":{"temp_c":7.4,"humidity":81,"uv":1.0,"condition":{"text":"Light rain","code":1183}},
-            "forecast":{"forecastday":[{"date":"2026-12-03","astro":{"sunrise":"07:50 AM","sunset":"03:53 PM","moonrise":"No moonrise","moonset":"11:20 AM"}}]}}"""
+        val json = """{"latitude":51.5,"longitude":-0.13,"timezone":"Europe/London",
+            "current":{"time":"2026-12-03T09:15","temperature_2m":7.4,"relative_humidity_2m":81,"uv_index":1.0,"weather_code":61,"wind_speed_10m":14.0,"is_day":1},
+            "daily":{"time":["2026-12-03"],"sunrise":["2026-12-03T07:50"],"sunset":["2026-12-03T15:53"]}}"""
         val w = WeatherParse.forecast(json, 51.51, -0.13, 0)
         assertNotNull(w)
-        assertEquals("London", w!!.city)
-        assertEquals(7.4, w.tempC!!, 1e-9)
+        assertEquals(7.4, w!!.tempC!!, 1e-9)
         assertEquals(81, w.humidity)
         assertEquals("Light rain", w.condition)
-        assertEquals("No moonrise", w.days.single().moonrise)
-        assertNull(WeatherParse.forecast("""{"error":{"code":2006,"message":"API key provided is invalid."}}""", 0.0, 0.0, 0))
-        assertEquals("API key provided is invalid.", WeatherParse.error("""{"error":{"code":2006,"message":"API key provided is invalid."}}"""))
+        assertEquals(61, w.conditionCode)
+        assertEquals(14.0, w.windKph!!, 1e-9)
+        assertEquals(true, w.isDay)
+        assertEquals("Europe/London", w.tzId)
+        assertEquals(LocalTime.of(7, 50), WeatherParse.time(w.days.single().sunrise))
+        assertEquals(LocalTime.of(15, 53), WeatherParse.time(w.days.single().sunset))
+        val error = """{"error":true,"reason":"Latitude must be in range of -90 to 90."}"""
+        assertNull(WeatherParse.forecast(error, 0.0, 0.0, 0))
+        assertEquals("Latitude must be in range of -90 to 90.", WeatherParse.error(error))
     }
 }

@@ -92,7 +92,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
     var askAgain by remember { mutableStateOf(false) }
     var deletingGoals by remember { mutableStateOf(false) }
 
-    // Walk/run detection: activity permission to notice, background location to record by itself.
+    // Walk/run detection: activity permission, only to notice and ask.
     val activityPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         scope.launch { container.settings.update { it.copy(autoDetect = ok) } }
     }
@@ -307,7 +307,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 Column(Modifier.weight(1f)) {
                     Text("Show weather on Home", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), color = TsuyokuColors.White)
                     Text(
-                        if (settings.weatherOn) "Uses your approximate location, rounded to about 1 km." else "Off: no location is used and no weather is requested.",
+                        if (settings.weatherOn) "Your location, rounded to about 1 km, goes to Open-Meteo once you tap Show local weather." else "Off: no location is used and no weather is requested.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TsuyokuColors.Muted,
                     )
@@ -464,7 +464,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             // Version, so anyone reporting a problem can say which build they have.
             val versionTaps = remember { com.tsuyoku.ui.eggs.TapCounter(5, 3_000) }
             var credits by remember { mutableStateOf(false) }
-            SecondaryButton("Licences", onClick = { onOpenRoute("licences") }, height = 44.dp, modifier = Modifier.padding(top = 12.dp))
+            SecondaryButton("Privacy", onClick = { onOpenRoute("privacy") }, height = 44.dp, modifier = Modifier.padding(top = 12.dp))
+            SecondaryButton("Licences", onClick = { onOpenRoute("licences") }, height = 44.dp)
             Text(
                 "Tsuyoku ${com.tsuyoku.BuildConfig.VERSION_NAME} (build ${com.tsuyoku.BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.labelSmall,

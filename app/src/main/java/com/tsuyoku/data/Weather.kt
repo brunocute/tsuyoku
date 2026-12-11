@@ -6,7 +6,6 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.tsuyoku.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -19,6 +18,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.tsuyoku.share.Solar
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -44,7 +44,7 @@ data class AstroDay(
     val moonset: String? = null,
 )
 
-/** A place picked by hand for the weather (FIXES.md item 6), from WeatherAPI.com's search. */
+/** A place picked by hand for the weather (FIXES.md item 6), from Open-Meteo's place search. */
 @Serializable
 data class WeatherPlace(
     val name: String,
@@ -57,7 +57,7 @@ data class WeatherPlace(
     val label: String get() = listOf(name, region, country).filter { it.isNotBlank() }.distinct().joinToString(", ")
 }
 
-/** The parts of a WeatherAPI.com forecast that Home shows, cached in weather.json. */
+/** The parts of a forecast that Home shows, cached in weather.json. */
 @Serializable
 data class WeatherSnapshot(
     val fetchedAtMs: Long,
@@ -73,7 +73,7 @@ data class WeatherSnapshot(
     val manual: String? = null,
     /** The place's time zone (e.g. "Asia/Tokyo"); sunrise and moonrise times are in it. Absent in older caches. */
     val tzId: String? = null,
-    /** Item 13: WeatherAPI.com condition code, wind and day/night, for the live sky. */
+    /** Item 13: WMO weather code, wind and day/night, for the live sky. */
     val conditionCode: Int? = null,
     val windKph: Double? = null,
     val isDay: Boolean? = null,
@@ -93,58 +93,95 @@ data class WeatherSnapshot(
 object WeatherParse {
     private val clock = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
 
-    /** WeatherAPI gives astro times like "06:42 AM"; anything else (e.g. "No moonrise") is null. */
+    /** Astro times are kept as "06:42 AM"; anything else (e.g. "No moonrise") is null. */
     fun time(text: String?): LocalTime? = text?.trim()?.uppercase(Locale.US)?.let { runCatching { LocalTime.parse(it, clock) }.getOrNull() }
+
+    fun format(time: LocalTime): String = clock.format(time)
 
     /** Rounds coordinates to 2 decimals (about 1 km) before they leave the phone. */
     fun round(v: Double): Double = (v * 100).roundToInt() / 100.0
 
-    /** Reads forecast.json; returns null if it isn't a forecast (e.g. an error body). */
+    /** The words for a WMO weather code; null for codes that aren't in the table. */
+    fun conditionText(code: Int, day: Boolean): String? = when (code) {
+        0 -> if (day) "Sunny" else "Clear"
+        1 -> if (day) "Mostly sunny" else "Mostly clear"
+        2 -> "Partly cloudy"
+        3 -> "Overcast"
+        45, 48 -> "Fog"
+        51, 53, 55 -> "Drizzle"
+        56, 57 -> "Freezing drizzle"
+        61 -> "Light rain"
+        63 -> "Rain"
+        65 -> "Heavy rain"
+        66, 67 -> "Freezing rain"
+        71 -> "Light snow"
+        73, 77 -> "Snow"
+        75 -> "Heavy snow"
+        80, 81 -> "Rain showers"
+        82 -> "Heavy rain showers"
+        85, 86 -> "Snow showers"
+        95 -> "Thunderstorm"
+        96, 99 -> "Thunderstorm with hail"
+        else -> null
+    }
+
+    /**
+     * Reads an Open-Meteo forecast; returns null if it isn't one (e.g. an error body). Sunrise and
+     * sunset come with it; moonrise and moonset are worked out on the phone ([Solar.moonRiseSet]).
+     */
     fun forecast(json: String, lat: Double, lon: Double, nowMs: Long): WeatherSnapshot? = runCatching {
         val root = AppJson.parseToJsonElement(json).jsonObject
         val current = root["current"]?.jsonObject ?: return null
-        val location = root["location"]?.jsonObject
-        val days = root["forecast"]?.jsonObject?.get("forecastday")?.jsonArray.orEmpty().mapNotNull { d ->
-            val day = d.jsonObject
-            val astro = day["astro"]?.jsonObject
+        val tzId = root.str("timezone")?.takeIf { it.isNotBlank() }
+        val zone = tzId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+        val daily = root["daily"]?.jsonObject
+        fun list(key: String) = daily?.get(key)?.jsonArray.orEmpty().map { runCatching { it.jsonPrimitive.content }.getOrNull() }
+        fun astroTime(iso: String?) = iso?.let { runCatching { format(LocalDateTime.parse(it).toLocalTime()) }.getOrNull() }
+        val rises = list("sunrise")
+        val sets = list("sunset")
+        val days = list("time").mapIndexedNotNull { i, text ->
+            val date = text?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return@mapIndexedNotNull null
+            val (moonrise, moonset) = Solar.moonRiseSet(date, lat, lon, zone)
             AstroDay(
-                date = day.str("date") ?: return@mapNotNull null,
-                sunrise = astro?.str("sunrise"),
-                sunset = astro?.str("sunset"),
-                moonrise = astro?.str("moonrise"),
-                moonset = astro?.str("moonset"),
+                date = date.toString(),
+                sunrise = astroTime(rises.getOrNull(i)),
+                sunset = astroTime(sets.getOrNull(i)),
+                moonrise = moonrise?.let { format(it) },
+                moonset = moonset?.let { format(it) },
             )
         }
+        fun num(key: String) = current[key]?.jsonPrimitive?.doubleOrNull
+        val code = current["weather_code"]?.jsonPrimitive?.intOrNull
+        val isDay = current["is_day"]?.jsonPrimitive?.intOrNull?.let { it == 1 }
         WeatherSnapshot(
             fetchedAtMs = nowMs,
             lat = lat,
             lon = lon,
-            tempC = current["temp_c"]?.jsonPrimitive?.doubleOrNull,
-            humidity = current["humidity"]?.jsonPrimitive?.intOrNull,
-            uv = current["uv"]?.jsonPrimitive?.doubleOrNull,
-            condition = current["condition"]?.jsonObject?.str("text"),
-            city = location?.str("name")?.takeIf { it.isNotBlank() },
+            tempC = num("temperature_2m"),
+            humidity = num("relative_humidity_2m")?.roundToInt(),
+            uv = num("uv_index"),
+            condition = code?.let { conditionText(it, isDay != false) },
             days = days,
-            tzId = location?.str("tz_id")?.takeIf { it.isNotBlank() },
-            conditionCode = current["condition"]?.jsonObject?.get("code")?.jsonPrimitive?.intOrNull,
-            windKph = current["wind_kph"]?.jsonPrimitive?.doubleOrNull,
-            isDay = current["is_day"]?.jsonPrimitive?.intOrNull?.let { it == 1 },
+            tzId = tzId,
+            conditionCode = code,
+            windKph = num("wind_speed_10m"),
+            isDay = isDay,
         )
     }.getOrNull()
 
-    /** Reads search.json: a list of places (empty for no matches or anything unexpected). */
+    /** Reads a place search: a list of places (empty for no matches or anything unexpected). */
     fun search(json: String): List<WeatherPlace> = runCatching {
-        AppJson.parseToJsonElement(json).jsonArray.mapNotNull { e ->
+        AppJson.parseToJsonElement(json).jsonObject["results"]?.jsonArray.orEmpty().mapNotNull { e ->
             val o = e.jsonObject
-            val lat = o["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-            val lon = o["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-            WeatherPlace(o.str("name") ?: return@mapNotNull null, o.str("region").orEmpty(), o.str("country").orEmpty(), lat, lon)
+            val lat = o["latitude"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val lon = o["longitude"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            WeatherPlace(o.str("name") ?: return@mapNotNull null, o.str("admin1").orEmpty(), o.str("country").orEmpty(), lat, lon)
         }
     }.getOrDefault(emptyList())
 
-    /** The API's error message, e.g. for an invalid key. */
+    /** The service's error message, e.g. for a bad request. */
     fun error(json: String): String? = runCatching {
-        AppJson.parseToJsonElement(json).jsonObject["error"]?.jsonObject?.str("message")
+        AppJson.parseToJsonElement(json).jsonObject.str("reason")
     }.getOrNull()
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonElement)?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
@@ -154,8 +191,6 @@ object WeatherParse {
 sealed interface WeatherState {
     /** Turned off in Settings: no requests are made. */
     data object Off : WeatherState
-    /** No API key was built into the app. */
-    data object NotSetUp : WeatherState
     /** The user hasn't asked for local weather (or location is off / refused). */
     data object NeedsLocation : WeatherState
     data object Loading : WeatherState
@@ -164,12 +199,10 @@ sealed interface WeatherState {
 }
 
 /**
- * Weather from WeatherAPI.com: one forecast.json request (days=2) for the rounded location,
- * refreshed hourly (cached for an hour) and used offline when the network fails.
+ * Weather from Open-Meteo (no key, no account; free for non-commercial use): one forecast request
+ * for the rounded location, cached for an hour and used offline when the network fails.
  */
 class WeatherRepository(private val context: Context, private val cacheFile: File) {
-    val hasKey: Boolean get() = BuildConfig.WEATHER_API_KEY.isNotBlank()
-
     fun cached(): WeatherSnapshot? = runCatching { AppJson.decodeFromString(WeatherSnapshot.serializer(), cacheFile.readText()) }.getOrNull()
 
     /** The cached forecast only if it's for the current choice (the picked place, or current location). */
@@ -182,7 +215,6 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
      * phone's approximate location.
      */
     suspend fun load(force: Boolean = false, place: WeatherPlace? = null): WeatherState {
-        if (!hasKey) return WeatherState.NotSetUp
         val lat: Double
         val lon: Double
         if (place != null) {
@@ -205,8 +237,11 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
         }
         return withContext(Dispatchers.IO) {
             try {
-                val q = URLEncoder.encode("$lat,$lon", "UTF-8")
-                val url = URL("https://api.weatherapi.com/v1/forecast.json?key=${BuildConfig.WEATHER_API_KEY}&q=$q&days=2&aqi=no&alerts=no")
+                val url = URL(
+                    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                        "&current=temperature_2m,relative_humidity_2m,uv_index,weather_code,wind_speed_10m,is_day" +
+                        "&daily=sunrise,sunset&timezone=auto&forecast_days=2",
+                )
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10_000
                     readTimeout = 10_000
@@ -232,12 +267,12 @@ class WeatherRepository(private val context: Context, private val cacheFile: Fil
         }
     }
 
-    /** Places matching [query] from WeatherAPI.com's search; null when the request failed. */
+    /** Places matching [query] from Open-Meteo's place search; null when the request failed. */
     suspend fun search(query: String): List<WeatherPlace>? = withContext(Dispatchers.IO) {
-        if (!hasKey || query.isBlank()) return@withContext emptyList()
+        if (query.isBlank()) return@withContext emptyList()
         runCatching {
             val q = URLEncoder.encode(query.trim(), "UTF-8")
-            val conn = (URL("https://api.weatherapi.com/v1/search.json?key=${BuildConfig.WEATHER_API_KEY}&q=$q").openConnection() as HttpURLConnection).apply {
+            val conn = (URL("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=8&language=en&format=json").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
             }

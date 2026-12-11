@@ -12,23 +12,23 @@ import java.time.ZoneId
 class WeatherPlaceTest {
     @Test
     fun searchResultsParseAndBadBodiesGiveNothing() {
-        // The shape of WeatherAPI.com's search.json (documented fields only).
-        val json = """[{"id":1,"name":"Kyoto","region":"Kyoto","country":"Japan","lat":35.0,"lon":135.75,"url":"kyoto-kyoto-japan"},
-            {"id":2,"name":"Paris","region":"Ile-de-France","country":"France","lat":48.87,"lon":2.33,"url":"paris"},
-            {"id":3,"name":"No coords"}]"""
+        // The shape of Open-Meteo's place search (documented fields only).
+        val json = """{"results":[{"id":1,"name":"Kyoto","admin1":"Kyoto","country":"Japan","latitude":35.0,"longitude":135.75},
+            {"id":2,"name":"Paris","admin1":"Ile-de-France","country":"France","latitude":48.87,"longitude":2.33},
+            {"id":3,"name":"No coords"}]}"""
         val places = WeatherParse.search(json)
         assertEquals(2, places.size)
         assertEquals("Kyoto, Japan", places[0].label) // repeated region dropped
         assertEquals("Paris, Ile-de-France, France", places[1].label)
         assertEquals(35.0, places[0].lat, 1e-9)
-        assertTrue(WeatherParse.search("""{"error":{"code":1006,"message":"No matching location found."}}""").isEmpty())
+        assertTrue(WeatherParse.search("""{"generationtime_ms":0.2}""").isEmpty())
         assertTrue(WeatherParse.search("not json").isEmpty())
     }
 
     @Test
     fun forecastKeepsThePlaceTimeZoneForSunAndMoon() {
-        val json = """{"location":{"name":"Kyoto","tz_id":"Asia/Tokyo"},"current":{"temp_c":8.0,"condition":{"text":"Clear"}},
-            "forecast":{"forecastday":[{"date":"2026-12-05","astro":{"sunrise":"06:51 AM","sunset":"04:45 PM"}}]}}"""
+        val json = """{"timezone":"Asia/Tokyo","current":{"temperature_2m":8.0,"weather_code":0},
+            "daily":{"time":["2026-12-05"],"sunrise":["2026-12-05T06:51"],"sunset":["2026-12-05T16:45"]}}"""
         val w = WeatherParse.forecast(json, 35.0, 135.75, 0L)!!
         assertEquals("Asia/Tokyo", w.tzId)
         // 2026-12-04 22:00 UTC is 07:00 on the 5th in Kyoto: after that day's sunrise there.

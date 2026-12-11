@@ -169,25 +169,51 @@ object WorkoutStats {
     fun totalReps(sessions: List<WorkoutSession>, type: ExerciseType): Int =
         sessions.filter { it.type == type }.sumOf { it.reps }
 
+    /** One missed day is forgiven if no other was forgiven in the six days before it. */
+    const val FREEZE_EVERY_DAYS = 7L
+
     /**
-     * Consecutive days with at least one activity, ending today (or yesterday, if today is
-     * empty). Timetable rest days ([isRest]) don't break it: an empty rest day is skipped, and
-     * activity on a rest day still counts.
+     * Walks every day from the first active one through [last], calling [onDay] with the streak
+     * length after it and the latest day a freeze covered (null if none in this streak). Rest days
+     * ([isRest]) are skipped; a missed day uses the freeze, or ends the streak.
      */
-    fun streakDays(activeDays: Set<LocalDate>, today: LocalDate, isRest: (LocalDate) -> Boolean = { false }): Int {
-        val earliest = activeDays.minOrNull() ?: return 0
-        var day = if (today in activeDays) today else today.minusDays(1)
+    fun walkStreak(
+        activeDays: Set<LocalDate>,
+        last: LocalDate,
+        isRest: (LocalDate) -> Boolean = { false },
+        onDay: (day: LocalDate, streak: Int, frozen: LocalDate?) -> Unit,
+    ) {
+        var day = activeDays.minOrNull() ?: return
         var streak = 0
-        while (!day.isBefore(earliest)) {
+        var frozen: LocalDate? = null
+        while (!day.isAfter(last)) {
+            val used = frozen
             when {
                 day in activeDays -> streak++
                 isRest(day) -> Unit
-                else -> break
+                streak > 0 && (used == null || !day.isBefore(used.plusDays(FREEZE_EVERY_DAYS))) -> frozen = day
+                else -> { streak = 0; frozen = null }
             }
-            day = day.minusDays(1)
+            onDay(day, streak, frozen)
+            day = day.plusDays(1)
         }
-        return streak
     }
+
+    /** The streak now and the latest day its freeze covered. Today doesn't count against you until it's over. */
+    data class Streak(val days: Int, val frozen: LocalDate?)
+
+    fun streak(activeDays: Set<LocalDate>, today: LocalDate, isRest: (LocalDate) -> Boolean = { false }): Streak {
+        var out = Streak(0, null)
+        walkStreak(activeDays, if (today in activeDays) today else today.minusDays(1), isRest) { _, n, f -> out = Streak(n, f) }
+        return out
+    }
+
+    /**
+     * Consecutive days with at least one activity, ending today (or yesterday, if today is
+     * empty). Rest days and one frozen day a week don't break it; activity on a rest day counts.
+     */
+    fun streakDays(activeDays: Set<LocalDate>, today: LocalDate, isRest: (LocalDate) -> Boolean = { false }): Int =
+        streak(activeDays, today, isRest).days
 
     /** Sessions grouped by local day, newest day first, newest session first within a day. */
     fun byDay(sessions: List<WorkoutSession>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<LocalDate, List<WorkoutSession>>> =

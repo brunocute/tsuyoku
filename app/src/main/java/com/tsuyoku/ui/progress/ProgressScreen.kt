@@ -224,6 +224,22 @@ fun ProgressScreen(onOpenSettings: () -> Unit, onOpenRoute: (String) -> Unit) {
                 else OutlinePill("Share my week", onClick = { onOpenRoute(com.tsuyoku.share.ShareRoutes.week(today)) }, modifier = Modifier.fillMaxWidth())
             }
 
+            // Firsts: "first pull-up" and bigger sets, dated.
+            val milestones = remember(log) { com.tsuyoku.data.Milestones.reached(log.sessions).take(5) }
+            V3Section(spacing = 10.dp) {
+                V3Title("Milestones")
+                Column {
+                    milestones.forEach { m ->
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(V3.Divider))
+                        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                            Text(m.title, style = MaterialTheme.typography.bodyLarge, color = V3.Text, modifier = Modifier.weight(1f))
+                            Text(m.day.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())), style = MaterialTheme.typography.titleSmall, color = V3.Muted)
+                        }
+                    }
+                }
+                if (milestones.isEmpty()) Text("Your first push-up and first pull-up show here.", style = MaterialTheme.typography.bodyMedium, color = V3.Muted)
+            }
+
             // Badges: earned first, then the next one to get.
             val statuses = remember(log, runs, badgeState) { com.tsuyoku.ui.badges.BadgeCenter.statuses(container) }
             V3Section(spacing = 14.dp) {

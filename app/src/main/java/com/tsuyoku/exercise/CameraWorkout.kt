@@ -534,10 +534,17 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ScrimButton(V3Icons.Close, null, "Close") { onBack() }
-                    Text(
-                        type.label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp).combinedClickable(onClick = {}, onLongClick = { debug = !debug; Haptics.tick(view) }),
-                    )
+                    Column(
+                        Modifier.weight(1f).padding(horizontal = 8.dp).combinedClickable(onClick = {}, onLongClick = { debug = !debug; Haptics.tick(view) }),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(type.label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center)
+                        // What counts as a rep here (Settings > Range of motion).
+                        Text(
+                            "${state.strictness.label} counting", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1,
+                            modifier = Modifier.semantics { contentDescription = "${state.strictness.label} counting. ${state.strictness.about}" },
+                        )
+                    }
                     ScrimButton(V3Icons.Flip, "Flip", "Flip camera") { flip() }
                 }
                 ScrimButton(

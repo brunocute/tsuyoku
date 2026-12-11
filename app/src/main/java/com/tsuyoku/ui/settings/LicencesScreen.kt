@@ -32,8 +32,33 @@ sealed interface LicenceLine {
 
 object Licences {
     const val FILE = "licenses/THIRD_PARTY_LICENSES.md"
+    /** The same text as PRIVACY.md at the root of the repository (a test keeps them equal). */
+    const val PRIVACY = "privacy.md"
     const val FONT = "licenses/SpaceGrotesk-OFL.txt"
     const val INTER = "licenses/Inter-OFL.txt"
+
+    /**
+     * The privacy policy's extra Markdown made readable for [parse]: tables become one item per
+     * row, links keep their words, and wrapped lines are joined to the line they belong to.
+     */
+    fun plain(md: String): String {
+        val out = mutableListOf<String>()
+        var table = 0
+        for (raw in md.lines()) {
+            val l = raw.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1").replace(Regex("<(https?://[^>]+)>"), "$1")
+            if (l.startsWith("|")) {
+                val cells = l.trim('|').split("|").map { it.trim() }
+                if (table >= 2) out += "- **${cells.first()}:** ${cells.drop(1).joinToString(". Sent to ")}."
+                table++
+                continue
+            }
+            table = 0
+            val starts = l.isBlank() || l.startsWith("#") || l.startsWith("- ")
+            val last = out.lastOrNull()
+            if (!starts && last != null && last.isNotBlank() && !last.startsWith("#")) out[out.lastIndex] = "$last ${l.trim()}" else out += l
+        }
+        return out.joinToString("\n")
+    }
 
     /** The small bit of Markdown the file uses: #, ##, ###, "- " items and **bold**. */
     fun parse(md: String): List<LicenceLine> = md.lines().filter { it.isNotBlank() }.map { l ->
@@ -59,7 +84,22 @@ fun LicencesScreen(onBack: () -> Unit) {
             LicenceLine.Title("SIL Open Font License 1.1 (Inter)") + inter.lines().filter { it.isNotBlank() }.map { LicenceLine.Body(it) } +
             LicenceLine.Title("SIL Open Font License 1.1 (Space Grotesk)") + font.lines().filter { it.isNotBlank() }.map { LicenceLine.Body(it) }
     }
-    ScreenScaffold(title = "Licences", onBack = onBack) { pad ->
+    DocScreen("Licences", lines, onBack)
+}
+
+/** Settings > Privacy: the privacy policy, readable offline. */
+@Composable
+fun PrivacyScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val lines = remember {
+        Licences.parse(Licences.plain(runCatching { context.assets.open(Licences.PRIVACY).bufferedReader().use { it.readText() } }.getOrDefault("")))
+    }
+    DocScreen("Privacy", lines, onBack)
+}
+
+@Composable
+private fun DocScreen(title: String, lines: List<LicenceLine>, onBack: () -> Unit) {
+    ScreenScaffold(title = title, onBack = onBack) { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),

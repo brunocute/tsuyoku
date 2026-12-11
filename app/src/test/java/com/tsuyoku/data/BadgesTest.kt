@@ -59,11 +59,12 @@ class BadgesTest {
 
     @Test
     fun streaksRespectRestDays() {
-        val days = listOf(0L, 1L, 3L).map { d0.plusDays(it) } // day 2 empty
+        // Two empty days: more than the weekly freeze covers.
+        val days = listOf(0L, 1L, 4L).map { d0.plusDays(it) }
         val s = days.map { set(it, ExerciseType.SQUAT, 10) }
         assertFalse(eval(s).getValue("streak_3").earned)
-        val b = eval(s, rest = { it == d0.plusDays(2) })
-        assertEquals(d0.plusDays(3), b.getValue("streak_3").earnedOn)
+        val b = eval(s, rest = { it == d0.plusDays(2) || it == d0.plusDays(3) })
+        assertEquals(d0.plusDays(4), b.getValue("streak_3").earnedOn)
     }
 
     @Test

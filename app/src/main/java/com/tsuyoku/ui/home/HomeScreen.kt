@@ -230,19 +230,19 @@ fun HomeScreen(
     }
     var weatherFailed by remember { mutableStateOf(false) }
     var pickingPlace by remember { mutableStateOf(false) }
-    LaunchedEffect(refreshWeather, permissionTick, lifecycle, settings.weatherOn, settings.weatherPlace) {
+    LaunchedEffect(refreshWeather, permissionTick, lifecycle, settings.weatherOn, settings.weatherPlace, settings.weatherEnabled) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var force = refreshWeather > 0
             while (true) {
                 val place = container.settings.value.weatherPlace
-                val needsPermission = place == null && !container.weather.hasLocationPermission()
+                // The current location is only used after "Show local weather" was tapped.
+                val needsPermission = place == null && (!container.settings.value.weatherEnabled || !container.weather.hasLocationPermission())
                 // Don't leave "allow location" or "off" on screen while a fresh load runs.
-                if (container.settings.value.weatherOn && container.weather.hasKey && !needsPermission &&
+                if (container.settings.value.weatherOn && !needsPermission &&
                     (weather is WeatherState.NeedsLocation || weather is WeatherState.Off)
                 ) weather = WeatherState.Loading
                 val result = when {
                     !container.settings.value.weatherOn -> WeatherState.Off
-                    !container.weather.hasKey -> WeatherState.NotSetUp
                     needsPermission -> WeatherState.NeedsLocation
                     else -> container.weather.load(force = force, place = place)
                 }
@@ -256,14 +256,6 @@ fun HomeScreen(
         }
     }
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionTick++ }
-    // Ask for approximate location once, the first time Home opens with weather set up.
-    LaunchedEffect(Unit) {
-        if (settings.weatherOn && settings.weatherPlace == null && container.weather.hasKey && !container.weather.hasLocationPermission() && !settings.weatherEnabled) {
-            container.settings.update { it.copy(weatherEnabled = true) }
-            locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-        }
-    }
-
     val timetable = settings.plan
     // Today's blocks: timed ones by time, then "any time" ones in timetable order.
     val todays = timetable.blocksOn(today).sortedBy { it.minuteOfDay ?: Int.MAX_VALUE }
@@ -276,7 +268,8 @@ fun HomeScreen(
         runs.runs.map { WorkoutStats.localDate(it.startedAtMs) }
     // Coach rest days (no session in the accepted week) don't break it either: training isn't every day.
     val coachWeek = container.coach.saved.collectAsStateWithLifecycle().value.accepted
-    val streak = WorkoutStats.streakDays(activeDays, today) { d -> timetable.isRest(d) || coachWeek?.days?.any { it.date == d && it.session == null } == true }
+    val streakNow = WorkoutStats.streak(activeDays, today) { d -> timetable.isRest(d) || coachWeek?.days?.any { it.date == d && it.session == null } == true }
+    val streak = streakNow.days
     // Milestone days (3, 7, 14, 30…): the fire plays once.
     var fire by remember { mutableStateOf(false) }
     LaunchedEffect(streak) {
@@ -430,6 +423,9 @@ fun HomeScreen(
                     ))
                 }
                 com.tsuyoku.ui.components.V3Bar((st ?: 0).toFloat() / max(1, com.tsuyoku.data.StepGoals.on(settings, today)))
+                if (streakNow.frozen == today.minusDays(1)) {
+                    Text("You missed yesterday. Your weekly streak freeze covered it.", style = MaterialTheme.typography.bodySmall, color = V.Muted)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     weekDays.forEach { d ->
                         val done = d in activeDays
@@ -475,6 +471,12 @@ fun HomeScreen(
                 WeatherRow(
                     now = minuteNow, is24 = is24, weather = weather, place = settings.weatherPlace, refreshFailed = weatherFailed,
                     onRefresh = { refreshWeather++ }, onPickPlace = { pickingPlace = true },
+                    onUseMyLocation = {
+                        scope.launch {
+                            container.settings.update { it.copy(weatherEnabled = true) }
+                            if (!container.weather.hasLocationPermission()) locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        }
+                    },
                 )
             }
             if (goldLap) com.tsuyoku.ui.components.GoldLap(onDone = { goldLap = false })
@@ -499,7 +501,8 @@ fun HomeScreen(
         onPick = { place ->
             pickingPlace = false
             scope.launch {
-                container.settings.update { it.copy(weatherPlace = place) }
+                // Choosing "current location" is the same yes as "Show local weather".
+                container.settings.update { it.copy(weatherPlace = place, weatherEnabled = it.weatherEnabled || place == null) }
                 // Back to the current location: ask for it if it was never allowed.
                 if (place == null && !container.weather.hasLocationPermission()) locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                 refreshWeather++
@@ -647,6 +650,7 @@ private fun WeatherRow(
     refreshFailed: Boolean,
     onRefresh: () -> Unit,
     onPickPlace: () -> Unit,
+    onUseMyLocation: () -> Unit,
     tsuyo: com.tsuyoku.ui.components.TsuyoSituation? = null,
     onRareTsuyo: () -> Unit = {},
 ) {
@@ -667,13 +671,11 @@ private fun WeatherRow(
                     Text("Weather is off", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
                     Text("Turn it on in Settings to see local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
                 }
-                WeatherState.NotSetUp -> {
-                    Text("Weather not set up", style = MaterialTheme.typography.titleSmall, color = TsuyokuColors.White)
-                    Text("Add a WeatherAPI.com key to show local weather.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
-                }
                 WeatherState.NeedsLocation -> {
                     Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp), color = TsuyokuColors.White)
-                    Text("Allow approximate location for Tsuyoku in Settings, or pick a place with the pin.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    // Said before anything is asked or sent; the tap is the yes.
+                    Text("Sends your location, rounded to about 1 km, to Open-Meteo. Or pick a place with the pin.", style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                    com.tsuyoku.ui.components.OutlinePill("Show local weather", onClick = onUseMyLocation)
                 }
                 WeatherState.Loading -> Text("–${com.tsuyoku.data.Units.tempUnit}", style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp), color = TsuyokuColors.White)
                 is WeatherState.Failed -> {
@@ -698,7 +700,7 @@ private fun WeatherRow(
                     }
                 }
             }
-            if (weather !is WeatherState.NotSetUp && weather !is WeatherState.Off) {
+            if (weather !is WeatherState.Off) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     com.tsuyoku.ui.components.RefreshButton(if (refreshFailed) "Refresh weather. The last refresh failed" else "Refresh weather", refreshFailed, onRefresh)
                     RoundIconButton(IconPaths.PIN, if (place != null) "Weather for ${place.label}. Change place" else "Weather for your current location. Pick a place", onClick = onPickPlace)
@@ -713,13 +715,13 @@ private fun WeatherRow(
                     )
                 }
                 Text(
-                    "Weather by WeatherAPI.com",
+                    "Weather data by Open-Meteo.com",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                     color = TsuyokuColors.Muted,
                     modifier = Modifier
                         .heightIn(min = 32.dp)
                         .clickable(role = Role.Button) {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.weatherapi.com/"))) }
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) }
                         }
                         .padding(top = 8.dp),
                 )
@@ -852,8 +854,8 @@ private fun SkyDial(deviceNow: LocalDateTime, snapshot: com.tsuyoku.data.Weather
 }
 
 /**
- * Pick the weather's place by hand: type a town, pick from WeatherAPI.com's matches, or go back
- * to the current location. What you type is sent to WeatherAPI.com to search.
+ * Pick the weather's place by hand: type a town, pick from Open-Meteo's matches, or go back
+ * to the current location. What you type is sent to Open-Meteo to search.
  */
 @Composable
 private fun PlacePicker(current: com.tsuyoku.data.WeatherPlace?, onPick: (com.tsuyoku.data.WeatherPlace?) -> Unit, onDismiss: () -> Unit) {
@@ -900,7 +902,7 @@ private fun PlacePicker(current: com.tsuyoku.data.WeatherPlace?, onPick: (com.ts
                 }
             }
         }
-        Text("Search by WeatherAPI.com. Only what you type is sent.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
+        Text("Search by Open-Meteo.com. Only what you type is sent.", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = TsuyokuColors.Muted)
     }
 }
 

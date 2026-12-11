@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                             } else if (step == "app") {
                                 AppNav(requestedRoute = requestedRoute.value, onRouteHandled = { requestedRoute.value = null })
                             } else {
-                                SetupScreen(onDone = {})
+                                SetupScreen(onDone = {}, onOpen = { requestedRoute.value = it })
                             }
                         }
                     }

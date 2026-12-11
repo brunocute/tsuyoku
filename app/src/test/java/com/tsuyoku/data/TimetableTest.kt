@@ -147,11 +147,13 @@ class TimetableTest {
         val active = setOf(1, 3, 5).map { LocalDate.of(2026, 12, it) }.toSet()
         // Dec 7 (training, nothing yet) starts from Dec 6 (rest, skipped): 5, 3, 1 = 3 days.
         assertEquals(3, WorkoutStats.streakDays(active, today, t::isRest))
-        assertEquals(0, WorkoutStats.streakDays(active, today)) // without rest days Dec 6 breaks it
+        // Without rest days, Dec 2 uses the week's freeze and Dec 4 breaks it: only the 5th is left.
+        assertEquals(1, WorkoutStats.streakDays(active, today))
         // Activity on a rest day counts.
         assertEquals(4, WorkoutStats.streakDays(active + LocalDate.of(2026, 12, 4), today, t::isRest))
-        // A missed training day (Dec 3) breaks it.
-        assertEquals(1, WorkoutStats.streakDays(active - LocalDate.of(2026, 12, 3), today, t::isRest))
+        // One missed training day (Dec 3) is covered by the freeze; two (3rd and 5th) are not.
+        assertEquals(2, WorkoutStats.streakDays(active - LocalDate.of(2026, 12, 3), today, t::isRest))
+        assertEquals(1, WorkoutStats.streakDays(setOf(LocalDate.of(2026, 12, 1), today), today, t::isRest))
         assertEquals(0, WorkoutStats.streakDays(emptySet(), today, t::isRest))
     }
 

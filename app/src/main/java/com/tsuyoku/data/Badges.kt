@@ -91,7 +91,7 @@ object Badges {
         add(BadgeDef("run_5k", "5 km run", "Run 5 km in one go.", BadgeKind.DISTANCE, BadgeTier.BRONZE))
         add(BadgeDef("run_10k", "10 km run", "Run 10 km in one go.", BadgeKind.DISTANCE, BadgeTier.SILVER))
         add(BadgeDef("run_half", "Half marathon", "Run 21.1 km in one go.", BadgeKind.DISTANCE, BadgeTier.GOLD))
-        listOf(3, 7, 30).forEachIndexed { i, d -> add(BadgeDef("streak_$d", "$d-day streak", "Be active $d days in a row. Rest days in your timetable don't break it.", BadgeKind.STREAK, tiers[i])) }
+        listOf(3, 7, 30).forEachIndexed { i, d -> add(BadgeDef("streak_$d", "$d-day streak", "Be active $d days in a row. Timetable rest days and one missed day a week don't break it.", BadgeKind.STREAK, tiers[i])) }
         add(BadgeDef("early_bird", "Early bird", "Start a workout, walk or run before 7 am.", BadgeKind.TIME, BadgeTier.SILVER))
         add(BadgeDef("ghost_beaten", "Ghostbuster", "Race the ghost of a past walk or run, and beat it.", BadgeKind.TIME, BadgeTier.SILVER))
         add(BadgeDef("secret_hundred", "Exactly 100", "Exactly 100 reps of one exercise in a day.", BadgeKind.SECRET, BadgeTier.GOLD, secret = true))
@@ -152,21 +152,13 @@ object Badges {
             put(id, r?.let { day(it.startedAtMs) }, r?.let { "${dist(it.distanceM)} in one run." } ?: "", (best / 100).toInt(), (m / 100).toInt())
         }
 
-        // Streaks: active days in a row; empty timetable rest days don't break it.
+        // Streaks: active days in a row; rest days and one frozen day a week don't break it.
         val active = (gen.map { day(it.startedAtMs) } + runs.map { day(it.startedAtMs) }).toSortedSet()
         val streakOn = HashMap<Int, LocalDate>()
         var longest = 0
-        if (active.isNotEmpty()) {
-            var d = active.first()
-            var run = 0
-            while (!d.isAfter(active.last())) {
-                when {
-                    d in active -> { run++; longest = maxOf(longest, run); listOf(3, 7, 30).filter { it <= run && it !in streakOn }.forEach { streakOn[it] = d } }
-                    input.isRest(d) -> Unit
-                    else -> run = 0
-                }
-                d = d.plusDays(1)
-            }
+        if (active.isNotEmpty()) WorkoutStats.walkStreak(active, active.last(), input.isRest) { d, run, _ ->
+            longest = maxOf(longest, run)
+            listOf(3, 7, 30).filter { it <= run && it !in streakOn }.forEach { streakOn[it] = d }
         }
         for (n in listOf(3, 7, 30)) put("streak_$n", streakOn[n], "$n active days in a row.", longest, n)
 
@@ -281,11 +273,7 @@ object RunBests {
         if (today !in activeDaysBefore) {
             val now = WorkoutStats.streakDays(activeDaysBefore + today, today, isRest)
             var longestBefore = 0
-            if (activeDaysBefore.isNotEmpty()) {
-                var d = activeDaysBefore.min(); var r = 0
-                val last = activeDaysBefore.max()
-                while (!d.isAfter(last)) { when { d in activeDaysBefore -> { r++; longestBefore = maxOf(longestBefore, r) }; isRest(d) -> Unit; else -> r = 0 }; d = d.plusDays(1) }
-            }
+            if (activeDaysBefore.isNotEmpty()) WorkoutStats.walkStreak(activeDaysBefore, activeDaysBefore.max(), isRest) { _, r, _ -> longestBefore = maxOf(longestBefore, r) }
             if (now >= 3 && now > longestBefore) out += Best("Longest streak", "$now days in a row, your longest yet.")
         }
         return out

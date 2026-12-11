@@ -12,6 +12,12 @@ val reportEmail: String = Properties().also { p: Properties ->
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) }
 }.getProperty("reportEmail", "")
 
+// Play upload key, from keystore.properties (gitignored, never committed). Without it the
+// release build is left unsigned.
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
     namespace = "com.tsuyoku"
     // Gemma for the AI coach, downloaded by Play on demand (not in APKs).
@@ -23,7 +29,7 @@ android {
         buildConfigField("String", "REPORT_EMAIL", "\"$reportEmail\"")
         applicationId = "com.brunocute.tsuyoku"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 28
         // Versions: 1.1, 1.2, 1.3 ... per feature build; small fix builds add a part (1.5.1, 1.5.2);
         // a major overhaul moves to the next number (2.1). versionCode just counts up.
@@ -39,16 +45,20 @@ android {
             }
         }
 
-        // WeatherAPI.com key from local.properties (gitignored). Empty means "Weather not set up".
-        val localProps = Properties().apply {
-            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+
+    signingConfigs {
+        if (keystoreProps.getProperty("storeFile") != null) create("upload") {
+            storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
         }
-        val weatherKey = localProps.getProperty("WEATHER_API_KEY", "").trim().filter { it.isLetterOrDigit() }
-        buildConfigField("String", "WEATHER_API_KEY", "\"$weatherKey\"")
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

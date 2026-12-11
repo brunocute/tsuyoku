@@ -81,10 +81,11 @@ private val Rise = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
  * Setup (Setup.dc.html): pick your top three workouts, how strict rep counting is, where steps
  * come from, then the daily timetable (or Later). The step permission is asked when you leave the
  * steps page; if it's refused or unavailable you finish anyway and the Steps tab offers to fix it.
+ * The first time, it ends by offering a real counted set of push-ups ([onOpen] gets its route).
  * Run again from Settings, it starts from your current choices and deletes nothing.
  */
 @Composable
-fun SetupScreen(onDone: () -> Unit) {
+fun SetupScreen(onDone: () -> Unit, onOpen: (String) -> Unit = {}) {
     val context = LocalContext.current
     val settings = context.appContainer.settings
     val scope = rememberCoroutineScope()
@@ -92,6 +93,9 @@ fun SetupScreen(onDone: () -> Unit) {
     val saved = remember { settings.value }
     val again = saved.stepSource != null
     var page by rememberSaveable { mutableIntStateOf(0) }
+    val pages = if (again) 5 else 6
+    // Whether the timetable page's times are saved, remembered for the page after it.
+    var saveTimetable by rememberSaveable { mutableStateOf(true) }
     var picks by rememberSaveable { mutableStateOf(if (again) saved.favourites else listOf<ExerciseType>()) }
     var strictness by rememberSaveable { mutableStateOf(saved.strictness) }
     var source by rememberSaveable { mutableStateOf(saved.stepSource ?: StepSource.HEALTH_CONNECT) }
@@ -134,7 +138,11 @@ fun SetupScreen(onDone: () -> Unit) {
             }
             // About you is optional: leaving it either way counts as asked.
             3 -> { scope.launch { context.appContainer.profile.markAsked() }; page = 4 }
-            else -> finish(saveTimes = true)
+            4 -> if (again) finish(saveTimes = true) else { saveTimetable = true; page = 5 }
+            else -> {
+                onOpen(FIRST_SET_ROUTE)
+                finish(saveTimetable)
+            }
         }
     }
 
@@ -147,7 +155,7 @@ fun SetupScreen(onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TsuHeader("Tsuyoku", trailing = {
-            Text("${page + 1} of 5", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
+            Text("${page + 1} of $pages", style = MaterialTheme.typography.labelMedium, color = TsuyokuColors.White)
         })
 
         // The pages sit side by side (40 dp apart) and slide on a spring.
@@ -178,6 +186,7 @@ fun SetupScreen(onDone: () -> Unit) {
                 if (customTimetable) KeptTimetablePage(saved.timetable!!)
                 else TimetablePage(times) { i, minutes -> times = times.toMutableList().also { it[i] = minutes } }
             }
+            if (!again) Page(5) { FirstSetPage() }
         }
 
         if (page > 0) {
@@ -188,15 +197,24 @@ fun SetupScreen(onDone: () -> Unit) {
                 ) { Text("Back", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
                 if (page == 4) {
                     Box(
-                        Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { finish(saveTimes = false) },
+                        Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) {
+                            if (again) finish(saveTimes = false) else { saveTimetable = false; page = 5 }
+                        },
                         contentAlignment = Alignment.Center,
                     ) { Text("Later", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
+                }
+                if (page == 5) {
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clickable(role = Role.Button) { finish(saveTimetable) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Not now", style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp), color = TsuyokuColors.White) }
                 }
             }
         }
         PrimaryButton(
             text = when {
-                page == 4 -> "Start training"
+                page == 5 -> "Count my first set"
+                page == 4 -> if (again) "Start training" else "Next"
                 page == 3 && profile.missing().isNotEmpty() -> "Skip for now"
                 page > 0 -> "Next"
                 picks.size < 3 -> "Pick ${3 - picks.size} more"
@@ -205,6 +223,34 @@ fun SetupScreen(onDone: () -> Unit) {
             onClick = ::next,
             enabled = picks.size == 3,
         )
+    }
+}
+
+/** One short set of push-ups, the best-tested counter, as the last step of the first setup. */
+internal const val FIRST_SET_ROUTE = "coach/PUSH_UP/1/5"
+
+@Composable
+private fun FirstSetPage() {
+    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        RiseIn(0) {
+            Column {
+                Text("Try it now.", style = MaterialTheme.typography.headlineMedium, color = TsuyokuColors.White)
+                Text("Do a few push-ups and watch them count.", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            }
+        }
+        listOf(
+            "Prop your phone on the floor about 2 m to your side." to "Your whole body in view, side-on.",
+            "Start with straight arms." to "Hold still until the frame turns lime.",
+            "Stop whenever you like." to "Stop at once if anything hurts or you feel dizzy.",
+        ).forEachIndexed { i, (title, sub) ->
+            RiseIn(i + 1) {
+                Column(Modifier.fillMaxWidth().glass(Corners.Card).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = TsuyokuColors.White)
+                    Text(sub, style = MaterialTheme.typography.labelSmall, color = TsuyokuColors.Muted)
+                }
+            }
+        }
+        Text("The camera picture is read on this phone and isn't saved or uploaded.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
     }
 }
 
@@ -382,7 +428,7 @@ private fun SourcePage(source: StepSource, hcProblem: StepProblem?, onPick: (Ste
             onClick = { onPick(StepSource.PHONE) },
         )
         Text(
-            "You'll be asked for permission next. If you say no, you can still finish and fix it on the Steps tab.",
+            "Next, you'll be asked to let Tsuyoku read your step counts, to show them against your daily goal. They stay on this phone. If you say no, you can still finish and fix it on the Steps tab.",
             style = MaterialTheme.typography.bodySmall,
             color = TsuyokuColors.Muted,
         )

@@ -10,14 +10,14 @@ import org.junit.Test
 /** Item 13: the sky only ever shows real weather. */
 class WeatherSkyTest {
     @Test fun codesMapToSkies() {
-        assertEquals(SkyCondition.CLEAR, SkyLooks.condition(1000, "Sunny"))
-        assertEquals(SkyCondition.PARTLY, SkyLooks.condition(1003, null))
-        assertEquals(SkyCondition.CLOUDY, SkyLooks.condition(1009, null))
-        assertEquals(SkyCondition.FOG, SkyLooks.condition(1135, null))
-        assertEquals(SkyCondition.DRIZZLE, SkyLooks.condition(1153, null))
-        assertEquals(SkyCondition.RAIN, SkyLooks.condition(1195, null))
-        assertEquals(SkyCondition.THUNDER, SkyLooks.condition(1276, null))
-        assertEquals(SkyCondition.SNOW, SkyLooks.condition(1225, null))
+        assertEquals(SkyCondition.CLEAR, SkyLooks.condition(0, "Sunny"))
+        assertEquals(SkyCondition.PARTLY, SkyLooks.condition(2, null))
+        assertEquals(SkyCondition.CLOUDY, SkyLooks.condition(3, null))
+        assertEquals(SkyCondition.FOG, SkyLooks.condition(45, null))
+        assertEquals(SkyCondition.DRIZZLE, SkyLooks.condition(53, null))
+        assertEquals(SkyCondition.RAIN, SkyLooks.condition(65, null))
+        assertEquals(SkyCondition.THUNDER, SkyLooks.condition(95, null))
+        assertEquals(SkyCondition.SNOW, SkyLooks.condition(75, null))
     }
 
     @Test fun unknownCodesUseTheWordsAndNeverGuess() {
@@ -36,7 +36,7 @@ class WeatherSkyTest {
     }
 
     @Test fun windAndNight() {
-        val w = WeatherSnapshot(fetchedAtMs = 0, lat = 0.0, lon = 0.0, condition = "Clear", conditionCode = 1000, windKph = 35.0, isDay = false)
+        val w = WeatherSnapshot(fetchedAtMs = 0, lat = 0.0, lon = 0.0, condition = "Clear", conditionCode = 0, windKph = 35.0, isDay = false)
         val look = SkyLooks.of(w, sunUp = null)
         assertEquals(SkyCondition.CLEAR, look.condition)
         assertTrue(look.windy && look.night && look.animated)

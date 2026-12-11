@@ -183,8 +183,6 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
         permissionLauncher.launch(perms.toTypedArray())
     }
 
-    LaunchedEffect(Unit) { if (!hasLocation) requestLocation(thenStart = false) }
-
     LifecycleResumeEffect(Unit) {
         hasLocation = hasFineLocation(context)
         if (hasLocation) { coarseOnly = false; blocked = false }
@@ -631,19 +629,19 @@ private fun Notices(
     when {
         coarseOnly -> Notice("Only approximate location was granted. Distance needs precise location: turn on \"Use precise location\" for Tsuyoku.", "Settings") { openAppSettings(context) }
         blocked -> Notice("Location permission is off for Tsuyoku. Allow it in Settings to track runs.", "Settings") { openAppSettings(context) }
-        !hasLocation -> Notice("Tsuyoku needs your precise location to track distance and pace. It stays on this phone.", "Allow", onRequestLocation)
+        !hasLocation -> Notice("Tsuyoku uses your precise location to measure distance and pace while you track a walk or run. Your route stays on this phone.", "Allow", onRequestLocation)
         !locationOn && snapshot.state != RunState.RUNNING -> Notice("Location is turned off on this phone.", "Turn on") {
             context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         }
     }
     if (!batteryFree && (snapshot.stalled || snapshot.restored || checkpoint != null)) {
         Notice(
-            if (snapshot.stalled) "GPS updates stopped. OnePlus phones can pause apps with the screen off. Let Tsuyoku run in the background so runs keep recording."
-            else "To keep recording with the screen off, let Tsuyoku run in the background (OnePlus battery optimisation).",
-            "Allow",
-        ) { requestIgnoreBatteryOptimizations(context) }
+            if (snapshot.stalled) "GPS updates stopped. Some phones pause apps with the screen off. In battery settings, set Tsuyoku to not optimised."
+            else "To keep recording with the screen off, set Tsuyoku to not optimised in battery settings.",
+            "Settings",
+        ) { openBatterySettings(context) }
     } else if (!batteryFree && snapshot.state == RunState.IDLE) {
-        Notice("Tip: OnePlus may pause GPS when the screen is off. Allow background use before a long run.", "Allow") { requestIgnoreBatteryOptimizations(context) }
+        Notice("Tip: some phones pause GPS with the screen off. Before a long run, set Tsuyoku to not optimised in battery settings.", "Settings") { openBatterySettings(context) }
     }
 }
 
@@ -866,13 +864,9 @@ private fun openAppSettings(context: Context) {
 private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
     context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
-/** Opens Android's own "allow background use" prompt for Tsuyoku; falls back to the settings list. */
-@SuppressLint("BatteryLife")
-private fun requestIgnoreBatteryOptimizations(context: Context) {
-    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))
-    runCatching { context.startActivity(direct) }.onFailure {
-        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-    }
+/** Opens Android's battery optimisation list; the person picks Tsuyoku there. */
+private fun openBatterySettings(context: Context) {
+    runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }.onFailure { openAppSettings(context) }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

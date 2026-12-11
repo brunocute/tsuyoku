@@ -31,7 +31,7 @@ class WorkoutStatsTest {
 
     @Test
     fun streakCountsBackFromTodayOrYesterday() {
-        val days = setOf(today, today.minusDays(1), today.minusDays(2), today.minusDays(4))
+        val days = setOf(today, today.minusDays(1), today.minusDays(2), today.minusDays(5))
         assertEquals(3, WorkoutStats.streakDays(days, today))
         assertEquals(2, WorkoutStats.streakDays(days - today, today))
         assertEquals(0, WorkoutStats.streakDays(emptySet(), today))

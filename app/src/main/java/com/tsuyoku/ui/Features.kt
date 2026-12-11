@@ -20,7 +20,7 @@ object Features {
 
     val visibleRoutes: Set<String> = setOf(
         Routes.HOME, Routes.PUSH_UPS, Routes.PULL_UPS, Routes.MUSCLE_UPS, Routes.MUSCLE_UP_COUNTER,
-        Routes.RUN, Routes.HISTORY, Routes.REPLAY, Routes.SETTINGS, Routes.CALORIES, Routes.LICENCES, Routes.BADGES,
+        Routes.RUN, Routes.HISTORY, Routes.REPLAY, Routes.SETTINGS, Routes.CALORIES, Routes.LICENCES, Routes.PRIVACY, Routes.BADGES,
     )
 
     val visibleExercises: Set<ExerciseType> = ExerciseType.entries.toSet()

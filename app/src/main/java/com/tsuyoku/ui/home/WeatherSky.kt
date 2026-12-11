@@ -60,19 +60,19 @@ object SkyLooks {
     const val WINDY_KPH = 29.0
 
     /**
-     * WeatherAPI.com condition codes to a sky (their published list). Codes not on the list fall
-     * back to the condition words; if neither is known, null: never guess.
+     * WMO weather codes (what Open-Meteo gives) to a sky. Codes not on the list fall back to the
+     * condition words; if neither is known, null: never guess.
      */
     fun condition(code: Int?, text: String?): SkyCondition? {
         when (code) {
-            1000 -> return SkyCondition.CLEAR
-            1003 -> return SkyCondition.PARTLY
-            1006, 1009 -> return SkyCondition.CLOUDY
-            1030, 1135, 1147 -> return SkyCondition.FOG
-            1072, 1150, 1153, 1168, 1171 -> return SkyCondition.DRIZZLE
-            1063, 1069, 1180, 1183, 1186, 1189, 1192, 1195, 1198, 1201, 1204, 1207, 1240, 1243, 1246, 1249, 1252 -> return SkyCondition.RAIN
-            1087, 1273, 1276, 1279, 1282 -> return SkyCondition.THUNDER
-            1066, 1114, 1117, 1210, 1213, 1216, 1219, 1222, 1225, 1237, 1255, 1258, 1261, 1264 -> return SkyCondition.SNOW
+            0, 1 -> return SkyCondition.CLEAR
+            2 -> return SkyCondition.PARTLY
+            3 -> return SkyCondition.CLOUDY
+            45, 48 -> return SkyCondition.FOG
+            51, 53, 55, 56, 57 -> return SkyCondition.DRIZZLE
+            61, 63, 65, 66, 67, 80, 81, 82 -> return SkyCondition.RAIN
+            95, 96, 99 -> return SkyCondition.THUNDER
+            71, 73, 75, 77, 85, 86 -> return SkyCondition.SNOW
         }
         val t = text?.lowercase() ?: return null
         return when {
@@ -88,7 +88,7 @@ object SkyLooks {
         }
     }
 
-    /** The look for a snapshot; [sunUp] from the dial (sunrise and sunset), else WeatherAPI's is_day. */
+    /** The look for a snapshot; [sunUp] from the dial (sunrise and sunset), else the forecast's is_day. */
     fun of(snapshot: com.tsuyoku.data.WeatherSnapshot?, sunUp: Boolean?): SkyLook {
         val c = snapshot?.let { condition(it.conditionCode, it.condition) }
         val night = sunUp?.let { !it } ?: (snapshot?.isDay == false)
