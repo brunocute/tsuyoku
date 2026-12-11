@@ -50,8 +50,9 @@ def doppler(rng, vx, vy):
     return sm, rng.uniform(0.3, 0.6), (None if b is None else (b + rng.gauss(0, 4)) % 360)
 
 
-def track(name, path, seed, sigma=4.0, extra=None):
-    """path: list of (t_ms, x, y, vx, vy) truth samples at 1 Hz; extra(t, rows, rng) may edit."""
+def track(name, path, seed, expected_m, sigma=4.0, extra=None):
+    """path: list of (t_ms, x, y, vx, vy) truth samples at 1 Hz; extra(rows, rng) may edit.
+    expected_m: the true distance, written into the header for the replay report."""
     rng = random.Random(seed)
     noise = Noise(rng, sigma)
     rows, truth = [], []
@@ -66,6 +67,7 @@ def track(name, path, seed, sigma=4.0, extra=None):
     os.makedirs(OUT_CSV, exist_ok=True)
     with open(f"{OUT_CSV}/{name}.csv", "w", newline="\n") as fh:
         fh.write("# tsuyoku raw gps log v1 (synthetic replay fixture: " + name + ")\n")
+        fh.write(f"# expected_m={expected_m}\n")
         fh.write("elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider\n")
         fh.write("\n".join(rows) + "\n")
     os.makedirs(OUT_GPX, exist_ok=True)
@@ -172,14 +174,14 @@ def walk(v, dist, turn_at=None, stand_s=60):
 
 
 if __name__ == "__main__":
-    track("straight_1km", straight(), seed=1)
-    track("loop_2laps", loop(), seed=2)
-    track("standing_5min", standing(), seed=3, extra=standing_extra)
-    track("tunnel_gap", tunnel(), seed=4, extra=tunnel_extra)
-    track("bad_first_fix", bad_first(), seed=5, extra=bad_first_extra)
+    track("straight_1km", straight(), seed=1, expected_m=1000)
+    track("loop_2laps", loop(), seed=2, expected_m=1005)
+    track("standing_5min", standing(), seed=3, expected_m=0, extra=standing_extra)
+    track("tunnel_gap", tunnel(), seed=4, expected_m=980, extra=tunnel_extra)
+    track("bad_first_fix", bad_first(), seed=5, expected_m=600, extra=bad_first_extra)
     # Walks (FIXES.md item 2): slow (2.9 km/h), normal (4.7 km/h) and brisk (6.1 km/h), each
     # ending with a minute standing still, which must add nothing.
-    track("walk_slow_500m", walk(0.8, 500), seed=6)
-    track("walk_1km", walk(1.3, 1000, turn_at=500), seed=7)
-    track("brisk_walk_1km", walk(1.7, 1000, turn_at=400), seed=8)
+    track("walk_slow_500m", walk(0.8, 500), seed=6, expected_m=500)
+    track("walk_1km", walk(1.3, 1000, turn_at=500), seed=7, expected_m=1000)
+    track("brisk_walk_1km", walk(1.7, 1000, turn_at=400), seed=8, expected_m=1000)
     print("written to", OUT_CSV, "and", OUT_GPX)

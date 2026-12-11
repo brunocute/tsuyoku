@@ -1,4 +1,5 @@
 # tsuyoku raw gps log v1 (synthetic replay fixture: brisk_walk_1km)
+# expected_m=1000
 elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider
 0,1764000000000,51.5000995,-0.0999530,6.97,1.76,0.60,1.45,,gps
 1000,1764000001000,51.5000882,-0.0999228,6.42,1.60,0.55,0.08,,gps

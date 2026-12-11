@@ -1,4 +1,5 @@
 # tsuyoku raw gps log v1 (synthetic replay fixture: tunnel_gap)
+# expected_m=980
 elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider
 0,1764000000000,51.5000206,-0.1000095,7.39,3.06,0.58,2.12,,gps
 1000,1764000001000,51.5000489,-0.1000493,7.83,2.98,0.33,2.43,,gps

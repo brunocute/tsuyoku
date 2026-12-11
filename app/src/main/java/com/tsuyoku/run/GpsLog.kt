@@ -61,11 +61,14 @@ object GpsLog {
 
     private fun num(v: Float?): String = v?.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.2f", it) } ?: ""
 
-    /** Replays fixes through a fresh tracker, as a run that starts at the first fix. */
-    fun replay(fixes: List<GpsFix>, tracker: RunTracker = RunTracker()): RunTracker {
+    /**
+     * Replays fixes through a fresh tracker, as a run that starts at the first fix. [onFix] hears
+     * whether each one was accepted.
+     */
+    fun replay(fixes: List<GpsFix>, tracker: RunTracker = RunTracker(), onFix: (GpsFix, Boolean) -> Unit = { _, _ -> }): RunTracker {
         if (fixes.isEmpty()) return tracker
         tracker.start(fixes.first().timeMs)
-        for (f in fixes) tracker.onFix(f)
+        for (f in fixes) onFix(f, tracker.onFix(f))
         tracker.stop(fixes.last().timeMs)
         return tracker
     }
