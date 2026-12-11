@@ -463,7 +463,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
         else straight >= config.windowMinM && straight / (dtMs / 1000.0) >= config.movingSpeedMps
         if (movingAfter) { moving = true; prevDoppler = doppler }
         val result = accepted(at, stepM = 0.0, newSegment = true)
-        return result.copy(gap = Gap(straight, dtMs, before.moving, movingAfter, before.bearing, result.bearingDeg.takeIf { movingAfter }))
+        return result.copy(gap = Gap(straight, dtMs, before.moving, movingAfter, before.bearing, heading()))
     }
 
     /** The first fix after a gap: remember where we were and lock again from scratch. */

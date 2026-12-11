@@ -285,6 +285,19 @@ def cut(from_s, to_s):
     return extra
 
 
+def counting_steps(path, stride, gap):
+    """Cuts the gap and adds the step counter column, one step per [stride] metres walked."""
+    walked, steps = 0.0, {}
+    for k, (t, x, y, _, _) in enumerate(path):
+        if k:
+            walked += math.hypot(x - path[k - 1][1], y - path[k - 1][2])
+        steps[t] = 5000 + int(walked / stride)
+
+    def extra(rows, rng):
+        return [f"{r},,,{steps[int(r.split(',')[0])]}" for r in cut(*gap)(rows, rng)]
+    return extra
+
+
 def stretches(*parts):
     """1 Hz truth heading north: (seconds, m/s) one after the other."""
     out, t, y = [(0, 0.0, 0.0, 0.0, parts[0][1])], 0, 0.0
@@ -324,6 +337,8 @@ if __name__ == "__main__":
     track("gap_straight", along([(0, 0), (0, 870)], 3.0), seed=15, expected_m=870, extra=cut(100, 190))
     track("gap_corner", along([(0, 0), (0, 300), (300, 300)], 3.0), seed=16, expected_m=600, extra=cut(70, 130))
     track("gap_vehicle", stretches((100, 3.0), (120, 10.0), (100, 3.0)), seed=17, expected_m=600, extra=cut(100, 220))
+    corner = along([(0, 0), (0, 400), (300, 400)], 3.0)
+    track("gap_corner_steps", corner, seed=19, expected_m=700, extra=counting_steps(corner, 0.9, (105, 165)))
     still = stretches((67, 3.0), (30, 0.0), (300, 0.0), (30, 0.0), (67, 3.0))
     still = [(t, x + (60.0 if t > 247_000 else 0.0), y, vx, vy) for t, x, y, vx, vy in still]
     track("gap_still", still, seed=18, expected_m=402, extra=cut(97, 397))

@@ -150,3 +150,15 @@ A run that was recording when Android closed the app carries on as recording: th
 and the ground covered is judged as a gap (up to 15 min; longer starts a new segment, as before).
 Replay of straight_1km with the app dead for 60 s: previously about 800 m in two segments, now
 within 3% of 1000 m in one, with about 200 m shown as estimated. Fixture numbers unchanged.
+
+## Steps for gaps
+
+With activity access already granted, the step counter is read while recording (and logged as a
+trailing column). A gap you came out of heading more than 30° differently is counted as steps ×
+this run's stride (needs 200 m of good GPS first), kept between the straight line and top speed.
+
+| fixture | line only | with steps | expected |
+|---|---|---|---|
+| gap_corner_steps | under 650 | 686.7 (182.5 estimated) | 700 |
+
+Straight gaps keep the line whatever the counter says. Every other fixture: unchanged.

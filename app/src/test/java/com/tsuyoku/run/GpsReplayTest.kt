@@ -107,6 +107,27 @@ class GpsReplayTest {
     @Test
     fun aGapRoundACornerCountsTheStraightLine() { gapCase("gap_corner", 534.0, 115.0..150.0, segments = 1) }
 
+    /** True distance 700 m: the steps put back what the straight line cuts off the corner. */
+    @Test
+    fun stepsFillInAGapRoundACorner() {
+        gapCase("gap_corner_steps", 695.0, 165.0..195.0, segments = 1)
+        val t = RunTracker()
+        val fixes = load("gap_corner_steps").map { it.copy(steps = null) }
+        t.start(fixes.first().timeMs)
+        fixes.forEach { t.onFix(it) }
+        assertTrue("without a step counter it is the line: ${t.estimatedM}", t.estimatedM < 145)
+    }
+
+    @Test
+    fun onAStraightTheLineWinsOverTheSteps() {
+        // A wildly wrong counter: three steps a second.
+        val fixes = load("gap_straight").map { it.copy(steps = it.timeMs * 3 / 1000) }
+        val t = RunTracker()
+        t.start(fixes.first().timeMs)
+        fixes.forEach { t.onFix(it) }
+        assertTrue("estimated ${t.estimatedM}", t.estimatedM in 260.0..300.0)
+    }
+
     @Test
     fun aBusRideAddsNothing() { gapCase("gap_vehicle", 600.0, 0.0..0.0, segments = 2) }
 

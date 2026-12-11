@@ -29,6 +29,8 @@ data class GpsFix(
     /** Satellites used, and mean signal of the four strongest, when this fix came (raw log only). */
     val satsUsed: Int? = null,
     val cn0Top4: Float? = null,
+    /** The step counter's running total when this fix came, if the phone shares it. */
+    val steps: Long? = null,
 )
 
 /** A stretch of a run when it was recording, as the wall times of its first and last fix. */
@@ -37,7 +39,7 @@ data class TimeSpan(val fromMs: Long, val toMs: Long)
 
 /** Where distance had been counted to, so a run Android interrupted can bridge the gap. */
 @Serializable
-data class LastFix(val lat: Double, val lon: Double, val wallMs: Long, val moving: Boolean, val bearingDeg: Double? = null)
+data class LastFix(val lat: Double, val lon: Double, val wallMs: Long, val moving: Boolean, val bearingDeg: Double? = null, val steps: Long? = null)
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -122,6 +124,9 @@ data class RunCheckpoint(
     /** Part of [distanceM] that was estimated across signal gaps. */
     val estimatedM: Double = 0.0,
     val lastFix: LastFix? = null,
+    /** GPS distance and steps over good stretches, for this run's stride. */
+    val strideM: Double = 0.0,
+    val strideSteps: Long = 0,
 )
 
 /**
@@ -139,6 +144,13 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         private set
     /** Faster than this across a gap was no walk or run; see [gapSpeedFor]. */
     var maxGapSpeedMps = RUN_GAP_MPS
+    /** Step counter at the last accepted fix, and distance and steps over good stretches. */
+    private var lastSteps: Long? = null
+    private var strideM = 0.0
+    private var strideSteps = 0L
+    /** Metres per step on this run, once at least [STRIDE_MIN_M] of good GPS has been walked. */
+    private val strideLength: Double?
+        get() = if (strideM >= STRIDE_MIN_M && strideSteps > 0) (strideM / strideSteps).takeIf { it in 0.3..2.5 } else null
     /** Time actually moving (standing still and pauses excluded). */
     var movingMs = 0L
         private set
@@ -241,6 +253,16 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
                 // Setting off again: pace starts over, or the stop would drag it down for 20 s.
                 // The window begins after this first step, which is a one-off catch-up.
                 if (r.moving && !wasMoving) recent.clear()
+                val steps = fix.steps
+                val stepsBefore = lastSteps
+                // Good stretches only: steadily moving, accurate positions, one second to the next.
+                if (r.moving && wasMoving && !r.newSegment && !r.deadReckoned && dtMs in 1..3_000 &&
+                    fix.accuracyM <= SmootherConfig().goodAccuracyM && steps != null && stepsBefore != null && steps >= stepsBefore
+                ) {
+                    strideM += r.stepM
+                    strideSteps += steps - stepsBefore
+                }
+                lastSteps = steps
                 wasMoving = r.moving
                 lastAcceptedMs = fix.timeMs
                 // Already moving at Start: the first step reaches back to the last warm-up fix,
@@ -288,8 +310,10 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         val plausible = seg.isNotEmpty() && (gap.movingBefore || gap.movingAfter) && gap.dtMs <= MAX_GAP_MS &&
             gap.straightM <= maxGapSpeedMps * gap.dtMs / 1000.0
         val point = RunPoint(r.lat, r.lon, fix.wallTimeMs, gap = plausible)
+        val walked = fix.steps?.let { now -> lastSteps?.let { now - it } }?.takeIf { it >= 0 }
+        lastSteps = fix.steps
         if (plausible) {
-            val metres = gap.straightM
+            val metres = gapMetres(gap, walked)
             seg += point
             distanceM += metres
             estimatedM += metres
@@ -310,6 +334,18 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         wasMoving = r.moving
         lastAcceptedMs = fix.timeMs
         lastReason = null
+    }
+
+    /**
+     * The straight line, unless you came out heading another way: then the way round was longer,
+     * and the steps taken say how much (never less than the line or more than your top speed).
+     */
+    private fun gapMetres(gap: GpsSmoother.Gap, steps: Long?): Double {
+        val stride = strideLength ?: return gap.straightM
+        val before = gap.bearingBefore ?: return gap.straightM
+        val after = gap.bearingAfter ?: return gap.straightM
+        if (steps == null || abs(BearingSmoother.angleDiff(before, after)) <= TURN_DEG) return gap.straightM
+        return (steps * stride).coerceIn(gap.straightM, maxGapSpeedMps * gap.dtMs / 1000.0)
     }
 
     /** Median moving speed over the last [SPEED_WINDOW_MS], or null with too little to go on. */
@@ -348,7 +384,9 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             rawLogFile = rawLogFile,
             activeSpans = activeSpans,
             estimatedM = estimatedM,
-            lastFix = smoother.anchor()?.let { LastFix(it.lat, it.lon, nowWallMs - (nowMs - it.timeMs), it.moving, it.bearingDeg) },
+            lastFix = smoother.anchor()?.let { LastFix(it.lat, it.lon, nowWallMs - (nowMs - it.timeMs), it.moving, it.bearingDeg, lastSteps) },
+            strideM = strideM,
+            strideSteps = strideSteps,
         )
 
     companion object {
@@ -358,6 +396,8 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         const val WALK_GAP_MPS = 2.5
         const val RUN_GAP_MPS = 7.0
         const val MAX_GAP_MS = 15 * 60_000L
+        const val STRIDE_MIN_M = 200.0
+        const val TURN_DEG = 30.0
 
         fun gapSpeedFor(kind: com.tsuyoku.data.ActivityKind): Double =
             if (kind == com.tsuyoku.data.ActivityKind.RUN) RUN_GAP_MPS else WALK_GAP_MPS
@@ -371,6 +411,9 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             activeBeforeMs = cp.activeMs
             distanceM = cp.distanceM
             estimatedM = cp.estimatedM
+            strideM = cp.strideM
+            strideSteps = cp.strideSteps
+            lastSteps = cp.lastFix?.steps
             movingMs = cp.movingMs
             _segments += cp.segments.map { it.toMutableList() }
             if (_segments.isEmpty()) _segments += mutableListOf<RunPoint>()

@@ -10,6 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
@@ -21,6 +25,7 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.tsuyoku.steps.StepAccess
 import com.tsuyoku.MainActivity
 import com.tsuyoku.R
 import com.tsuyoku.appContainer
@@ -183,6 +188,8 @@ class RunService : Service(), LocationListener {
     private var speaker: com.tsuyoku.exercise.RepSpeaker? = null
     private var satellites = SatelliteStats()
     private var gnss: GnssStatus.Callback? = null
+    private var stepCount: Long? = null
+    private var stepListener: SensorEventListener? = null
 
     private val session get() = appContainer.runSession
     private val locationManager get() = getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -271,6 +278,7 @@ class RunService : Service(), LocationListener {
         }
         checkpoint(force = true)
         watchSatellites()
+        watchSteps()
         watchScreen()
         ticker = scope.launch {
             while (isActive) {
@@ -351,9 +359,28 @@ class RunService : Service(), LocationListener {
         gnss = null
     }
 
+    /** The step counter, only if activity access was already given; used to estimate signal gaps. */
+    private fun watchSteps() {
+        stepCount = null
+        if (!StepAccess.hasActivityPermission(this)) return
+        val sensors = getSystemService(SENSOR_SERVICE) as SensorManager
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) { stepCount = event.values[0].toLong() }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        if (sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)) stepListener = listener
+    }
+
+    private fun unwatchSteps() {
+        stepListener?.let { (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(it) }
+        stepListener = null
+    }
+
     private fun stopEverything() {
         ticker?.cancel()
         unwatchSatellites()
+        unwatchSteps()
         unwatchScreen()
         getSystemService(NotificationManager::class.java).cancel(LOCK_NOTIFICATION_ID)
         runCatching { locationManager.removeUpdates(this) }
@@ -365,7 +392,7 @@ class RunService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        val fix = location.toGpsFix().copy(satsUsed = satellites.used, cn0Top4 = satellites.cn0Top4)
+        val fix = location.toGpsFix().copy(satsUsed = satellites.used, cn0Top4 = satellites.cn0Top4, steps = stepCount)
         log?.append(fix, if (location.hasAltitude()) location.altitude else null, location.provider ?: "")
         rawPosition = RunPoint(fix.lat, fix.lon, fix.wallTimeMs)
         rawAccuracy = if (location.hasAccuracy()) location.accuracy else null
@@ -615,6 +642,7 @@ class RunService : Service(), LocationListener {
         io.shutdown()
         scope.cancel()
         unwatchSatellites()
+        unwatchSteps()
         runCatching { locationManager.removeUpdates(this) }
         super.onDestroy()
     }
