@@ -74,3 +74,14 @@ with no pass/fail limit, since nothing before the first lock can be counted.
 The route passes within 15 m of the covered bend. Every other fixture is unchanged. One existing
 text test changed with the spec: 25-50 m now reads "Weak GPS" or "Weak GPS, still counting";
 "distance paused" is only above 50 m.
+
+## Chunk 5: reflections between buildings
+
+| fixture | distance m (before → after) | error % | segments | rejected |
+|---|---|---|---|---|
+| urban_canyon | 770.0 → 794.3 | -3.5 → -0.5 | 3 → 1 | 6 → 25 |
+
+No route point is more than 20 m off the street. Every other fixture is unchanged, including
+bad_first_fix and tunnel_gap. Beyond the plan: the anchor needs 10 Doppler fixes behind it before
+it can overrule positions (otherwise bad_first_fix keeps its stale first lock), and positions are
+believed again after 60 reflections, or after 10 with no trusted Doppler.

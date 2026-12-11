@@ -180,7 +180,8 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             is GpsSmoother.Result.Acquiring -> { lastReason = r.reason; return false }
             is GpsSmoother.Result.Rejected -> { rejectedFixes++; lastReason = r.reason; return false }
             is GpsSmoother.Result.Accepted -> {
-                acceptedFixes++
+                // A reflected fix still moves the run on, but its position was thrown away.
+                if (r.deadReckoned) rejectedFixes++ else acceptedFixes++
                 position = r
                 if (r.newSegment && _segments.last().isNotEmpty()) _segments += mutableListOf<RunPoint>()
                 val dtMs = lastAcceptedMs?.let { fix.timeMs - it } ?: 0L
@@ -212,7 +213,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
                 }
                 recent.addLast(fix.timeMs to distanceM)
                 while (recent.size > 2 && fix.timeMs - recent.first().first > PACE_WINDOW_MS) recent.removeFirst()
-                lastReason = null
+                lastReason = if (r.deadReckoned) "reflected signal, using GPS speed" else null
                 return true
             }
         }

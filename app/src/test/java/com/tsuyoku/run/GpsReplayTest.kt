@@ -173,6 +173,29 @@ class GpsReplayTest {
     }
 
     @Test
+    fun urbanCanyon() {
+        val t = GpsLog.replay(load("urban_canyon"))
+        // A straight 798 m north, with 25 s of fixes reflected 25-40 m to the east.
+        assertNear(798.0, t.distanceM, 0.04, "urban canyon")
+        assertEquals(1, t.segments.count { it.isNotEmpty() })
+        val worst = t.segments.flatten().maxOf { RunMath.haversineM(it.lat, it.lon, it.lat, -0.1) }
+        assertTrue("route strays $worst m off the street", worst <= 20.0)
+    }
+
+    @Test
+    fun aRealJumpWithoutDopplerStillReanchorsAfterFour() {
+        fun at(i: Int, east: Double, speed: Float?) = GpsFix(
+            51.5 + i * 3.0 / M_PER_DEG, -0.1 + east / (M_PER_DEG * kotlin.math.cos(Math.toRadians(51.5))), 5f, i * 1000L,
+            speedMps = speed, speedAccMps = speed?.let { 0.4f }, bearingDeg = speed?.let { 0f },
+        )
+        val smoother = GpsSmoother()
+        (0..29).forEach { smoother.offer(at(it, 0.0, 3f)) }
+        val after = (30..33).map { smoother.offer(at(it, 200.0, null)) }
+        assertTrue(after.take(3).all { it is GpsSmoother.Result.Rejected })
+        assertTrue((after.last() as GpsSmoother.Result.Accepted).newSegment)
+    }
+
+    @Test
     fun pausedRunRestoresFromCheckpoint() {
         val fixes = load("straight_1km")
         val t = RunTracker()

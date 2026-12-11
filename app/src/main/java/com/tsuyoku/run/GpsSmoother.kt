@@ -27,6 +27,12 @@ data class SmootherConfig(
     val gateMinM: Double = 15.0,
     /** This many outliers in a row that agree with each other mean the anchor was wrong: re-anchor there. */
     val reanchorAfter: Int = 4,
+    /** Once outliers have been judged reflections, this many are needed for the rest of the run. */
+    val reanchorAfterReflections: Int = 10,
+    /** Fixes with trusted Doppler speed since the anchor before it can overrule positions. */
+    val provenFixes: Int = 10,
+    /** After this many reflections in one go, positions are believed again. */
+    val maxHeldFixes: Int = 60,
     /** Moving means at least this speed (m/s); slower is standing still. */
     val movingSpeedMps: Double = 0.5,
     /** The phone's own (Doppler) speed is trusted when its stated accuracy is this good or better. */
@@ -58,6 +64,10 @@ data class SmootherConfig(
  * - **Weak fixes** (25-50 m, under trees): once locked they still steer the filter if they carry
  *   trusted Doppler speed and are no jump, weighted by their poor accuracy. They never lock,
  *   re-anchor or switch between moving and still.
+ * - **Reflections** (between buildings): before re-anchoring, the position is dead-reckoned with
+ *   Doppler speed and bearing over the rejected fixes. If they are far off that path, the anchor
+ *   has proved itself and the phone's speed was trusted, they are reflections: no re-anchor, and
+ *   the run carries on from Doppler until fixes agree again.
  * - **Distance:** while moving with Doppler speed, the speed over each second (immune to
  *   sideways position wobble); otherwise the smoothed path.
  * - **Standing still:** distance only adds while moving (Doppler speed, or filter speed plus net
@@ -81,6 +91,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
             val speedMps: Double,
             /** Direction of travel from the filter, degrees from north; null when too slow to know. */
             val bearingDeg: Double?,
+            /** The fix's position was ignored; this comes from Doppler speed alone. */
+            val deadReckoned: Boolean = false,
         ) : Result
     }
 
@@ -121,6 +133,20 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         }
     }
 
+    /** The filter's position carried on from the last accepted fix by Doppler speed alone. */
+    private class Reckoning(var x: Double, var y: Double, var vx: Double, var vy: Double, var timeMs: Long) {
+        var fixes = 0
+        var trusted = 0
+        var off = 0
+    }
+
+    private var reckoning: Reckoning? = null
+    private var reanchorAfter = config.reanchorAfter
+    private var proven = 0
+    /** Reflections ignored in a row, and how many of the latest had no trusted Doppler. */
+    private var held = 0
+    private var heldBlind = 0
+
     private var lat0 = 0.0
     private var lon0 = 0.0
     private var kx = 1.0
@@ -152,6 +178,14 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         pending.clear(); outliers.clear(); window.clear()
         moving = false; streak = 0
         prevDoppler = null; lastDopplerMovingMs = null
+        forgetOutliers()
+        proven = 0
+    }
+
+    private fun forgetOutliers() {
+        outliers.clear()
+        reckoning = null
+        held = 0; heldBlind = 0
     }
 
     /**
@@ -186,19 +220,33 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         val impliedSpeed = hypot(zx - prevX, zy - prevY) / dt
         // A weak fix is scattered by tens of metres, so only the gate (which allows for that)
         // judges it, and a rejected one is no evidence that the anchor was wrong.
-        if (weak && innovation > gate) return Result.Rejected("weak GPS")
-        if (!weak && (innovation > gate || impliedSpeed > config.maxSpeedMps)) {
+        if (innovation > gate || (!weak && impliedSpeed > config.maxSpeedMps)) {
+            if (held > 0) {
+                held++
+                heldBlind = if (trustedSpeed(fix) == null) heldBlind + 1 else 0
+                // Too long, or no speed left to carry on from: the positions are all there is.
+                return if (held > config.maxHeldFixes || heldBlind >= reanchorAfter) reanchor(fix) else deadReckon(fix, dt, catchUp = false)
+            }
+            if (weak) return Result.Rejected("weak GPS")
+            val path = reckoning ?: Reckoning(prevX, prevY, ax.v, ay.v, fix.timeMs - (dt * 1000).toLong()).also { reckoning = it }
+            val seconds = (fix.timeMs - path.timeMs) / 1000.0
+            path.x += path.vx * seconds; path.y += path.vy * seconds; path.timeMs = fix.timeMs
+            dopplerVelocity(fix)?.let { (vx, vy) -> path.vx = vx; path.vy = vy; path.trusted++ }
+            path.fixes++
+            if (hypot(zx - path.x, zy - path.y) > maxOf(15.0, 2.0 * fix.accuracyM)) path.off++
+
             outliers.addLast(fix)
             trimToConsistent(outliers)
-            if (outliers.size >= config.reanchorAfter) {
-                val at = outliers.last()
-                outliers.clear()
-                start(at)
-                return accepted(at, stepM = 0.0, newSegment = true)
-            }
-            return Result.Rejected("jump of ${innovation.toInt()} m")
+            if (outliers.size < reanchorAfter) return Result.Rejected("jump of ${innovation.toInt()} m")
+            val reflections = proven >= config.provenFixes && path.trusted >= 3 && path.off * 2 > path.fixes
+            if (!reflections) return reanchor(fix)
+            reanchorAfter = config.reanchorAfterReflections
+            ax.p = path.x; ay.p = path.y; ax.v = path.vx; ay.v = path.vy
+            outliers.clear(); reckoning = null
+            held = 1
+            return deadReckon(fix, dt, catchUp = true)
         }
-        outliers.clear()
+        forgetOutliers()
 
         ax.updatePosition(zx, r); ay.updatePosition(zy, r)
         // Scattered weak positions stay out of the stillness window.
@@ -212,6 +260,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         // ~12 m added while standing after a brisk walk when it wasn't).
         val travel = windowTravel()
         val raw = trustedSpeed(fix)
+        if (raw != null) proven++
         if (raw != null && raw >= config.movingSpeedMps) lastDopplerMovingMs = fix.timeMs
         val stuckZero = raw != null && raw < config.movingSpeedMps && travel >= maxOf(15.0, 2.0 * fix.accuracyM) &&
             lastDopplerMovingMs.let { it == null || fix.timeMs - it > config.windowMs }
@@ -258,6 +307,38 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         return accepted(fix, step, newSegment = false)
     }
 
+    private fun reanchor(at: GpsFix): Result {
+        start(at)
+        return accepted(at, stepM = 0.0, newSegment = true)
+    }
+
+    /**
+     * A reflected fix: its position is no use but its speed is, so the filter carries on from
+     * that. [catchUp] adds the straight line over the fixes rejected before the verdict.
+     */
+    private fun deadReckon(fix: GpsFix, dt: Double, catchUp: Boolean): Result {
+        val ax = x!!; val ay = y!!
+        dopplerVelocity(fix)?.let { (vx, vy) -> ax.v = vx; ay.v = vy }
+        val doppler = trustedSpeed(fix)
+        var step = 0.0
+        if (moving && (doppler == null || doppler >= config.movingSpeedMps)) {
+            val prev = prevDoppler
+            step = if (!catchUp && doppler != null && prev != null && dt <= 3.0) (doppler + prev) / 2 * dt
+            else hypot(ax.p - countedX, ay.p - countedY)
+            countedX = ax.p; countedY = ay.p
+        }
+        prevDoppler = doppler
+        return accepted(fix, step, newSegment = false).copy(deadReckoned = true)
+    }
+
+    /** East and north speed from a trusted Doppler reading; null when it doesn't give them. */
+    private fun dopplerVelocity(fix: GpsFix): Pair<Double, Double>? {
+        val s = trustedSpeed(fix) ?: return null
+        if (s < 0.3) return 0.0 to 0.0
+        val b = Math.toRadians(fix.bearingDeg?.toDouble() ?: return null)
+        return s * sin(b) to s * cos(b)
+    }
+
     private fun acquire(fix: GpsFix): Result {
         val last = pending.lastOrNull()
         if (last != null && (fix.timeMs <= last.timeMs || !consistent(last, fix, config.maxSpeedMps))) pending.clear()
@@ -287,6 +368,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         window.clear()
         window.addLast(Triple(fix.timeMs, zx, zy))
         moving = false; streak = 0
+        forgetOutliers()
+        proven = 0
     }
 
     private fun accepted(fix: GpsFix, stepM: Double, newSegment: Boolean): Result.Accepted {
