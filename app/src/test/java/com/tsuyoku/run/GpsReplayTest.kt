@@ -1,6 +1,7 @@
 package com.tsuyoku.run
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -125,6 +126,47 @@ class GpsReplayTest {
         }
         assertEquals(0.0, t.estimatedM, 0.0)
         assertNear(600.0, t.distanceM, 0.04, "paused gap")
+    }
+
+    /** The app is killed 100 s in and back [awayS] later; the checkpoint was running. */
+    private fun restarted(awayS: Long): Pair<RunTracker, Long> {
+        val fixes = load("straight_1km")
+        val before = RunTracker()
+        before.start(fixes.first().timeMs)
+        fixes.take(100).forEach { before.onFix(it) }
+        val cp = before.checkpoint("r", 0, fixes[99].wallTimeMs, fixes[99].timeMs, null)
+        val back = fixes[99].timeMs + awayS * 1000
+        val after = RunTracker.carryOn(cp, back, fixes[99].wallTimeMs + awayS * 1000)
+        assertEquals(RunState.RUNNING, after.state)
+        val shift = if (awayS > 600) (awayS - 60) * 1000 else 0L // the same fixes, later
+        fixes.filter { it.timeMs + shift >= back }.forEach { after.onFix(it.copy(timeMs = it.timeMs + shift, wallTimeMs = it.wallTimeMs + shift)) }
+        return after to after.activeDurationMs(fixes.last().timeMs + shift)
+    }
+
+    @Test
+    fun aRestartIsAGapLikeAnyOther() {
+        val (t, activeMs) = restarted(awayS = 60)
+        assertNear(1000.0, t.distanceM, 0.03, "restart")
+        assertTrue("estimated ${t.estimatedM}", t.estimatedM in 180.0..220.0)
+        assertEquals(1, t.segments.count { it.isNotEmpty() })
+        assertEquals(1, t.activeSpans.size)
+        val fixes = load("straight_1km")
+        assertEquals((fixes.last().timeMs - fixes.first().timeMs).toDouble(), activeMs.toDouble(), 1500.0)
+        assertNotNull(RouteSmoother.smooth(fixes.filter { it.timeMs <= fixes[99].timeMs || it.timeMs >= fixes[99].timeMs + 60_000 }, t.activeSpans, t.distanceM))
+    }
+
+    @Test
+    fun longAwayStartsAfresh() {
+        val (t, _) = restarted(awayS = 3600)
+        assertEquals(0.0, t.estimatedM, 0.0)
+        assertEquals(2, t.segments.count { it.isNotEmpty() })
+    }
+
+    @Test
+    fun aPausedCheckpointStaysPaused() {
+        val t = RunTracker().also { it.start(0) }
+        t.pause(1000)
+        assertEquals(RunState.PAUSED, RunTracker.carryOn(t.checkpoint("r", 0, 1000, 1000, null), 5000, 5000).state)
     }
 
     /** Walks track the whole distance (slow walking too) and the minute standing at the end adds ~nothing. */

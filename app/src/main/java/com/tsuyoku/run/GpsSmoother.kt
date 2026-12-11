@@ -138,6 +138,9 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
     /** Where things stood when the signal was lost. */
     private class Lost(val x: Double, val y: Double, val timeMs: Long, val moving: Boolean, val bearing: Double?)
 
+    /** Where distance has been counted to, for a checkpoint. */
+    class Anchor(val lat: Double, val lon: Double, val timeMs: Long, val moving: Boolean, val bearingDeg: Double?)
+
     private var lost: Lost? = null
     /** A fix of the run itself (not warm-up) has been used since the last start or resume. */
     private var underWay = false
@@ -260,6 +263,32 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
             }
         }
         return result
+    }
+
+    /** Null before the first lock. */
+    fun anchor(): Anchor? {
+        val gone = lost
+        if (gone != null) {
+            val (lat, lon) = toLatLon(gone.x, gone.y)
+            return Anchor(lat, lon, gone.timeMs, gone.moving, gone.bearing)
+        }
+        if (!locked) return null
+        val (lat, lon) = toLatLon(countedX, countedY)
+        return Anchor(lat, lon, lastTimeMs, moving, heading())
+    }
+
+    /** Starts as if the signal had been lost at this point, for a run carried on after a restart. */
+    fun restoreLost(lat: Double, lon: Double, timeMs: Long, wasMoving: Boolean, bearingDeg: Double?) {
+        lat0 = lat; lon0 = lon; kx = cos(Math.toRadians(lat)); hasOrigin = true
+        lost = Lost(0.0, 0.0, timeMs, wasMoving, bearingDeg)
+        underWay = true
+    }
+
+    /** Direction of travel while moving, degrees from north. */
+    private fun heading(): Double? {
+        val a = x ?: return null
+        val b = y ?: return null
+        return if (moving && hypot(a.v, b.v) >= config.movingSpeedMps) (Math.toDegrees(atan2(a.v, b.v)) + 360) % 360 else null
     }
 
     private fun state(): DoubleArray {
@@ -439,9 +468,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
 
     /** The first fix after a gap: remember where we were and lock again from scratch. */
     private fun lose(fix: GpsFix): Result {
-        val a = x!!; val b = y!!
-        val bearing = if (moving && hypot(a.v, b.v) >= config.movingSpeedMps) (Math.toDegrees(atan2(a.v, b.v)) + 360) % 360 else null
-        lost = Lost(countedX, countedY, lastTimeMs, moving, bearing)
+        lost = Lost(countedX, countedY, lastTimeMs, moving, heading())
         x = null; y = null
         pending.clear(); window.clear(); forgetOutliers()
         moving = false; streak = 0; prevDoppler = null

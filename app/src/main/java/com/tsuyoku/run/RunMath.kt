@@ -35,6 +35,10 @@ data class GpsFix(
 @Serializable
 data class TimeSpan(val fromMs: Long, val toMs: Long)
 
+/** Where distance had been counted to, so a run Android interrupted can bridge the gap. */
+@Serializable
+data class LastFix(val lat: Double, val lon: Double, val wallMs: Long, val moving: Boolean, val bearingDeg: Double? = null)
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class RunPoint(
@@ -117,6 +121,7 @@ data class RunCheckpoint(
     val activeSpans: List<TimeSpan> = emptyList(),
     /** Part of [distanceM] that was estimated across signal gaps. */
     val estimatedM: Double = 0.0,
+    val lastFix: LastFix? = null,
 )
 
 /**
@@ -343,6 +348,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             rawLogFile = rawLogFile,
             activeSpans = activeSpans,
             estimatedM = estimatedM,
+            lastFix = smoother.anchor()?.let { LastFix(it.lat, it.lon, nowWallMs - (nowMs - it.timeMs), it.moving, it.bearingDeg) },
         )
 
     companion object {
@@ -371,6 +377,28 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             buckets += cp.speedBuckets
             _activeSpans += cp.activeSpans
         }
+
+        /**
+         * Carries on a run Android interrupted. One that was running still is: the time away
+         * counts, and the ground covered is judged like any other signal gap. After more than
+         * [MAX_GAP_MS] away (or with no position to go from) it starts a new segment instead.
+         */
+        fun carryOn(cp: RunCheckpoint, nowMs: Long, nowWallMs: Long, smoother: GpsSmoother = GpsSmoother()): RunTracker =
+            restore(cp, smoother).apply {
+                if (cp.state != RunState.RUNNING) return@apply
+                val away = (nowWallMs - cp.savedAtWallMs).coerceAtLeast(0)
+                val last = cp.lastFix
+                if (last == null || away > MAX_GAP_MS) {
+                    resume(nowMs)
+                    return@apply
+                }
+                state = RunState.RUNNING
+                activeBeforeMs = cp.activeMs + away
+                runningSinceMs = nowMs
+                // The same span goes on, so smoothing the log later sees the same gap.
+                spanOpen = _activeSpans.isNotEmpty()
+                smoother.restoreLost(last.lat, last.lon, nowMs - (nowWallMs - last.wallMs), last.moving, last.bearingDeg)
+            }
     }
 }
 

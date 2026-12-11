@@ -234,7 +234,7 @@ class RunService : Service(), LocationListener {
         }
 
         if (resumeFrom != null) {
-            tracker = RunTracker.restore(resumeFrom).also { if (resumeFrom.state == RunState.RUNNING) it.resume(now()) }
+            tracker = RunTracker.carryOn(resumeFrom, now(), System.currentTimeMillis())
             runId = resumeFrom.runId
             kind = resumeFrom.kind
             startedAtWallMs = resumeFrom.startedAtWallMs
@@ -255,6 +255,7 @@ class RunService : Service(), LocationListener {
             GpsWarmup.clear()
             race = ghostFor(pendingGhost)
         }
+        tracker?.maxGapSpeedMps = RunTracker.gapSpeedFor(kind)
         pendingGhost = null
         ghostStatus = null
         if (race != null && appContainer.settings.value.ghostAlert == com.tsuyoku.data.GhostAlert.VOICE) speaker = com.tsuyoku.exercise.RepSpeaker(this)

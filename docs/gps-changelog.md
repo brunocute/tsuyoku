@@ -143,3 +143,10 @@ Estimated metres are shown on the finish screen and drawn dashed.
 | gap_still | new | 401.9 (0) | 402 |
 
 Every other fixture: unchanged.
+
+## Restarts
+
+A run that was recording when Android closed the app carries on as recording: the time away counts
+and the ground covered is judged as a gap (up to 15 min; longer starts a new segment, as before).
+Replay of straight_1km with the app dead for 60 s: previously about 800 m in two segments, now
+within 3% of 1000 m in one, with about 200 m shown as estimated. Fixture numbers unchanged.
