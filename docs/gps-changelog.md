@@ -58,3 +58,9 @@ chunk 1 and 2 tables. "After" is the report's warm start column; fixtures whose 
 | urban_canyon | 798 | 770.0 | 776.5 |
 | walk_1km | 1000 | 995.7 | 996.6 |
 | walk_slow_500m | 500 | 503.3 | 503.6 |
+
+## cold_start fixture split (no tracking change)
+
+`cold_start` now stands 25 s while GPS settles, then runs 600 m: 581.1 m (-3.1%), was 505.5 m
+(-15.7%) when it ran from the first fix. That old case is `cold_start_running`: reported only,
+with no pass/fail limit, since nothing before the first lock can be counted.

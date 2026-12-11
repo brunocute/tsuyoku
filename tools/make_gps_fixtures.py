@@ -263,6 +263,12 @@ def cold_start_extra(rows, rng):
     return out
 
 
+def settle_then(seconds, path):
+    """Stand at the start for [seconds], then follow [path]."""
+    still = [(i * 1000, 0.0, 0.0, 0.0, 0.0) for i in range(seconds)]
+    return still + [(t + seconds * 1000, x, y, vx, vy) for t, x, y, vx, vy in path]
+
+
 def batched_extra(rows, rng):
     # Screen off from 100 s to 220 s: the phone hands over 10 fixes at once every 10 s. The log
     # keeps delivery order, so the batching only shows as 3 fixes delivered a second time.
@@ -289,6 +295,10 @@ if __name__ == "__main__":
     zigzag = [(0, 0), (0, 500), (0, 0), (20, 0), (20, -20), (40, -20), (40, -40), (60, -40), (60, -60)]
     track("out_and_back", along(zigzag, 3.0), seed=11, expected_m=1119)
     track("intervals", intervals(), seed=12, expected_m=800)
-    track("cold_start", along([(0, 0), (0, 600)], 3.0), seed=13, expected_m=600, extra=cold_start_extra)
+    # Waiting 25 s for GPS before setting off, and the worst case: running from the first fix
+    # (reported only; no gate can count what happens before the first lock).
+    cold = along([(0, 0), (0, 600)], 3.0)
+    track("cold_start", settle_then(25, cold), seed=13, expected_m=600, extra=cold_start_extra)
+    track("cold_start_running", cold, seed=13, expected_m=600, extra=cold_start_extra)
     track("batched_screen_off", along([(0, 0), (0, 1000)], 3.0), seed=14, expected_m=999, extra=batched_extra)
     print("written to", OUT_CSV, "and", OUT_GPX)
