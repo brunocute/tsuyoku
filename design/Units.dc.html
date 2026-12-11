@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Water slider</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0}
+button{transition:transform .3s cubic-bezier(.45,0,.55,1),background .3s,color .3s}button:active{transform:scale(.96)}
+@keyframes shA{0%,100%{transform:translateX(0)}30%{transform:translateX(-1.5px)}70%{transform:translateX(1.5px)}}
+@keyframes shB{0%,100%{transform:translateX(0)}30%{transform:translateX(1.5px)}70%{transform:translateX(-1.5px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;overflow:hidden;background:linear-gradient(170deg,#2a1fc9 0%,#2f27e0 45%,#4a45f5 100%);color:#fff;font-family:'Space Grotesk',sans-serif">
+<div style="position:absolute;left:24px;top:30px;font-size:30px;font-weight:700">Water goal</div>
+<div style="position:absolute;left:0;right:0;top:250px;text-align:center"><div style="font-size:104px;line-height:116px;font-weight:700">{{ w.text }}</div><div style="font-size:18px;font-weight:700;letter-spacing:3px;color:#d4ff4f">{{ w.unit }} A DAY</div></div>
+<div style="position:absolute;left:20px;right:20px;top:480px;height:120px;animation:{{ w.shake }}">
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between"><sc-for list="{{ w.ticks }}" as="t" hint-placeholder-count="33"><span style="width:5px;height:{{ t.h }};border-radius:3px;background:{{ t.bg }};box-shadow:{{ t.glow }};transition:height .2s cubic-bezier(.45,0,.55,1),background .2s"></span></sc-for></div>
+<input type="range" aria-label="Daily water goal" min="{{ w.min }}" max="{{ w.max }}" step="{{ w.step }}" value="{{ w.value }}" onInput="{{ w.set }}" onChange="{{ w.set }}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;touch-action:none">
+</div>
+<button type="button" style="position:absolute;left:24px;right:24px;bottom:28px;height:58px;border:0;border-radius:29px;background:#d4ff4f;color:#12103a;font:700 16px 'Space Grotesk',sans-serif">Save goal</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { imp:false, ml:2500, n:0 };
+renderVals() {
+const s=this.state, OZ=29.5735;
+const min=s.imp?34:1000, max=s.imp?170:5000, step=s.imp?2:100;
+const val=s.imp?Math.round(s.ml/OZ):s.ml;
+const pos=(val-min)/(max-min)*32;
+const set=e=>{ const v=Number(e.target.value); const ml=s.imp?v*OZ:v; if(Math.abs(ml-this.state.ml)>1) this.setState(p=>({ml,n:p.n+1})); };
+return {
+w:{ value:val, min, max, step, set, unit:s.imp?'FL OZ':'ML', text:s.imp?String(val):val.toLocaleString('en-US'),
+shake:s.n?(s.n%2?'shA':'shB')+' .16s ease-in-out':'none',
+ticks:Array.from({length:33},(_,i)=>{ const d=Math.abs(i-pos); return { h:Math.round(22+86*Math.exp(-d*d/7))+'px', bg:i<=pos+.5?'#d4ff4f':'rgba(255,255,255,.28)', glow:d<.9?'0 0 14px rgba(212,255,79,.9)':'none' }; }) },
+knob:s.imp?'177px':'5px', mFg:s.imp?'#ffffff':'#12103a', iFg:s.imp?'#12103a':'#ffffff',
+metric:()=>this.setState({imp:false}), imperial:()=>this.setState({imp:true})
+};
+}
+}
+</script>
+</body>
+</html>

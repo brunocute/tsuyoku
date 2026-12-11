@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skill ladders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap">
+<style>body{margin:0}a{color:#D4FF4F;text-decoration:none}a:hover{color:#D4FF4F}button,a{transition:transform .2s}button:active,a:active{transform:scale(.96)}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000000;color:#F5F5F6;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative">
+<header style="flex:none;height:60px;padding:6px 8px 0;display:flex;align-items:center;gap:4px;background:#141517"><div style="width:44px;display:flex;justify-content:center"><a href="Coach.dc.html" aria-label="Back" style="width:44px;height:44px;border:0;padding:0;background:transparent;color:#F5F5F6;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a></div><h1 style="flex:1;margin:0;text-align:center;font-size:18px;font-weight:800">Skill ladders</h1><div style="width:44px;display:flex;justify-content:center"></div></header><div style="flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#141517"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="height:46px;border:0;background:transparent;font:600 13px Inter,system-ui,sans-serif;color:{{ t.color }};border-bottom:3px solid {{ t.line }}">{{ t.name }}</button></sc-for></div><div style="flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:8px;padding-top:1px"><section style="flex:none;background:#141517;padding:4px 16px;display:flex;flex-direction:column;gap:0px;"><sc-for list="{{ steps }}" as="p" hint-placeholder-count="6"><div style="display:flex;gap:14px;padding:12px 0;border-top:1px solid #2A2B2F"><span style="{{ p.dot }}">{{ p.n }}</span><span style="flex:1"><span style="display:block;font-size:15px;font-weight:800">{{ p.t }}</span><span style="display:block;font-size:12px;color:#A0A2A8;padding-top:2px">{{ p.pass }}</span></span><span style="font-size:12px;font-weight:600;color:{{ p.tc }}">{{ p.tag }}</span></div></sc-for></section><section style="flex:none;background:#141517;padding:14px 16px;display:flex;flex-direction:column;gap:10px;"><div style="font-size:12px;color:#A0A2A8;line-height:1.45">Move up after hitting the target on 2 different days with clean form. Struggle twice and you drop a step. That is normal.</div></section></div><section style="flex:none;background:#141517;padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px;"><a href="Session.dc.html" style="height:52px;flex:none;box-sizing:border-box;border-radius:26px;font:800 16px Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;background:#D4FF4F;color:#000000;border:0"><span>Do this step now</span></a></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { k: 0 };
+  renderVals() { const D=[['Pull-up',1,[['Dead hang','Pass: 3 × 20 s'],['Scapular pulls','Pass: 3 × 8'],['Assisted pull-ups','Band or feet on a chair · 3 × 8'],['Slow negatives','3 × 4, about 4 s down'],['First pull-up','1 clean rep'],['Sets of pull-ups','3 × 5']]],
+      ['Push-up',2,[['Wall push-ups','Pass: 3 × 15'],['Incline push-ups','Sturdy table · 3 × 12'],['Knee push-ups','3 × 12'],['Push-ups','3 × 8'],['More push-ups','3 × 15'],['Harder push-ups','Diamond or decline · 3 × 8']]],
+      ['Dip',0,[['Support hold, feet down','3 × 20 s'],['Bench dips, knees bent','3 × 12'],['Support hold on bars','3 × 20 s'],['Slow negatives','3 × 4'],['First dip','1 clean rep'],['Sets of dips','3 × 5']]],
+      ['Muscle-up',-1,[['Unlock first','8 pull-ups and 8 dips'],['High pull-ups','Chest to bar · 3 × 4'],['Low-bar transition','Feet helping · 3 × 5'],['Band muscle-up','3 × 3'],['Slow negative','3 × 2, with someone around'],['First muscle-up','1 clean rep']]]];
+    const s=this.state, d=D[s.k];
+    const dot="width:30px;height:30px;flex:none;box-sizing:border-box;border-radius:15px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;";
+    return { tabs:D.map((x,i)=>({name:x[0],on:i===s.k,color:i===s.k?'#F5F5F6':'#A0A2A8',line:i===s.k?'#D4FF4F':'transparent',pick:()=>this.setState({k:i})})),
+      steps:d[2].map((p,i)=>{const done=i<d[1], now=i===d[1]; return { n:done?'✓':i+1, t:p[0], pass:p[1], tag:done?'Done':now?'You are here':(d[1]<0?'Locked':''), tc:now?'#D4FF4F':'#A0A2A8', dot:dot+(done?'background:#D4FF4F;color:#000':now?'border:2px solid #D4FF4F;color:#F5F5F6':'border:2px solid #4A4C52;color:#A0A2A8') };}) }; }
+}
+</script>
+</body>
+</html>

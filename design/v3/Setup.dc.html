@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coach setup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap">
+<style>body{margin:0}a{color:#D4FF4F;text-decoration:none}a:hover{color:#D4FF4F}button,a{transition:transform .2s}button:active,a:active{transform:scale(.96)}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#000000;color:#F5F5F6;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative">
+<header style="flex:none;height:60px;padding:6px 8px 0;display:flex;align-items:center;gap:4px;background:#141517"><div style="width:44px;display:flex;justify-content:center"><a href="Coach.dc.html" aria-label="Close" style="width:44px;height:44px;border:0;padding:0;background:transparent;color:#F5F5F6;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a></div><h1 style="flex:1;margin:0;text-align:center;font-size:18px;font-weight:800">Set up coach</h1><div style="width:44px;display:flex;justify-content:center"></div></header><div style="flex:none;background:#141517;padding:0 16px 12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px"><sc-for list="{{ bars }}" as="b" hint-placeholder-count="5"><span style="height:4px;border-radius:2px;background:{{ b.c }}"></span></sc-for></div><div style="flex:1;min-height:0;padding:26px 16px 0;display:flex;flex-direction:column;gap:10px"><h2 style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.5px;line-height:1.2">{{ q }}</h2><div style="font-size:13px;color:#A0A2A8;line-height:1.45;padding-bottom:6px">{{ why }}</div><sc-if value="{{ isGoal }}" hint-placeholder-val="{{ true }}"><label for="goal" style="font-size:12px;font-weight:600;color:#A0A2A8">Your goal, in your words</label><textarea id="goal" value="{{ text }}" onChange="{{ type }}" rows="3" placeholder="e.g. I want to do my first pull-up by March" style="box-sizing:border-box;width:100%;resize:none;border-radius:14px;border:1.5px solid #4A4C52;background:#141517;color:#F5F5F6;padding:14px;font:500 16px/1.45 Inter,system-ui,sans-serif"></textarea><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ ideas }}" as="d" hint-placeholder-count="3"><button onClick="{{ d.pick }}" style="min-height:44px;border-radius:22px;border:1px solid #2A2B2F;background:#141517;color:#F5F5F6;padding:0 14px;font:600 13px Inter,system-ui,sans-serif">{{ d.t }}</button></sc-for></div><sc-if value="{{ read }}" hint-placeholder-val="{{ true }}"><div role="status" style="background:#141517;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:600;color:#A0A2A8">COACH UNDERSTOOD</div><div style="font-size:18px;font-weight:800">{{ understood }}</div><div style="font-size:13px;line-height:1.5">{{ plan }}</div><div style="font-size:12px;color:#A0A2A8">Wrong? Edit your words above.</div></div></sc-if></sc-if><sc-if value="{{ isPick }}" hint-placeholder-val="{{ false }}"><sc-for list="{{ opts }}" as="o" hint-placeholder-count="4"><button onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}"><span>{{ o.t }}</span><span>{{ o.mark }}</span></button></sc-for></sc-if></div><section style="flex:none;background:#141517;padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px;"><button onClick="{{ next }}" style="height:52px;border:0;border-radius:26px;background:#D4FF4F;color:#000;font:800 16px Inter,system-ui,sans-serif">{{ cta }}</button><button onClick="{{ back }}" style="height:44px;border:0;background:transparent;color:#A0A2A8;font:600 14px Inter,system-ui,sans-serif">Back</button></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { i: 0, sel: {}, text: 'I want to do my first pull-up by March' };
+  renderVals() { const Q=[['What do you want to do?','Type it like you would tell a friend. The AI reads it on your phone.',[],false],
+      ['What can you use?','The coach never plans something you cannot do.',['Pull-up bar','Resistance band','Dip bars or two sturdy surfaces','Just the floor'],true],
+      ['When are you busy?','School, tuition, anything fixed. Add exact times next.',['School','Tuition or classes','Sport practice','Nothing fixed'],true],
+      ['How long can a session be?','Short and regular beats long and rare.',['10 minutes','20 minutes','30 minutes'],false],
+      ['Anything the coach should know?','If something hurts or a doctor has limited exercise, check with them first.',['All good','Something hurts right now','A doctor has told me to limit exercise'],false]];
+    const s=this.state, q=Q[s.i], cur=s.sel[s.i]||[0];
+    const base="min-height:56px;border-radius:14px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;font:600 15px Inter,system-ui,sans-serif;color:#F5F5F6;background:#141517;";
+    const t=s.text.toLowerCase();
+    const G=[[/pull|chin/,'First pull-up','Starts at dead hangs and works up the pull-up ladder.'],[/muscle/,'Muscle-up','Pull-ups and dips come first, then the transition.'],[/dip/,'First dip','Support holds, bench dips, then slow negatives.'],[/push/,'More push-ups','Starts at the push-up step you can do now.'],[/run|5 ?k/,'Run 5 km','Walk and run intervals that slowly get longer.'],[/plank|core|abs/,'Stronger core','Planks first, then harder holds.'],[/squat|leg/,'Stronger legs','Squat steps, then split squats.']];
+    const hit=G.filter(g=>g[0].test(t)), weight=/weight|fat|kg|slim|diet/.test(t);
+    const understood=hit.length?hit.map(g=>g[1]).join(' + '):(weight?'Get fitter':'General strength');
+    const plan=hit.length?hit.map(g=>g[2]).join(' ')+' A date is a hope, not a promise.':(weight?'The coach does not set weight or diet targets. It can build strength and running instead.':'A balanced week of strength and walking or running.');
+    const ideas=['First pull-up','20 push-ups','Run 5 km','Muscle-up'].map(x=>({t:x,pick:()=>this.setState({text:'I want: '+x})}));
+    return { isGoal:s.i===0, isPick:s.i>0, text:s.text, type:(e)=>this.setState({text:e.target.value}), read:s.text.trim().length>2, understood, plan, ideas, q:q[0], why:q[1], cta: s.i===4?'Build my week':'Next', bars:Q.map((x,i)=>({c:i<=s.i?'#D4FF4F':'#2A2B2F'})),
+      opts:q[2].map((t,k)=>{const on=cur.includes(k); return { t, on, mark:on?'✓':'', style: base+(on?'border:2px solid #D4FF4F':'border:2px solid #141517'), pick:()=>{const n=q[3]?(on?cur.filter(x=>x!==k):cur.concat(k)):[k]; this.setState({sel:Object.assign({},s.sel,{[s.i]:n})});} };}),
+      next:()=>this.setState({i:Math.min(s.i+1,4)}), back:()=>this.setState({i:Math.max(s.i-1,0)}) }; }
+}
+</script>
+</body>
+</html>

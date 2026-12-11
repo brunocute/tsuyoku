@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Learn</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0}
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.03,.96)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes swingL{0%,100%{transform:rotate(14deg)}50%{transform:rotate(-14deg)}}
+@keyframes swingR{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
+@keyframes tail{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg)}}
+@keyframes sway{0%,100%{transform:rotate(7deg)}50%{transform:rotate(-7deg)}}
+@keyframes peek{0%,100%{transform:translateX(0) rotate(-24deg)}45%{transform:translateX(-12px) rotate(-30deg)}}
+@keyframes zz{0%{opacity:0;transform:translate(0,0) scale(.6)}30%{opacity:1}100%{opacity:0;transform:translate(22px,-40px) scale(1.2)}}
+@keyframes landA{0%{opacity:0;transform:translateY(-46px) scale(.9,1.12)}55%{opacity:1;transform:translateY(0) scale(1.16,.84)}75%{transform:translateY(-8px) scale(.97,1.04)}100%{opacity:1;transform:translateY(0) scale(1,1)}}
+@keyframes landB{0%{opacity:0;transform:translateY(-46px) scale(.9,1.12)}55%{opacity:1;transform:translateY(0) scale(1.16,.84)}75%{transform:translateY(-8px) scale(.97,1.04)}100%{opacity:1;transform:translateY(0) scale(1,1)}}
+@keyframes jump{0%{transform:translateY(0) scale(1.15,.82)}35%{transform:translateY(-34px) scale(.94,1.08)}70%{transform:translateY(0) scale(1.1,.9)}100%{transform:translateY(0) scale(1,1)}}
+@keyframes tilt{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}60%,80%{transform:rotate(9deg)}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.breathe{animation:breathe 2.8s ease-in-out infinite}.blink{animation:blink 4.2s infinite}
+.legL{animation:swingL 1.9s ease-in-out infinite}.legR{animation:swingR 1.9s ease-in-out infinite}.tail{animation:tail 1.6s ease-in-out infinite}
+button{transition:transform .3s cubic-bezier(.34,1.8,.64,1),background-color .25s;font-family:inherit}button:active{transform:scale(.95)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;overflow:hidden;background:linear-gradient(170deg,#2a1fc9 0%,#2f27e0 45%,#4a45f5 100%);color:#fff;font-family:'Space Grotesk',sans-serif"><div style="position:absolute;left:24px;right:24px;top:40px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:22px;font-weight:700">Quiz</span><span style="font-size:14px;color:#d5d6ff">{{ topic }}</span></div><div style="position:absolute;left:24px;right:24px;top:88px;display:flex;gap:6px"><sc-for list="{{ bars }}" as="b" hint-placeholder-count="3"><span style="flex:1;height:8px;border-radius:4px;background:{{ b.c }};transition:background .4s"></span></sc-for></div><sc-if value="{{ asking }}" hint-placeholder-val="{{ true }}"><div><div style="position:absolute;left:20px;right:20px;top:208px;height:160px;box-sizing:border-box;padding:24px;border-radius:28px;background:#fff;color:#12103a;display:flex;align-items:center;font-size:24px;font-weight:700;line-height:30px">{{ question }}</div><div style="position:absolute;left:20px;right:20px;top:396px;display:flex;flex-direction:column;gap:10px"><sc-for list="{{ options }}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{ o.pick }}" style="min-height:62px;padding:12px 20px;text-align:left;border-radius:20px;border:1px solid rgba(255,255,255,.22);background:{{ o.bg }};color:{{ o.fg }};font-size:16px;font-weight:700">{{ o.text }}</button></sc-for></div><sc-if value="{{ answered }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:20px;right:20px;bottom:24px;animation:rise .35s ease-out both;display:flex;flex-direction:column;gap:12px"><div style="font-size:15px;line-height:21px"><b>{{ verdict }}</b><br>{{ why }}</div><button type="button" onClick="{{ next }}" style="height:56px;border:0;border-radius:20px;background:#d4ff4f;color:#12103a;font-size:16px;font-weight:700">{{ nextText }}</button></div></sc-if></div></sc-if><sc-if value="{{ done }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:20px;right:20px;top:200px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center"><div style="width:120px;height:120px;border-radius:60px;background:#d4ff4f;color:#12103a;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:700">&#10003;</div><div style="font-size:30px;font-weight:700">Lesson done</div><div style="font-size:15px;color:#d5d6ff">{{ score }}</div><button type="button" onClick="{{ again }}" style="margin-top:24px;width:100%;height:56px;border:0;border-radius:20px;background:#d4ff4f;color:#12103a;font-size:16px;font-weight:700">Play again</button></div></sc-if></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { q:0, pick:null, n:0, first:0, missed:false };
+renderVals() {
+const s=this.state;
+const Q=[
+['Squats','Which way should your knees point in a squat?',['The same way as your toes','Inward, toward each other','It makes no difference'],0,'Knees follow toes, so they bend in a comfortable line.'],
+['Plank','What does a good plank look like?',['Hips high in the air','A straight line from shoulders to heels','Lower back sagging'],1,'A straight line makes your middle do the work.'],
+['Safety','You feel a sharp pain mid set. What now?',['Push through it','Go faster and finish','Stop and rest'],2,'Sharp pain means stop. If it stays, tell an adult or see a doctor.']];
+const end=s.q>=Q.length, cur=Q[Math.min(s.q,2)], right=s.pick===cur[3], answered=s.pick!==null;
+const options=cur[2].map((text,i)=>{const mine=s.pick===i;return {text,
+bg:mine?(right?'#d4ff4f':'#ff8a7a'):'rgba(255,255,255,.12)', fg:mine?'#12103a':'#ffffff',
+pick:()=>{ if(right) return; this.setState({pick:i,n:s.n+1,missed:s.missed||i!==cur[3],first:s.first+(!s.missed&&i===cur[3]?1:0)}); }};});
+return { asking:!end, done:end, topic:cur[0], question:cur[1], options, answered, verdict:right?'Nice one!':'Not quite, try again.', why:right?cur[4]:'No points lost.',
+nextText:right?(s.q===2?'Finish':'Next'):'Try again',
+next:()=>{ if(right) this.setState({q:s.q+1,pick:null,missed:false}); else this.setState({pick:null}); },
+mood:!answered?'none':(right?'jump .7s ease-in-out':'tilt .9s ease-in-out'),
+bars:[0,1,2].map(i=>({c:i<s.q||(i===s.q&&right)?'#d4ff4f':'rgba(255,255,255,.2)'})),
+score:s.first+' of 3 right first try', again:()=>this.setState({q:0,pick:null,first:0,missed:false}) };
+}
+}
+</script>
+</body>
+</html>

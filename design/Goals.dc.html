@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Goals</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.12)}}
+@keyframes calm{0%,100%{transform:scale(1,1)}50%{transform:scale(1.012,.988)}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+.blink{animation:blink 5s infinite}.calm{animation:calm 4s ease-in-out infinite}
+button{transition:transform .3s cubic-bezier(.34,1.8,.64,1),background-color .25s;font-family:inherit}button:active{transform:scale(.95)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;overflow:hidden;background:linear-gradient(170deg,#2a1fc9 0%,#2f27e0 45%,#4a45f5 100%);color:#fff;font-family:'Space Grotesk',sans-serif"><div style="position:absolute;left:24px;right:24px;top:36px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:30px;font-weight:700">Goals</span><span style="display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:18px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);font-size:12px;font-weight:700"><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="2"></rect><path d="M3 6V4a3 3 0 0 1 6 0v2"></path></svg>Stays on your phone</span></div><div style="position:absolute;left:20px;right:20px;top:98px;display:flex;flex-direction:column;gap:10px"><sc-for list="{{ goals }}" as="g" hint-placeholder-count="3"><button type="button" onClick="{{ g.edit }}" style="text-align:left;border-radius:24px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;padding:14px 18px;display:flex;flex-direction:column;gap:9px"><span style="display:flex;justify-content:space-between;align-items:baseline;width:100%"><span style="font-size:17px;font-weight:700">{{ g.name }}</span><span style="font-size:14px;color:#d5d6ff">{{ g.line }}</span></span><span style="display:block;width:100%;height:10px;border-radius:5px;background:rgba(255,255,255,.18)"><span style="display:block;height:10px;border-radius:5px;background:#d4ff4f;width:{{ g.pct }};transition:width .5s"></span></span></button></sc-for><div style="border-radius:26px;background:#fff;color:#12103a;padding:18px;display:flex;flex-direction:column;gap:6px;margin-top:6px"><span style="font-size:12px;font-weight:700;letter-spacing:2px">NEXT STEP</span><span style="font-size:24px;font-weight:700">{{ nextStep }}</span><span style="font-size:13px">{{ because }}</span><button type="button" style="margin-top:8px;height:50px;border:0;border-radius:18px;background:#d4ff4f;color:#12103a;font-size:15px;font-weight:700">Start workout</button></div><div style="font-size:13px;font-weight:700;color:#d5d6ff;padding-top:6px">Need help?</div><sc-for list="{{ helps }}" as="h" hint-placeholder-count="3"><button type="button" onClick="{{ h.open }}" style="text-align:left;border-radius:18px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;padding:13px 16px;font-size:14px;line-height:19px"><b>{{ h.q }}</b><sc-if value="{{ h.on }}" hint-placeholder-val="{{ false }}"><span style="display:block;padding-top:6px;color:#d5d6ff">{{ h.a }}</span></sc-if></button></sc-for></div><div style="position:absolute;left:14px;right:14px;bottom:20px;height:62px;border-radius:31px;background:#12103a;display:flex;align-items:center;justify-content:space-around;font-size:12px;font-weight:700"><span style="padding:12px 13px;border-radius:22px">Home</span><span style="padding:12px 13px;border-radius:22px">Workout</span><span style="padding:12px 13px;border-radius:22px">Steps</span><span style="padding:12px 13px;border-radius:22px">Water</span><span style="background:#d4ff4f;color:#12103a;padding:12px 13px;border-radius:22px">Goals</span></div><sc-if value="{{ editing }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;background:rgba(10,8,40,.6)"><div style="position:absolute;left:0;right:0;bottom:0;border-radius:36px 36px 0 0;background:#2f27e0;padding:26px 22px 28px;display:flex;flex-direction:column;gap:14px;animation:rise .35s ease-out both"><div style="font-size:24px;font-weight:700">{{ eName }}</div><sc-for list="{{ rows }}" as="r" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:10px;padding:12px 12px 12px 18px;border-radius:20px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18)"><span style="flex:1;font-size:14px;font-weight:700">{{ r.label }}</span><button type="button" onClick="{{ r.down }}" aria-label="Less" style="width:44px;height:44px;border:0;border-radius:14px;background:#d4ff4f;color:#12103a;font-size:22px;font-weight:700">&#8722;</button><span style="width:52px;text-align:center;font-size:22px;font-weight:700">{{ r.val }}</span><button type="button" onClick="{{ r.up }}" aria-label="More" style="width:44px;height:44px;border:0;border-radius:14px;background:#d4ff4f;color:#12103a;font-size:22px;font-weight:700">+</button></div></sc-for><div style="font-size:13px;color:#d5d6ff">Count only reps with good form. No need to push to your limit.</div><button type="button" onClick="{{ save }}" style="height:54px;border:0;border-radius:20px;background:#fff;color:#12103a;font-size:16px;font-weight:700">Save</button></div></div></sc-if></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { g:[['Push-ups',8,20,''],['Squats',15,30,''],['Plank',30,60,' s']], edit:null, help:null };
+renderVals() {
+const s=this.state;
+const goals=s.g.map((x,i)=>({name:x[0],line:x[1]+x[3]+' now · goal '+x[2]+x[3],pct:Math.min(100,Math.round(x[1]/x[2]*100))+'%',edit:()=>this.setState({edit:i})}));
+const p=s.g[0], reps=Math.max(1,Math.round(p[1]*.75));
+const helps=[['This is too hard','Try an easier version, like knee push-ups, and fewer reps.'],['I can do more','Tap +2 during a set. Next time starts a bit higher.'],['Something hurts','Stop now. If it stays or feels sharp, tell an adult or see a doctor.']].map(([q,a],i)=>({q,a,on:s.help===i,open:()=>this.setState({help:s.help===i?null:i})}));
+const e=s.edit===null?null:s.g[s.edit];
+const bump=(col,d)=>()=>this.setState(st=>({g:st.g.map((x,i)=>{ if(i!==st.edit) return x; const y=x.slice(); y[col]=Math.max(col===1?0:1,y[col]+d); return y; })}));
+return { goals, helps, nextStep:'3 sets of '+reps+' push-ups', because:'A bit under your '+p[1]+', so every rep stays clean.',
+editing:!!e, eName:e?e[0]:'', rows:e?[{label:'I can do now',val:e[1],down:bump(1,-1),up:bump(1,1)},{label:'My goal',val:e[2],down:bump(2,-1),up:bump(2,1)}]:[], save:()=>this.setState({edit:null}) };
+}
+}
+</script>
+</body>
+</html>

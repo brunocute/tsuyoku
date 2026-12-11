@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trainer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0}
+button{transition:transform .35s cubic-bezier(.34,1.8,.64,1),background .25s}button:active{transform:scale(.95)}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
+@keyframes orb{0%,100%{transform:scale(1);box-shadow:0 0 18px rgba(212,255,79,.45)}50%{transform:scale(1.1);box-shadow:0 0 34px rgba(212,255,79,.8)}}
+.in{animation:rise .5s cubic-bezier(.2,.9,.2,1) both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;overflow:hidden;background:linear-gradient(170deg,#2a1fc9 0%,#2f27e0 45%,#4a45f5 100%);color:#fff;font-family:'Space Grotesk',sans-serif">
+
+<div style="position:absolute;left:24px;right:24px;top:28px;display:flex;justify-content:space-between;align-items:center">
+<div style="font-size:30px;font-weight:700">Trainer</div>
+<span style="padding:9px 15px;border-radius:20px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);font-size:13px;font-weight:700">On your phone</span>
+</div>
+
+<div style="position:absolute;left:24px;right:24px;top:92px;display:flex;gap:16px;align-items:flex-start">
+<span style="flex:none;width:48px;height:48px;border-radius:24px;background:radial-gradient(circle at 35% 30%,#fff,#d4ff4f 45%,#8fc400);animation:orb 3s ease-in-out infinite"></span>
+<div style="flex:1;min-height:84px;padding:14px 16px;border-radius:6px 22px 22px 22px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);font-size:16px;line-height:1.45">{{ message }}</div>
+</div>
+
+<sc-if value="{{ isPlan }}" hint-placeholder-val="{{ true }}">
+<div class="in" style="position:absolute;left:24px;right:24px;top:218px;display:flex;flex-direction:column;gap:10px">
+<div style="font-size:13px;letter-spacing:2px;color:#d5d6ff">TODAY &middot; {{ minutes }} MIN</div>
+<sc-for list="{{ plan }}" as="p" hint-placeholder-count="3"><div style="height:68px;padding:0 20px;border-radius:22px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;justify-content:space-between"><span style="font-size:18px;font-weight:700">{{ p.name }}</span><span style="font-size:22px;font-weight:700;color:#d4ff4f">{{ p.amount }}</span></div></sc-for>
+<div style="font-size:13px;letter-spacing:2px;color:#d5d6ff;margin-top:14px">HOW DO YOU FEEL?</div>
+<div style="display:flex;gap:8px"><sc-for list="{{ feels }}" as="f" hint-placeholder-count="3"><button type="button" onClick="{{ f.pick }}" style="flex:1;height:48px;border-radius:24px;border:1px solid rgba(255,255,255,.25);background:{{ f.bg }};color:{{ f.fg }};font:700 14px 'Space Grotesk',sans-serif">{{ f.label }}</button></sc-for></div>
+<div style="display:flex;gap:8px"><button type="button" onClick="{{ why }}" style="flex:1;height:48px;border-radius:24px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font:700 14px 'Space Grotesk',sans-serif">Why this plan?</button><button type="button" onClick="{{ skip }}" style="flex:1;height:48px;border-radius:24px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font:700 14px 'Space Grotesk',sans-serif">Skip today</button></div>
+</div>
+<button type="button" onClick="{{ start }}" style="position:absolute;left:24px;right:24px;bottom:28px;height:58px;border:0;border-radius:29px;background:#d4ff4f;color:#12103a;font:700 16px 'Space Grotesk',sans-serif">Start session</button>
+</sc-if>
+
+<sc-if value="{{ isSet }}" hint-placeholder-val="{{ false }}">
+<div class="in" style="position:absolute;left:24px;right:24px;top:230px;display:flex;flex-direction:column;align-items:center;gap:14px">
+<div style="font-size:24px;font-weight:700">Push-ups &middot; set 2 of 3</div>
+<div style="width:250px;height:250px;border-radius:125px;border:14px solid #d4ff4f;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,8,60,.35);box-shadow:0 0 30px rgba(212,255,79,.35)"><div style="font-size:92px;line-height:1;font-weight:700">{{ clock }}</div><div style="font-size:15px;letter-spacing:3px;font-weight:700">{{ clockLabel }}</div></div>
+<button type="button" onClick="{{ slow }}" style="margin-top:16px;height:48px;padding:0 22px;border-radius:24px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font:700 14px 'Space Grotesk',sans-serif">Preview: reps slowing down</button>
+<button type="button" onClick="{{ easier }}" style="height:48px;padding:0 22px;border-radius:24px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font:700 14px 'Space Grotesk',sans-serif">Make it easier</button>
+</div>
+<button type="button" onClick="{{ end }}" style="position:absolute;left:24px;right:24px;bottom:28px;height:58px;border:0;border-radius:29px;background:#d4ff4f;color:#12103a;font:700 16px 'Space Grotesk',sans-serif">End session</button>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { view:'plan', feel:1, msg:'' };
+renderVals() {
+const s=this.state;
+const reps=[7,10,12][s.feel];
+const intro=['Easy one today. Fewer reps, clean form.','You hit all your push-ups last time, so I added one rep.','Feeling strong? I nudged it up a little.'][s.feel];
+return {
+isPlan:s.view==='plan', isSet:s.view==='set',
+message:s.msg||intro, minutes:[12,18,22][s.feel],
+plan:[{name:'Push-ups',amount:'3 × '+reps},{name:'Squats',amount:'3 × '+(reps+5)},{name:'Plank',amount:'3 × '+[20,30,40][s.feel]+' s'}],
+feels:['Tired','Normal','Strong'].map((label,i)=>({label,bg:i===s.feel?'#d4ff4f':'rgba(255,255,255,.12)',fg:i===s.feel?'#12103a':'#ffffff',pick:()=>this.setState({feel:i,msg:''})})),
+why:()=>this.setState({msg:'Based on your range check, your last sets and how you feel. Rest days stay rest days.'}),
+skip:()=>this.setState({msg:'Skipped. Your streak stays as it is. See you next session.'}),
+start:()=>this.setState({view:'set',msg:'Rest first. I will count when you are in position.'}),
+slow:()=>this.setState({msg:'Your last reps got slower and shallower. Take 30 more seconds, or end here. Stop if anything hurts.'}),
+easier:()=>this.setState({feel:0,msg:'Done. Switching the next set to knee push-ups.'}),
+end:()=>this.setState({view:'plan',msg:'Nice work. I will use this set for next time.'}),
+clock:'45', clockLabel:'REST'
+};
+}
+}
+</script>
+</body>
+</html>

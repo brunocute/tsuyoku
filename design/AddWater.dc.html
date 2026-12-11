@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add water</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+body{margin:0}
+button{transition:transform .3s cubic-bezier(.45,0,.55,1),background .3s,color .3s}button:active{transform:scale(.96)}
+@keyframes shA{0%,100%{transform:translateX(0)}30%{transform:translateX(-1.5px)}70%{transform:translateX(1.5px)}}
+@keyframes shB{0%,100%{transform:translateX(0)}30%{transform:translateX(1.5px)}70%{transform:translateX(-1.5px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;overflow:hidden;background:linear-gradient(170deg,#2a1fc9 0%,#2f27e0 45%,#4a45f5 100%);color:#fff;font-family:'Space Grotesk',sans-serif">
+<div style="position:absolute;left:24px;top:30px;font-size:30px;font-weight:700">Add water</div>
+<div style="position:absolute;left:18px;right:18px;top:90px;height:56px;border-radius:28px;background:rgba(10,8,60,.35)">
+<div style="position:absolute;top:5px;left:{{ knob }};width:172px;height:46px;border-radius:23px;background:#d4ff4f;transition:left .35s cubic-bezier(.65,0,.35,1)"></div>
+<button type="button" onClick="{{ metric }}" style="position:absolute;left:5px;top:5px;width:172px;height:46px;border:0;background:transparent;color:{{ mFg }};font:700 15px 'Space Grotesk',sans-serif">Millilitres</button>
+<button type="button" onClick="{{ imperial }}" style="position:absolute;right:5px;top:5px;width:172px;height:46px;border:0;background:transparent;color:{{ iFg }};font:700 15px 'Space Grotesk',sans-serif">Fluid ounces</button>
+</div>
+<div style="position:absolute;left:0;right:0;top:230px;text-align:center"><div style="font-size:104px;line-height:116px;font-weight:700">{{ w.text }}</div><div style="font-size:18px;font-weight:700;letter-spacing:3px;color:#d4ff4f">{{ w.unit }}</div></div>
+<div style="position:absolute;left:20px;right:20px;top:480px;height:120px;animation:{{ w.shake }}">
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between"><sc-for list="{{ w.ticks }}" as="t" hint-placeholder-count="33"><span style="width:5px;height:{{ t.h }};border-radius:3px;background:{{ t.bg }};box-shadow:{{ t.glow }};transition:height .2s cubic-bezier(.45,0,.55,1),background .2s"></span></sc-for></div>
+<input type="range" aria-label="Water to add" min="{{ w.min }}" max="{{ w.max }}" step="{{ w.step }}" value="{{ w.value }}" onInput="{{ w.set }}" onChange="{{ w.set }}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;touch-action:none">
+</div>
+<div style="position:absolute;left:24px;right:24px;top:636px"><div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:10px"><span style="color:#d5d6ff">TODAY</span><span>{{ today }}</span></div><div style="height:14px;border-radius:7px;background:rgba(10,8,60,.35);overflow:hidden"><div style="height:100%;width:{{ fill }};border-radius:7px;background:#d4ff4f;transition:width .6s cubic-bezier(.45,0,.55,1)"></div></div></div>
+<button type="button" onClick="{{ add }}" style="position:absolute;left:24px;right:24px;bottom:28px;height:58px;border:0;border-radius:29px;background:#d4ff4f;color:#12103a;font:700 16px 'Space Grotesk',sans-serif">{{ addLabel }}</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { imp:false, ml:250, n:0, total:1000 };
+renderVals() {
+const s=this.state, OZ=29.5735;
+const min=s.imp?2:50, max=s.imp?34:1000, step=s.imp?1:50;
+const val=s.imp?Math.round(s.ml/OZ):s.ml;
+const pos=(val-min)/(max-min)*32;
+const set=e=>{ const v=Number(e.target.value); const ml=s.imp?v*OZ:v; if(Math.abs(ml-this.state.ml)>1) this.setState(p=>({ml,n:p.n+1})); };
+const fmt=ml=>s.imp?Math.round(ml/OZ)+' fl oz':Math.round(ml).toLocaleString('en-US')+' ml';
+return {
+today:fmt(s.total)+' of '+fmt(2500), fill:Math.min(100,s.total/25)+'%', addLabel:'Add '+fmt(s.ml), add:()=>this.setState(p=>({total:p.total+p.ml})),
+w:{ value:val, min, max, step, set, unit:s.imp?'FL OZ':'ML', text:s.imp?String(val):val.toLocaleString('en-US'),
+shake:s.n?(s.n%2?'shA':'shB')+' .16s ease-in-out':'none',
+ticks:Array.from({length:33},(_,i)=>{ const d=Math.abs(i-pos); return { h:Math.round(22+86*Math.exp(-d*d/7))+'px', bg:i<=pos+.5?'#d4ff4f':'rgba(255,255,255,.28)', glow:d<.9?'0 0 14px rgba(212,255,79,.9)':'none' }; }) },
+knob:s.imp?'177px':'5px', mFg:s.imp?'#ffffff':'#12103a', iFg:s.imp?'#12103a':'#ffffff',
+metric:()=>this.setState({imp:false}), imperial:()=>this.setState({imp:true})
+};
+}
+}
+</script>
+</body>
+</html>
