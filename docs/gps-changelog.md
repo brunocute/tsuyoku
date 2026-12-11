@@ -184,3 +184,11 @@ tracks, mean error in metres:
 | tree_cover | 1.15 → 0.11 |
 
 Replay distances: unchanged. The privacy policy now lists the tile download.
+
+## Paths across gaps
+
+A signal gap is drawn (dashed) along the ways joining its two ends when that length fits what was
+counted: about the step estimate if there is one, otherwise no more than 1.5× the straight line,
+and never faster than your top speed. If not, it stays a straight line. The counted distance isn't
+changed. Both corner fixtures are drawn round their corner when the streets are known; replay
+numbers unchanged.

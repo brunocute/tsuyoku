@@ -87,6 +87,32 @@ class RouteMatcherTest {
         assertTrue("still across the grass", closest(snapped, 140.0, 60.0) < 2.5)
     }
 
+    /** The gap_corner fixtures lose the signal round a corner of these streets. */
+    private fun saved(name: String): List<List<RunPoint>> {
+        val fixes = GpsLog.parse(java.io.File("src/test/resources/gps/$name.csv").readText())
+        val live = GpsLog.replay(fixes)
+        return RouteSmoother.smooth(fixes, live.activeSpans, live.distanceM)!!
+    }
+
+    @Test
+    fun aGapIsDrawnAlongTheStreetsThatJoinItsEnds() {
+        for ((name, corner) in listOf("gap_corner" to 300.0, "gap_corner_steps" to 400.0)) {
+            val snapped = RouteMatcher.snap(saved(name), streets(listOf(0.0 to 0.0, 0.0 to corner, 300.0 to corner)))!!
+            val dashed = estimatedLines(snapped)
+            assertTrue("$name goes round the corner", dashed.size >= 2 && closest(dashed, 0.0, corner) < 2.0)
+            assertTrue("$name: one run, no jumps", snapped.size == 1)
+        }
+    }
+
+    @Test
+    fun withNoWayBetweenOrOnlyALongOneTheGapStaysStraight() {
+        val line = saved("gap_corner")
+        val apart = streets(listOf(0.0 to 0.0, 0.0 to 220.0), listOf(85.0 to 300.0, 300.0 to 300.0))
+        assertTrue(estimatedLines(RouteMatcher.snap(line, apart)!!).size == 1)
+        val roundabout = streets(listOf(0.0 to 0.0, 0.0 to 600.0, 300.0 to 600.0, 300.0 to 300.0, 0.0 + 85.0 to 300.0))
+        assertTrue(estimatedLines(RouteMatcher.snap(line, roundabout)!!).size == 1)
+    }
+
     @Test
     fun nowhereNearAStreetNothingChanges() {
         val g = streets(listOf(500.0 to 0.0, 500.0 to 400.0))

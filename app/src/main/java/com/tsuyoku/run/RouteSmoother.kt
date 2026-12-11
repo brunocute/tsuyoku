@@ -30,7 +30,7 @@ object RouteSmoother {
         val again = RunTracker(smoother).also { it.maxGapSpeedMps = maxGapSpeedMps }
         replay(fixes, active, again)
         // Each side of a gap is smoothed on its own; the estimated ones are joined up afterwards.
-        val joins = again.segments.flatten().filter { it.gap }.mapTo(HashSet()) { it.tMs }
+        val joins = again.segments.flatten().filter { it.gap }.associateBy { it.tMs }
 
         val chains = ArrayList<MutableList<GpsSmoother.Step>>()
         for (s in steps) {
@@ -47,7 +47,7 @@ object RouteSmoother {
         val segments = ArrayList<List<RunPoint>>()
         for (piece in pieces) {
             if (segments.isEmpty() || piece.first().tMs !in joins) segments += piece
-            else segments[segments.lastIndex] = segments.last() + piece.first().copy(gap = true) + piece.drop(1)
+            else segments[segments.lastIndex] = segments.last() + piece.first().copy(gap = true, gapM = joins.getValue(piece.first().tMs).gapM) + piece.drop(1)
         }
         // A line far shorter or longer than what was measured means something went wrong.
         val off = abs(GhostRace.routeLength(solidLines(segments)) - (liveDistanceM - again.estimatedM))

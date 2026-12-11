@@ -349,7 +349,7 @@ class RunService : Service(), LocationListener {
                 runCatching {
                     val placed = tiles.load(Tiles.along(line)) ?: return@runCatching null
                     val first = line.first { it.isNotEmpty() }.first()
-                    RouteMatcher.snap(line, PathGraph.build(placed, first.lat, first.lon))
+                    RouteMatcher.snap(line, PathGraph.build(placed, first.lat, first.lon), RunTracker.gapSpeedFor(run.kind))
                 }.getOrNull()
             }
             if (snapped != null) change { it.copy(snapped = snapped) }

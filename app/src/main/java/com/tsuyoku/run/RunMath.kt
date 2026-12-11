@@ -49,6 +49,8 @@ data class RunPoint(
     val tMs: Long,
     /** The line from the previous point to this one is an estimate across a signal gap. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val gap: Boolean = false,
+    /** Metres counted for the gap this point ends (on the point the signal came back at). */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val gapM: Double = 0.0,
 )
 
 /** The recorded stretches of a route, for drawing solid. */
@@ -309,11 +311,11 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         val seg = _segments.last()
         val plausible = seg.isNotEmpty() && (gap.movingBefore || gap.movingAfter) && gap.dtMs <= MAX_GAP_MS &&
             gap.straightM <= maxGapSpeedMps * gap.dtMs / 1000.0
-        val point = RunPoint(r.lat, r.lon, fix.wallTimeMs, gap = plausible)
         val walked = fix.steps?.let { now -> lastSteps?.let { now - it } }?.takeIf { it >= 0 }
         lastSteps = fix.steps
+        val metres = if (plausible) gapMetres(gap, walked) else 0.0
+        val point = RunPoint(r.lat, r.lon, fix.wallTimeMs, gap = plausible, gapM = metres)
         if (plausible) {
-            val metres = gapMetres(gap, walked)
             seg += point
             distanceM += metres
             estimatedM += metres

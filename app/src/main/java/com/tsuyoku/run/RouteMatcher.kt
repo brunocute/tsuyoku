@@ -8,7 +8,9 @@ import kotlin.math.hypot
  * Lays the saved route onto the roads and paths it followed (hidden Markov map matching, after
  * Newson and Krumm). Each point is on a nearby way or off them all, and consecutive choices must
  * agree on how far you could have gone between them. Where you were off the ways (across grass,
- * a path that isn't mapped) the GPS line stays. Only the drawing changes, never the distance.
+ * a path that isn't mapped) the GPS line stays. A signal gap is drawn along the ways joining its
+ * two ends when that fits what was counted for it; otherwise it stays a straight line. Only the
+ * drawing changes, never the distance.
  */
 object RouteMatcher {
     private const val SPACING_M = 10.0
@@ -29,14 +31,59 @@ object RouteMatcher {
     private class State(val near: PathGraph.Near?, val emission: Double)
 
     /** [segments] with the stretches that follow [graph] moved onto it, or null if none do. */
-    fun snap(segments: List<List<RunPoint>>, graph: PathGraph): List<List<RunPoint>>? {
+    fun snap(segments: List<List<RunPoint>>, graph: PathGraph, maxGapSpeedMps: Double = RunTracker.RUN_GAP_MPS): List<List<RunPoint>>? {
         var changed = false
         val out = segments.map { segment ->
             // A signal gap is an estimate already: match each recorded side of it on its own.
-            val pieces = solidLines(listOf(segment)).map { piece -> match(piece, graph)?.also { changed = true } ?: piece }
-            pieces.flatMapIndexed { i, piece -> if (i == 0) piece else listOf(piece.first().copy(gap = true)) + piece.drop(1) }
+            val joined = ArrayList<RunPoint>()
+            for (original in solidLines(listOf(segment))) {
+                val piece = match(original, graph)?.also { changed = true } ?: original
+                if (joined.isEmpty()) { joined += piece; continue }
+                // The first point of every later piece is where the signal came back.
+                val back = piece.first().copy(gap = true, gapM = original.first().gapM)
+                acrossGap(joined.last(), back, graph, maxGapSpeedMps)?.let { joined += it; changed = true }
+                joined += back
+                joined += piece.drop(1)
+            }
+            joined.toList()
         }
         return out.takeIf { changed }
+    }
+
+    /**
+     * The points of the way from [from] to [to] (both ends of a gap), marked as estimate, or null
+     * if there is no way there that fits. With steps counted the way should be about that long;
+     * with only the straight line, not much longer than it.
+     */
+    private fun acrossGap(from: RunPoint, to: RunPoint, graph: PathGraph, maxSpeedMps: Double): List<RunPoint>? {
+        val (ax, ay) = graph.local(from.lat, from.lon)
+        val (bx, by) = graph.local(to.lat, to.lon)
+        val straight = hypot(bx - ax, by - ay)
+        val seconds = (to.tMs - from.tMs) / 1000.0
+        val fromSteps = to.gapM > straight * 1.05 + 5
+        val most = minOf(maxSpeedMps * seconds + 10, if (fromSteps) to.gapM + maxOf(30.0, 0.25 * to.gapM) else maxOf(1.5 * straight, straight + 30))
+        val least = if (fromSteps) to.gapM - maxOf(30.0, 0.25 * to.gapM) else 0.0
+        var best: Triple<Double, PathGraph.Near, PathGraph.Near>? = null
+        var nodes = IntArray(0)
+        val ends = graph.near(bx, by, RADIUS_M).take(CANDIDATES)
+        for (a in graph.near(ax, ay, RADIUS_M).take(CANDIDATES)) {
+            val ways = Search(graph, a, most)
+            for (b in ends) {
+                val (length, through) = ways.to(b) ?: continue
+                if (length + a.distance + b.distance !in least..most) continue
+                val cost = length + 2 * (a.distance + b.distance)
+                if (best == null || cost < best.first) { best = Triple(cost, a, b); nodes = through }
+            }
+        }
+        val (_, a, b) = best ?: return null
+        val way = listOf(a.x to a.y) + nodes.map { graph.nodeX[it] to graph.nodeY[it] } + (b.x to b.y)
+        val total = way.zipWithNext { p, q -> hypot(q.first - p.first, q.second - p.second) }.sum()
+        var along = 0.0
+        return way.mapIndexed { i, (x, y) ->
+            if (i > 0) along += hypot(x - way[i - 1].first, y - way[i - 1].second)
+            val (lat, lon) = graph.latLon(x, y)
+            RunPoint(lat, lon, from.tMs + ((to.tMs - from.tMs) * (if (total > 0) along / total else 0.0)).toLong(), gap = true)
+        }
     }
 
     /** One recorded stretch, or null if no part of it follows a way. */
