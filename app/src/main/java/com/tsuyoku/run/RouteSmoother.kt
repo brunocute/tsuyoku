@@ -19,25 +19,38 @@ object RouteSmoother {
      * Smoothed segments from [fixes] (the raw log) over the [active] times the run was recording,
      * or null if the result can't be trusted: then keep the live line.
      */
-    fun smooth(fixes: List<GpsFix>, active: List<TimeSpan>, liveDistanceM: Double): List<List<RunPoint>>? = runCatching {
+    fun smooth(
+        fixes: List<GpsFix>,
+        active: List<TimeSpan>,
+        liveDistanceM: Double,
+        maxGapSpeedMps: Double = RunTracker.RUN_GAP_MPS,
+    ): List<List<RunPoint>>? = runCatching {
         val steps = ArrayList<GpsSmoother.Step>()
         val smoother = GpsSmoother(trace = steps)
-        replay(fixes, active, RunTracker(smoother))
+        val again = RunTracker(smoother).also { it.maxGapSpeedMps = maxGapSpeedMps }
+        replay(fixes, active, again)
+        // Each side of a gap is smoothed on its own; the estimated ones are joined up afterwards.
+        val joins = again.segments.flatten().filter { it.gap }.mapTo(HashSet()) { it.tMs }
 
         val chains = ArrayList<MutableList<GpsSmoother.Step>>()
         for (s in steps) {
             if (s.newSegment || chains.isEmpty()) chains.add(ArrayList())
             chains.last().add(s)
         }
-        val segments = chains.map { chain ->
+        val pieces = chains.map { chain ->
             simplify(points(chain)).map { p ->
                 val (lat, lon) = smoother.toLatLon(p.x, p.y)
                 require(lat.isFinite() && lon.isFinite())
                 RunPoint(lat, lon, p.tMs)
             }
         }.filter { it.isNotEmpty() }
+        val segments = ArrayList<List<RunPoint>>()
+        for (piece in pieces) {
+            if (segments.isEmpty() || piece.first().tMs !in joins) segments += piece
+            else segments[segments.lastIndex] = segments.last() + piece.first().copy(gap = true) + piece.drop(1)
+        }
         // A line far shorter or longer than what was measured means something went wrong.
-        val off = abs(GhostRace.routeLength(segments) - liveDistanceM)
+        val off = abs(GhostRace.routeLength(solidLines(segments)) - (liveDistanceM - again.estimatedM))
         segments.takeIf { it.isNotEmpty() && off <= maxOf(50.0, 0.1 * liveDistanceM) }
     }.getOrNull()
 

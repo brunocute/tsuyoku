@@ -278,6 +278,24 @@ def batched_extra(rows, rng):
     return out
 
 
+def cut(from_s, to_s):
+    """No fixes between these times (seconds), as in a tunnel or indoors."""
+    def extra(rows, rng):
+        return [r for r in rows if not from_s < int(r.split(",")[0]) / 1000 < to_s]
+    return extra
+
+
+def stretches(*parts):
+    """1 Hz truth heading north: (seconds, m/s) one after the other."""
+    out, t, y = [(0, 0.0, 0.0, 0.0, parts[0][1])], 0, 0.0
+    for seconds, v in parts:
+        for _ in range(seconds):
+            t += 1000
+            y += v
+            out.append((t, 0.0, y, 0.0, v))
+    return out
+
+
 if __name__ == "__main__":
     track("straight_1km", straight(), seed=1, expected_m=1000)
     track("loop_2laps", loop(), seed=2, expected_m=1005)
@@ -301,4 +319,12 @@ if __name__ == "__main__":
     track("cold_start", settle_then(25, cold), seed=13, expected_m=600, extra=cold_start_extra)
     track("cold_start_running", cold, seed=13, expected_m=600, extra=cold_start_extra)
     track("batched_screen_off", along([(0, 0), (0, 1000)], 3.0), seed=14, expected_m=999, extra=batched_extra)
+    # Gaps: run on (straight, round a corner), ride off in a bus, and a phone that stood still
+    # while the signal was away and came back 60 m off.
+    track("gap_straight", along([(0, 0), (0, 870)], 3.0), seed=15, expected_m=870, extra=cut(100, 190))
+    track("gap_corner", along([(0, 0), (0, 300), (300, 300)], 3.0), seed=16, expected_m=600, extra=cut(70, 130))
+    track("gap_vehicle", stretches((100, 3.0), (120, 10.0), (100, 3.0)), seed=17, expected_m=600, extra=cut(100, 220))
+    still = stretches((67, 3.0), (30, 0.0), (300, 0.0), (30, 0.0), (67, 3.0))
+    still = [(t, x + (60.0 if t > 247_000 else 0.0), y, vx, vy) for t, x, y, vx, vy in still]
+    track("gap_still", still, seed=18, expected_m=402, extra=cut(97, 397))
     print("written to", OUT_CSV, "and", OUT_GPX)

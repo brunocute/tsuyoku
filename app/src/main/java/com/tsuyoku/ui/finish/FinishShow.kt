@@ -165,6 +165,8 @@ internal class RouteShape(segments: List<List<RunPoint>>) {
     val ys: FloatArray
     /** Index where each segment starts (gaps from pauses are not drawn). */
     val breaks: Set<Int>
+    /** Indexes whose line from the previous point is an estimate across a signal gap. */
+    val gaps: Set<Int>
     val cum: FloatArray
     val total: Float
     val aspect: Float
@@ -181,7 +183,9 @@ internal class RouteShape(segments: List<List<RunPoint>>) {
         val starts = HashSet<Int>()
         raw.forEach { seg ->
             starts += kept.size
-            seg.forEachIndexed { i, p -> if (i % step == 0 || i == seg.lastIndex) kept += kept.size to p }
+            seg.forEachIndexed { i, p ->
+                if (i % step == 0 || i == seg.lastIndex || p.gap || seg.getOrNull(i + 1)?.gap == true) kept += kept.size to p
+            }
         }
         val lat0 = all.firstOrNull()?.lat ?: 0.0
         val kx = cos(Math.toRadians(lat0))
@@ -195,6 +199,7 @@ internal class RouteShape(segments: List<List<RunPoint>>) {
         xs = FloatArray(px.size) { ((px[it] - minX) / s) + (1f - w / s) / 2f }
         ys = FloatArray(py.size) { ((py[it] - minY) / s) + (1f - h / s) / 2f }
         breaks = starts
+        gaps = kept.indices.filterTo(HashSet()) { kept[it].second.gap }
         lats = DoubleArray(kept.size) { kept[it].second.lat }
         lons = DoubleArray(kept.size) { kept[it].second.lon }
         cum = FloatArray(xs.size)
@@ -296,6 +301,12 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
                     }
                 }
             }
+            // The smoothed run has the same figure; estimates are never passed off as measured.
+            if (run.estimatedM >= 10) Text(
+                "incl. ${RunMath.formatKm(run.estimatedM)} ${com.tsuyoku.data.Units.distUnit} estimated",
+                style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.graphicsLayer { alpha = seg(clock.floatValue, COUNT_TO, LINE_FROM) },
+            )
             Text(
                 request.line,
                 style = MaterialTheme.typography.titleMedium,
@@ -385,7 +396,12 @@ private fun DrawScope.drawRoute(shape: RouteShape, t: Float, onMap: List<Offset>
             val s = p(i - 1); val e0 = p(i)
             val e = Offset(s.x + (e0.x - s.x) * frac, s.y + (e0.y - s.y) * frac)
             val color = lerp(RouteBlue, RouteGreen, (a0 / shape.total).coerceIn(0f, 1f))
-            drawLine(color.copy(alpha = alphaMul), s, e, strokeWidth = width, cap = StrokeCap.Round)
+            // A signal gap is an estimate: dashed, with no glow.
+            val gap = i in shape.gaps
+            if (!gap || pass == 2) drawLine(
+                color.copy(alpha = alphaMul), s, e, strokeWidth = width, cap = StrokeCap.Round,
+                pathEffect = if (gap) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7f * dp, 9f * dp)) else null,
+            )
             if (pass == 2) { head = e; headColor = color }
         }
     }

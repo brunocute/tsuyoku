@@ -292,10 +292,13 @@ fun RouteSketch(segments: List<List<RunPoint>>, modifier: Modifier = Modifier) {
         val scale = minOf((size.width - pad * 2) / w, (size.height - pad * 2) / h)
         val ox = (size.width - w * scale) / 2; val oy = (size.height - h * scale) / 2
         fun at(p: RunPoint) = Offset((ox + (p.lon - minLon) * k * scale).toFloat(), (oy + (maxLat - p.lat) * scale).toFloat())
-        segments.filter { it.size > 1 }.forEach { seg ->
+        com.tsuyoku.run.solidLines(segments).filter { it.size > 1 }.forEach { seg ->
             val path = Path().apply { moveTo(at(seg[0]).x, at(seg[0]).y); seg.drop(1).forEach { lineTo(at(it).x, at(it).y) } }
             drawPath(path, V3.Lime, style = Stroke(5.dp.toPx() * 0.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+        // Signal gaps, dashed.
+        val dashes = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 6.dp.toPx()))
+        com.tsuyoku.run.estimatedLines(segments).forEach { (a, b) -> drawLine(V3.Lime, at(a), at(b), 2.5.dp.toPx(), StrokeCap.Round, dashes) }
         drawCircle(Color.White, 5.dp.toPx(), at(pts.first()))
         drawCircle(Color.Black, 6.dp.toPx(), at(pts.last()))
         drawCircle(V3.Lime, 4.5.dp.toPx(), at(pts.last()))

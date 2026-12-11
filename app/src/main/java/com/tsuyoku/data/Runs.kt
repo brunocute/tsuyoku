@@ -28,6 +28,8 @@ data class SavedRun(
     val ghostOf: String? = null,
     /** Seconds you beat that ghost by (negative: it was faster); null if you didn't reach its finish. */
     val ghostResultS: Long? = null,
+    /** Part of [distanceM] estimated across signal gaps. */
+    val estimatedM: Double = 0.0,
 )
 
 @Serializable

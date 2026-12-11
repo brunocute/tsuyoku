@@ -75,6 +75,17 @@ class RouteSmootherTest {
     }
 
     @Test
+    fun anEstimatedGapStaysInTheSavedLine() {
+        val fixes = load("gap_straight")
+        val live = GpsLog.replay(fixes)
+        val saved = RouteSmoother.smooth(fixes, live.activeSpans, live.distanceM)!!
+        assertEquals(1, saved.size)
+        val (from, to) = estimatedLines(saved).single()
+        assertEquals(live.estimatedM, RunMath.haversineM(from.lat, from.lon, to.lat, to.lon), 10.0)
+        assertEquals(2, solidLines(saved).size)
+    }
+
+    @Test
     fun keepsTheLiveLineWhenItCannotDoBetter() {
         val fixes = load("straight_1km")
         val live = GpsLog.replay(fixes)

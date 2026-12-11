@@ -81,6 +81,52 @@ class GpsReplayTest {
         assertEquals("no false re-anchor at the exit", 1, t.segments.count { it.size >= 2 })
     }
 
+    private fun gapCase(name: String, metres: Double, estimated: ClosedFloatingPointRange<Double>, segments: Int): RunTracker {
+        val t = GpsLog.replay(load(name))
+        assertNear(metres, t.distanceM, 0.03, name)
+        assertTrue("$name: estimated ${t.estimatedM} m", t.estimatedM in estimated)
+        assertEquals("$name: segments", segments, t.segments.count { it.isNotEmpty() })
+        assertEquals("$name: dashed lines", if (estimated.endInclusive > 0) 1 else 0, estimatedLines(t.segments).size)
+        return t
+    }
+
+    @Test
+    fun aStraightGapIsCountedAsAStraightLine() {
+        gapCase("gap_straight", 870.0, 260.0..300.0, segments = 1)
+        // The same 3 m/s is too fast to have been walked.
+        val walk = RunTracker().also { it.maxGapSpeedMps = RunTracker.WALK_GAP_MPS }
+        val fixes = load("gap_straight")
+        walk.start(fixes.first().timeMs)
+        fixes.forEach { walk.onFix(it) }
+        assertEquals(0.0, walk.estimatedM, 0.0)
+        assertEquals(2, walk.segments.count { it.isNotEmpty() })
+    }
+
+    /** True distance 600 m; the straight line cuts 50 m off the corner. */
+    @Test
+    fun aGapRoundACornerCountsTheStraightLine() { gapCase("gap_corner", 534.0, 115.0..150.0, segments = 1) }
+
+    @Test
+    fun aBusRideAddsNothing() { gapCase("gap_vehicle", 600.0, 0.0..0.0, segments = 2) }
+
+    @Test
+    fun aStillPhoneAddsNothing() { gapCase("gap_still", 402.0, 0.0..0.0, segments = 2) }
+
+    @Test
+    fun aGapWhilePausedAddsNothing() {
+        val fixes = load("gap_straight")
+        val t = RunTracker()
+        t.start(fixes.first().timeMs)
+        fixes.forEach { f ->
+            if (f.timeMs > fixes.first().timeMs + 150_000 && t.state == RunState.RUNNING && t.estimatedM == 0.0 && t.activeSpans.size == 1) {
+                t.pause(f.timeMs); t.resume(f.timeMs)
+            }
+            t.onFix(f)
+        }
+        assertEquals(0.0, t.estimatedM, 0.0)
+        assertNear(600.0, t.distanceM, 0.04, "paused gap")
+    }
+
     /** Walks track the whole distance (slow walking too) and the minute standing at the end adds ~nothing. */
     private fun walkCase(name: String, metres: Double, speed: Double): RunTracker {
         val fixes = load(name)

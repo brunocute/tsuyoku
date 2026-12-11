@@ -52,7 +52,8 @@ import kotlin.math.sin
 const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 const val MAP_ATTRIBUTION = "© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors"
 
-private const val ROUTE_SOURCE = "tsuyoku-route"
+private const val ROUTE_SOURCE = "tsuyoku-route"
+private const val GAP_SOURCE = "tsuyoku-gaps"
 private const val ME_SOURCE = "tsuyoku-me"
 private const val ACCURACY_SOURCE = "tsuyoku-accuracy"
 private const val GHOST_ROUTE_SOURCE = "tsuyoku-ghost-route"
@@ -130,6 +131,7 @@ fun RunMap(
             m.setStyle(Style.Builder().fromUri(MAP_STYLE_URL)) { s ->
                 s.addSource(GeoJsonSource(GHOST_ROUTE_SOURCE))
                 s.addSource(GeoJsonSource(ROUTE_SOURCE))
+                s.addSource(GeoJsonSource(GAP_SOURCE))
                 s.addSource(GeoJsonSource(GHOST_SOURCE))
                 // Under your own line: the ghost's route, faint and dashed.
                 s.addLayer(
@@ -150,6 +152,15 @@ fun RunMap(
                         PropertyFactory.lineWidth(6f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                    )
+                )
+                // Signal gaps: an estimate, so dashed.
+                s.addLayer(
+                    LineLayer("tsuyoku-gap-line", GAP_SOURCE).withProperties(
+                        PropertyFactory.lineColor(TsuyokuColors.Lime.toArgb()),
+                        PropertyFactory.lineWidth(4f),
+                        PropertyFactory.lineDasharray(arrayOf(1f, 2f)),
+                        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                     )
                 )
                 s.addLayer(
@@ -187,11 +198,13 @@ fun RunMap(
     // Route, dot and accuracy circle.
     LaunchedEffect(style, segments, position, accuracyM) {
         val s = style ?: return@LaunchedEffect
-        val lines = segments.filter { it.size >= 2 }.map { seg -> seg.map { Point.fromLngLat(it.lon, it.lat) } }
-        s.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(
-            if (lines.isEmpty()) FeatureCollection.fromFeatures(emptyList())
-            else FeatureCollection.fromFeature(Feature.fromGeometry(MultiLineString.fromLngLats(lines)))
-        )
+        for ((source, route) in listOf(ROUTE_SOURCE to solidLines(segments), GAP_SOURCE to estimatedLines(segments))) {
+            val lines = route.filter { it.size >= 2 }.map { seg -> seg.map { Point.fromLngLat(it.lon, it.lat) } }
+            s.getSourceAs<GeoJsonSource>(source)?.setGeoJson(
+                if (lines.isEmpty()) FeatureCollection.fromFeatures(emptyList())
+                else FeatureCollection.fromFeature(Feature.fromGeometry(MultiLineString.fromLngLats(lines)))
+            )
+        }
         s.getSourceAs<GeoJsonSource>(ME_SOURCE)?.setGeoJson(
             if (position == null || fitRoute) FeatureCollection.fromFeatures(emptyList())
             else FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(position.lon, position.lat)))

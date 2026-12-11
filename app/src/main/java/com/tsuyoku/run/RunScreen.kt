@@ -695,6 +695,10 @@ private fun SavedRunDetail(
         Text(RunMath.formatKm(run.distanceM), style = MaterialTheme.typography.displayLarge.copy(fontSize = 56.sp), color = TsuyokuColors.White)
         Text(" ${com.tsuyoku.data.Units.distUnit}", style = MaterialTheme.typography.headlineSmall, color = TsuyokuColors.White, modifier = Modifier.padding(bottom = 8.dp))
     }
+    if (run.estimatedM >= 10) Text(
+        "incl. ${RunMath.formatKm(run.estimatedM)} ${com.tsuyoku.data.Units.distUnit} estimated across GPS gaps (dashed on the map)",
+        style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.BarIdle,
+    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MiniStat(formatDuration(run.activeDurationMs), "time", Modifier.weight(1f))
         MiniStat(RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)), "average ${com.tsuyoku.data.Units.paceUnit}", Modifier.weight(1f))

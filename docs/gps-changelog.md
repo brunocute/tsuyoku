@@ -126,3 +126,20 @@ moment, so stops survive for the ghost and the 1 km / 5 km records.
 Satellites used and the mean signal of the strongest four now show in the GPS details, go into the
 raw log as two trailing columns (older logs still read), and after 20 s with none the run screen
 says "Go outside for GPS". Replay numbers: unchanged (the fixtures carry no satellite data).
+
+## Gaps while running
+
+No usable fix for more than 5 s: the filter locks again, and the straight line across the gap is
+counted if you were moving on one side of it, it was no faster than walking (2.5 m/s) or running
+(7 m/s), and it lasted at most 15 min. Otherwise nothing is added and a new segment starts.
+Estimated metres are shown on the finish screen and drawn dashed.
+
+| fixture | before | after (estimated) | expected |
+|---|---|---|---|
+| tunnel_gap | 967.5 | 971.5 (189.2) | 980 |
+| gap_straight | new | 875.4 (288.0) | 870 |
+| gap_corner | new | 532.3 (126.7) | 600 (the straight line cuts the corner) |
+| gap_vehicle | new | 587.7 (0) | 600 |
+| gap_still | new | 401.9 (0) | 402 |
+
+Every other fixture: unchanged.

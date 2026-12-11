@@ -127,6 +127,7 @@ object RunFiles {
         endedAtMs = cp.savedAtWallMs,
         activeDurationMs = cp.activeMs,
         distanceM = cp.distanceM,
+        estimatedM = cp.estimatedM,
         segments = cp.segments.filter { it.isNotEmpty() },
         movingMs = cp.movingMs,
         speedBuckets = cp.speedBuckets,
@@ -201,7 +202,7 @@ class RunService : Service(), LocationListener {
             }
             ACTION_SET_KIND -> tracker?.let {
                 val k = intent.getStringExtra(EXTRA_KIND)?.let { k -> com.tsuyoku.data.ActivityKind.entries.firstOrNull { e -> e.name == k } }
-                if (k != null) { kind = k; declined += k; checkpoint(force = true); publish(); updateNotification() }
+                if (k != null) { kind = k; it.maxGapSpeedMps = RunTracker.gapSpeedFor(k); declined += k; checkpoint(force = true); publish(); updateNotification() }
             }
             ACTION_KEEP_KIND -> { suggestionNow()?.let { declined += it }; publish() }
             ACTION_RESUME_SAVED -> RunFiles.readCheckpoint(this)?.let { start(resumeFrom = it) } ?: stopSelf()
@@ -300,6 +301,7 @@ class RunService : Service(), LocationListener {
             endedAtMs = System.currentTimeMillis(),
             activeDurationMs = t.activeDurationMs(now()),
             distanceM = t.distanceM,
+            estimatedM = t.estimatedM,
             segments = t.segments.filter { it.isNotEmpty() },
             movingMs = t.movingMs,
             speedBuckets = t.speedBuckets.toMap(),
@@ -322,7 +324,7 @@ class RunService : Service(), LocationListener {
         container.appScope.launch {
             container.runs.add(run)
             val smoothed = withContext(Dispatchers.Default) {
-                runCatching { RouteSmoother.smooth(GpsLog.parse(rawLog!!.readText()), spans, run.distanceM) }.getOrNull()
+                runCatching { RouteSmoother.smooth(GpsLog.parse(rawLog!!.readText()), spans, run.distanceM, RunTracker.gapSpeedFor(run.kind)) }.getOrNull()
             } ?: return@launch
             // By id, so a run deleted in the meantime stays deleted.
             container.runs.log.value.runs.firstOrNull { it.id == run.id }?.let { container.runs.update(it.copy(segments = smoothed)) }

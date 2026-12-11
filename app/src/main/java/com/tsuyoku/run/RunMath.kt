@@ -1,5 +1,7 @@
 package com.tsuyoku.run
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.asin
@@ -33,8 +35,26 @@ data class GpsFix(
 @Serializable
 data class TimeSpan(val fromMs: Long, val toMs: Long)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class RunPoint(val lat: Double, val lon: Double, val tMs: Long)
+data class RunPoint(
+    val lat: Double,
+    val lon: Double,
+    val tMs: Long,
+    /** The line from the previous point to this one is an estimate across a signal gap. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val gap: Boolean = false,
+)
+
+/** The recorded stretches of a route, for drawing solid. */
+fun solidLines(segments: List<List<RunPoint>>): List<List<RunPoint>> = segments.flatMap { seg ->
+    val out = mutableListOf<MutableList<RunPoint>>()
+    for (p in seg) if (p.gap || out.isEmpty()) out += mutableListOf(p) else out.last() += p
+    out
+}
+
+/** The estimated lines across signal gaps, for drawing dashed. */
+fun estimatedLines(segments: List<List<RunPoint>>): List<List<RunPoint>> =
+    segments.flatMap { seg -> seg.zipWithNext().filter { it.second.gap }.map { listOf(it.first, it.second) } }
 
 object RunMath {
     private const val EARTH_RADIUS_M = 6_371_008.8
@@ -95,6 +115,8 @@ data class RunCheckpoint(
     val ghostId: String? = null,
     val ghostFinishedAtMs: Long? = null,
     val activeSpans: List<TimeSpan> = emptyList(),
+    /** Part of [distanceM] that was estimated across signal gaps. */
+    val estimatedM: Double = 0.0,
 )
 
 /**
@@ -107,6 +129,11 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         private set
     var distanceM = 0.0
         private set
+    /** Part of [distanceM] estimated across signal gaps. */
+    var estimatedM = 0.0
+        private set
+    /** Faster than this across a gap was no walk or run; see [gapSpeedFor]. */
+    var maxGapSpeedMps = RUN_GAP_MPS
     /** Time actually moving (standing still and pauses excluded). */
     var movingMs = 0L
         private set
@@ -200,6 +227,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             is GpsSmoother.Result.Acquiring -> { lastReason = r.reason; return false }
             is GpsSmoother.Result.Rejected -> { rejectedFixes++; lastReason = r.reason; return false }
             is GpsSmoother.Result.Accepted -> {
+                if (r.gap != null) { acrossGap(fix, r, r.gap); return true }
                 // A reflected fix still moves the run on, but its position was thrown away.
                 if (r.deadReckoned) rejectedFixes++ else acceptedFixes++
                 position = r
@@ -243,6 +271,42 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         }
     }
 
+    /**
+     * The fix is back after a gap. A stretch you could have walked or run is added as a straight
+     * line in the same segment; anything else (a bus, a phone left lying) adds nothing and starts
+     * a new one.
+     */
+    private fun acrossGap(fix: GpsFix, r: GpsSmoother.Result.Accepted, gap: GpsSmoother.Gap) {
+        acceptedFixes++
+        position = r
+        val seg = _segments.last()
+        val plausible = seg.isNotEmpty() && (gap.movingBefore || gap.movingAfter) && gap.dtMs <= MAX_GAP_MS &&
+            gap.straightM <= maxGapSpeedMps * gap.dtMs / 1000.0
+        val point = RunPoint(r.lat, r.lon, fix.wallTimeMs, gap = plausible)
+        if (plausible) {
+            val metres = gap.straightM
+            seg += point
+            distanceM += metres
+            estimatedM += metres
+            // Moving for the whole gap, unless it covered too little for that.
+            val moveMs = minOf(gap.dtMs, (metres / SmootherConfig().movingSpeedMps * 1000).toLong())
+            movingMs += moveMs
+            if (moveMs > 0) {
+                val bucket = ((metres / (moveMs / 1000.0)) * 10).toInt().coerceIn(0, 120)
+                buckets[bucket] = (buckets[bucket] ?: 0L) + moveMs
+            }
+            if (gap.movingAfter) lastMovingMs = fix.timeMs
+        } else {
+            if (seg.isEmpty()) seg += point else _segments += mutableListOf(point)
+            lastMovingMs = null
+        }
+        recent.clear()
+        recent.addLast(fix.timeMs to distanceM)
+        wasMoving = r.moving
+        lastAcceptedMs = fix.timeMs
+        lastReason = null
+    }
+
     /** Median moving speed over the last [SPEED_WINDOW_MS], or null with too little to go on. */
     fun recentSpeedMps(): Double? {
         if (recentSpeeds.size < 30) return null
@@ -278,12 +342,19 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             speedBuckets = buckets.toMap(),
             rawLogFile = rawLogFile,
             activeSpans = activeSpans,
+            estimatedM = estimatedM,
         )
 
     companion object {
         const val PACE_WINDOW_MS = 20_000L
         const val STOPPED_AFTER_MS = 5_000L
         const val SPEED_WINDOW_MS = 3 * 60_000L
+        const val WALK_GAP_MPS = 2.5
+        const val RUN_GAP_MPS = 7.0
+        const val MAX_GAP_MS = 15 * 60_000L
+
+        fun gapSpeedFor(kind: com.tsuyoku.data.ActivityKind): Double =
+            if (kind == com.tsuyoku.data.ActivityKind.RUN) RUN_GAP_MPS else WALK_GAP_MPS
 
         /**
          * A tracker carrying on from [cp], paused. Time while the app was closed isn't counted;
@@ -293,6 +364,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             state = RunState.PAUSED
             activeBeforeMs = cp.activeMs
             distanceM = cp.distanceM
+            estimatedM = cp.estimatedM
             movingMs = cp.movingMs
             _segments += cp.segments.map { it.toMutableList() }
             if (_segments.isEmpty()) _segments += mutableListOf<RunPoint>()

@@ -47,6 +47,8 @@ data class SmootherConfig(
     /** Fixes in a row that agree before switching between moving and still. */
     val toMovingFixes: Int = 2,
     val toStillFixes: Int = 3,
+    /** No usable fix for longer than this is a gap: lock again, then report what was missed. */
+    val gapMs: Long = 5_000,
 )
 
 /**
@@ -70,6 +72,8 @@ data class SmootherConfig(
  *   the run carries on from Doppler until fixes agree again.
  * - **Distance:** while moving with Doppler speed, the speed over each second (immune to
  *   sideways position wobble); otherwise the smoothed path.
+ * - **Gaps:** after [SmootherConfig.gapMs] with no usable fix (tunnel, indoors) the filter locks
+ *   again from scratch and reports the [Gap], for [RunTracker] to judge; nothing is added here.
  * - **Standing still:** distance only adds while moving (Doppler speed, or filter speed plus net
  *   travel over a window). While still, the counted point stays put, so jitter adds nothing;
  *   when you move off, the straight line from it is added, so the first metres aren't lost.
@@ -114,8 +118,29 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
             val bearingDeg: Double?,
             /** The fix's position was ignored; this comes from Doppler speed alone. */
             val deadReckoned: Boolean = false,
+            /** Set on the first point after a stretch with no usable fix. */
+            val gap: Gap? = null,
         ) : Result
     }
+
+    /** What is known about both sides of a stretch with no usable fix. */
+    data class Gap(
+        /** Straight line from where distance was last counted to where the fix came back. */
+        val straightM: Double,
+        val dtMs: Long,
+        val movingBefore: Boolean,
+        val movingAfter: Boolean,
+        /** Direction of travel on each side, degrees from north; null when not moving. */
+        val bearingBefore: Double?,
+        val bearingAfter: Double?,
+    )
+
+    /** Where things stood when the signal was lost. */
+    private class Lost(val x: Double, val y: Double, val timeMs: Long, val moving: Boolean, val bearing: Double?)
+
+    private var lost: Lost? = null
+    /** A fix of the run itself (not warm-up) has been used since the last start or resume. */
+    private var underWay = false
 
     private class Axis(var p: Double, var v: Double, var pp: Double, var pv: Double, var vv: Double) {
         fun predict(dt: Double, q: Double) {
@@ -201,6 +226,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
         prevDoppler = null; lastDopplerMovingMs = null
         forgetOutliers()
         proven = 0
+        lost = null
+        underWay = false
     }
 
     private fun forgetOutliers() {
@@ -224,6 +251,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
     fun offer(fix: GpsFix): Result {
         predicted = null
         val result = filter(fix)
+        if (result is Result.Accepted && !priming) underWay = true
         if (trace != null) {
             val accepted = result as? Result.Accepted
             val first = accepted?.newSegment == true
@@ -250,6 +278,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
         val ax = x!!; val ay = y!!
         val dt = (fix.timeMs - lastTimeMs) / 1000.0
         if (dt <= 0) return Result.Rejected("out of order")
+        if (underWay && !priming && dt * 1000 > config.gapMs) return if (weak) Result.Rejected("weak GPS") else lose(fix)
         val prevX = ax.p; val prevY = ay.p
         ax.predict(dt, config.accelNoise); ay.predict(dt, config.accelNoise)
         lastTimeMs = fix.timeMs
@@ -394,7 +423,29 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
         val at = pending.last()
         pending.clear()
         start(at)
-        return accepted(at, stepM = 0.0, newSegment = true)
+        val before = lost ?: return accepted(at, stepM = 0.0, newSegment = true)
+        lost = null
+        val a = x!!; val b = y!!
+        val straight = hypot(a.p - before.x, b.p - before.y)
+        val dtMs = at.timeMs - before.timeMs
+        // Doppler speed says whether you are moving now; without it, only the ground covered can.
+        val doppler = trustedSpeed(at)
+        val movingAfter = if (doppler != null) doppler >= config.movingSpeedMps
+        else straight >= config.windowMinM && straight / (dtMs / 1000.0) >= config.movingSpeedMps
+        if (movingAfter) { moving = true; prevDoppler = doppler }
+        val result = accepted(at, stepM = 0.0, newSegment = true)
+        return result.copy(gap = Gap(straight, dtMs, before.moving, movingAfter, before.bearing, result.bearingDeg.takeIf { movingAfter }))
+    }
+
+    /** The first fix after a gap: remember where we were and lock again from scratch. */
+    private fun lose(fix: GpsFix): Result {
+        val a = x!!; val b = y!!
+        val bearing = if (moving && hypot(a.v, b.v) >= config.movingSpeedMps) (Math.toDegrees(atan2(a.v, b.v)) + 360) % 360 else null
+        lost = Lost(countedX, countedY, lastTimeMs, moving, bearing)
+        x = null; y = null
+        pending.clear(); window.clear(); forgetOutliers()
+        moving = false; streak = 0; prevDoppler = null
+        return acquire(fix)
     }
 
     private fun start(fix: GpsFix) {
