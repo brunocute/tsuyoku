@@ -120,3 +120,9 @@ the live distance is kept. Replay numbers are unchanged.
 
 The simplification measures each point against where the straight line would have had you at that
 moment, so stops survive for the ghost and the 1 km / 5 km records.
+
+## Chunk 8: satellite status
+
+Satellites used and the mean signal of the strongest four now show in the GPS details, go into the
+raw log as two trailing columns (older logs still read), and after 20 s with none the run screen
+says "Go outside for GPS". Replay numbers: unchanged (the fixtures carry no satellite data).

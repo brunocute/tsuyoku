@@ -574,6 +574,7 @@ private fun LiveStats(s: RunSnapshot, debug: Boolean, onToggleDebug: () -> Unit,
             Text(
                 "GPS ±${s.accuracyM?.toInt() ?: "?"} m, ${s.acceptedFixes} fixes kept, ${s.rejectedFixes} rejected" +
                     (s.lastReason?.let { " (last: $it)" } ?: "") + ", moving ${formatDuration(s.movingMs)}, " +
+                    (s.satsUsed?.let { "$it satellites used" + (s.cn0Top4?.let { c -> " (${c.toInt()} dB-Hz)" } ?: "") + ", " } ?: "") +
                     if (s.doppler) "GPS speed: yes" else "GPS speed: no (standing still may add a little distance)",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 color = TsuyokuColors.Muted,

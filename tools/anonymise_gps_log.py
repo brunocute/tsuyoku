@@ -16,7 +16,7 @@ import sys
 
 from make_gps_fixtures import KX, LAT0, LON0, M_PER_DEG, OUT_CSV, R, T0_WALL
 
-COLUMNS = "elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider"
+COLUMNS = "elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider,satsUsed,cn0Top4"
 
 
 def distance(a, b):

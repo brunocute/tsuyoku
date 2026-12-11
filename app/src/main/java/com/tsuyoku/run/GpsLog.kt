@@ -9,12 +9,13 @@ import java.util.Locale
  * exported logs double as replay test fixtures (see app/src/test/resources/gps).
  *
  * Format: CSV with a `#` header line and these columns (empty = the phone didn't report it):
- * `elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider`
+ * `elapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider,satsUsed,cn0Top4`
+ * (older logs stop at `provider`).
  * Provider [GpsLog.WARMUP] marks fixes seen just before Start, which add no distance.
  */
 object GpsLog {
     const val WARMUP = "warmup"
-    const val HEADER = "# tsuyoku raw gps log v1\nelapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider"
+    const val HEADER = "# tsuyoku raw gps log v1\nelapsedMs,wallMs,lat,lon,accM,speedMps,speedAccMps,bearingDeg,altM,provider,satsUsed,cn0Top4"
 
     fun line(fix: GpsFix, altitudeM: Double? = null, provider: String = ""): String = buildString {
         append(fix.timeMs).append(',')
@@ -26,7 +27,9 @@ object GpsLog {
         append(num(fix.speedAccMps)).append(',')
         append(num(fix.bearingDeg)).append(',')
         append(altitudeM?.let { String.format(Locale.US, "%.1f", it) } ?: "").append(',')
-        append(provider.replace(",", ""))
+        append(provider.replace(",", "")).append(',')
+        append(fix.satsUsed?.toString() ?: "").append(',')
+        append(num(fix.cn0Top4))
     }
 
     /** Reads a log back into fixes, skipping comments, the column header and broken lines. */
@@ -46,6 +49,8 @@ object GpsLog {
                 speedAccMps = c.getOrNull(6)?.toFloatOrNull(),
                 bearingDeg = c.getOrNull(7)?.toFloatOrNull(),
                 warmup = c.getOrNull(9) == WARMUP,
+                satsUsed = c.getOrNull(10)?.toIntOrNull(),
+                cn0Top4 = c.getOrNull(11)?.toFloatOrNull(),
             )
         }.getOrNull()
     }.toList()

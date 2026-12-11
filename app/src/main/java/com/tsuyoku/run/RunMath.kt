@@ -24,6 +24,9 @@ data class GpsFix(
     val bearingDeg: Float? = null,
     /** Seen by the run screen just before Start; set when reading a raw log back. */
     val warmup: Boolean = false,
+    /** Satellites used, and mean signal of the four strongest, when this fix came (raw log only). */
+    val satsUsed: Int? = null,
+    val cn0Top4: Float? = null,
 )
 
 /** A stretch of a run when it was recording, as the wall times of its first and last fix. */
@@ -331,8 +334,10 @@ object GpsQuality {
         running && gpsOn && (fixAgeMs == null || fixAgeMs > 30_000) && activeMs > 30_000
 
     /** [counting] means a fix was used in the last few seconds, which matters for weak ones. */
-    fun describe(accuracyM: Float?, fixAgeMs: Long?, gpsOn: Boolean, acquiring: Boolean, counting: Boolean = false): String = when {
+    fun describe(accuracyM: Float?, fixAgeMs: Long?, gpsOn: Boolean, acquiring: Boolean, counting: Boolean = false, noSatsMs: Long = 0): String = when {
         !gpsOn -> "Location is off"
+        // No satellite for 20 s and no good fix to contradict it: indoors, most likely.
+        noSatsMs >= 20_000 && (accuracyM == null || fixAgeMs == null || fixAgeMs > 10_000 || accuracyM > limits.goodAccuracyM) -> "Go outside for GPS"
         accuracyM == null || fixAgeMs == null -> "Looking for GPS"
         fixAgeMs > 10_000 -> "GPS signal lost"
         accuracyM > limits.maxAccuracyM -> "Weak GPS, distance paused"

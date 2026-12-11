@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -70,6 +71,9 @@ data class RunSnapshot(
     val kcal: Double? = null,
     /** The latest fix carried Doppler speed with an accuracy (needed to ignore standing jitter best). */
     val doppler: Boolean = false,
+    /** Satellites used and their strength, for the GPS details view. */
+    val satsUsed: Int? = null,
+    val cn0Top4: Float? = null,
     val savedRunId: String? = null,
     /** Walk, brisk walk or run. */
     val kind: com.tsuyoku.data.ActivityKind = com.tsuyoku.data.ActivityKind.RUN,
@@ -176,6 +180,8 @@ class RunService : Service(), LocationListener {
     private var pendingGhost: String? = null
     private var ghostStatus: GhostStatus? = null
     private var speaker: com.tsuyoku.exercise.RepSpeaker? = null
+    private var satellites = SatelliteStats()
+    private var gnss: GnssStatus.Callback? = null
 
     private val session get() = appContainer.runSession
     private val locationManager get() = getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -262,6 +268,7 @@ class RunService : Service(), LocationListener {
             return
         }
         checkpoint(force = true)
+        watchSatellites()
         watchScreen()
         ticker = scope.launch {
             while (isActive) {
@@ -322,8 +329,28 @@ class RunService : Service(), LocationListener {
         }
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // only after start() has checked it
+    private fun watchSatellites() {
+        satellites = SatelliteStats()
+        val callback = object : GnssStatus.Callback() {
+            override fun onSatelliteStatusChanged(status: GnssStatus) {
+                val all = 0 until status.satelliteCount
+                satellites.update(now(), all.count { status.usedInFix(it) }, all.map { status.getCn0DbHz(it) })
+            }
+        }
+        // Extra detail only: a phone that won't report it records the run just the same.
+        runCatching { locationManager.registerGnssStatusCallback(callback, android.os.Handler(Looper.getMainLooper())) }
+            .onSuccess { gnss = callback }
+    }
+
+    private fun unwatchSatellites() {
+        gnss?.let { runCatching { locationManager.unregisterGnssStatusCallback(it) } }
+        gnss = null
+    }
+
     private fun stopEverything() {
         ticker?.cancel()
+        unwatchSatellites()
         unwatchScreen()
         getSystemService(NotificationManager::class.java).cancel(LOCK_NOTIFICATION_ID)
         runCatching { locationManager.removeUpdates(this) }
@@ -335,7 +362,7 @@ class RunService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        val fix = location.toGpsFix()
+        val fix = location.toGpsFix().copy(satsUsed = satellites.used, cn0Top4 = satellites.cn0Top4)
         log?.append(fix, if (location.hasAltitude()) location.altitude else null, location.provider ?: "")
         rawPosition = RunPoint(fix.lat, fix.lon, fix.wallTimeMs)
         rawAccuracy = if (location.hasAccuracy()) location.accuracy else null
@@ -420,7 +447,7 @@ class RunService : Service(), LocationListener {
             position = smoothed ?: rawPosition,
             accuracyM = rawAccuracy,
             headingDeg = heading.update(null, 0.0),
-            quality = GpsQuality.describe(rawAccuracy, age, gpsOn, t.acquiring, t.fixUsedLately(n)),
+            quality = GpsQuality.describe(rawAccuracy, age, gpsOn, t.acquiring, t.fixUsedLately(n), satellites.noneForMs(n)),
             gpsOn = gpsOn,
             error = error,
             stalled = GpsQuality.stalled(t.state == RunState.RUNNING, gpsOn, age, t.activeDurationMs(n)),
@@ -430,6 +457,8 @@ class RunService : Service(), LocationListener {
             lastReason = t.lastReason,
             kcal = kcalFor(t),
             doppler = doppler,
+            satsUsed = satellites.used,
+            cn0Top4 = satellites.cn0Top4,
             savedRunId = savedRunId,
             kind = kind,
             suggestion = if (savedRunId == null) suggestionNow() else null,
@@ -582,6 +611,7 @@ class RunService : Service(), LocationListener {
         }
         io.shutdown()
         scope.cancel()
+        unwatchSatellites()
         runCatching { locationManager.removeUpdates(this) }
         super.onDestroy()
     }
