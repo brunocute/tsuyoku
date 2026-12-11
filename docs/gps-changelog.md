@@ -192,3 +192,8 @@ counted: about the step estimate if there is one, otherwise no more than 1.5× t
 and never faster than your top speed. If not, it stays a straight line. The counted distance isn't
 changed. Both corner fixtures are drawn round their corner when the streets are known; replay
 numbers unchanged.
+
+## Mock locations
+
+A run with any mocked position is marked, says so on the finish screen and summary, and wins no
+medals or personal bests (debug builds still count it). Replay numbers: unchanged.

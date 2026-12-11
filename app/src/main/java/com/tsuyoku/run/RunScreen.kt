@@ -706,6 +706,7 @@ private fun SavedRunDetail(
         MiniStat(RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)), "average ${com.tsuyoku.data.Units.paceUnit}", Modifier.weight(1f))
         MiniStat(if (run.movingMs > 0) formatDuration(run.movingMs) else "–", "moving", Modifier.weight(1f))
     }
+    if (run.mockLocation) Text(com.tsuyoku.ui.finish.mockNote(run), style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
     if (run.snapped.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Show GPS line", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)

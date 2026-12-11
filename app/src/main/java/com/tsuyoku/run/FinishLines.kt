@@ -17,16 +17,19 @@ object FinishLines {
         val noun = run.kind.noun
         val earlier = history.filter { it.id != run.id && it.startedAtMs < run.startedAtMs }
         val sameKind = earlier.filter { it.kind == run.kind }
+        // "Longest" and "fastest" are bests: a mocked run neither claims nor sets them.
+        val counted = com.tsuyoku.data.RunBests.genuine(run)
+        val toBeat = sameKind.filter { com.tsuyoku.data.RunBests.genuine(it) }
         val km = RunMath.formatKm(run.distanceM)
 
         if (run.distanceM < 100 || run.activeDurationMs < 60_000) {
             return "Short and saved. It still counts."
         }
         if (sameKind.isEmpty()) return "Your first $noun with Tsuyoku. Here's to many more."
-        if (sameKind.size >= 2 && run.distanceM > sameKind.maxOf { it.distanceM } + 10) return "Your longest $noun yet: $km ${com.tsuyoku.data.Units.distUnit}."
+        if (counted && toBeat.size >= 2 && run.distanceM > toBeat.maxOf { it.distanceM } + 10) return "Your longest $noun yet: $km ${com.tsuyoku.data.Units.distUnit}."
         val pace = RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)
-        val earlierPaces = sameKind.filter { it.distanceM >= 1_000 }.mapNotNull { RunMath.paceSecPerKm(it.distanceM, it.activeDurationMs) }
-        if (pace != null && run.distanceM >= 1_000 && earlierPaces.size >= 2 && pace < earlierPaces.min() - 1) {
+        val earlierPaces = toBeat.filter { it.distanceM >= 1_000 }.mapNotNull { RunMath.paceSecPerKm(it.distanceM, it.activeDurationMs) }
+        if (counted && pace != null && run.distanceM >= 1_000 && earlierPaces.size >= 2 && pace < earlierPaces.min() - 1) {
             return "Your fastest $noun pace yet: ${RunMath.formatPace(pace)} ${com.tsuyoku.data.Units.paceUnit}."
         }
 

@@ -32,6 +32,8 @@ data class SavedRun(
     val estimatedM: Double = 0.0,
     /** [segments] laid onto roads and paths, for drawing; empty if it couldn't be. */
     val snapped: List<List<RunPoint>> = emptyList(),
+    /** Recorded with a mock location app: wins no medals or personal bests. */
+    val mockLocation: Boolean = false,
 ) {
     /** The line to draw. Distance, the ghost and personal bests stay with [segments]. */
     val shownSegments: List<List<RunPoint>> get() = snapped.ifEmpty { segments }

@@ -190,6 +190,23 @@ class GpsReplayTest {
         assertEquals(RunState.PAUSED, RunTracker.carryOn(t.checkpoint("r", 0, 1000, 1000, null), 5000, 5000).state)
     }
 
+    @Test
+    fun aMockedRunIsMarkedAndWinsNothing() {
+        val fixes = load("straight_1km")
+        val clean = GpsLog.replay(fixes)
+        assertTrue(!clean.mockLocation)
+        val mocked = GpsLog.replay(fixes.mapIndexed { i, f -> f.copy(mock = i == 50) })
+        assertTrue(mocked.mockLocation)
+        assertTrue(RunTracker.restore(mocked.checkpoint("r", 0, 0, fixes.last().timeMs, null)).mockLocation)
+        val saved = com.tsuyoku.data.SavedRun(
+            startedAtMs = 0, endedAtMs = 400_000, activeDurationMs = 320_000, distanceM = mocked.distanceM,
+            segments = mocked.segments, mockLocation = true,
+        )
+        assertTrue(!com.tsuyoku.data.RunBests.reliable(saved, allowMock = false))
+        assertTrue(com.tsuyoku.data.RunBests.reliable(saved, allowMock = true))
+        assertTrue(com.tsuyoku.data.RunBests.reliable(saved.copy(mockLocation = false), allowMock = false))
+    }
+
     /** Walks track the whole distance (slow walking too) and the minute standing at the end adds ~nothing. */
     private fun walkCase(name: String, metres: Double, speed: Double): RunTracker {
         val fixes = load(name)

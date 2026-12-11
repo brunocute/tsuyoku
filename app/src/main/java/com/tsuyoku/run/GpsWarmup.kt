@@ -51,4 +51,5 @@ fun Location.toGpsFix(): GpsFix = GpsFix(
     speedMps = if (hasSpeed()) speed else null,
     speedAccMps = if (Build.VERSION.SDK_INT >= 26 && hasSpeedAccuracy()) speedAccuracyMetersPerSecond else null,
     bearingDeg = if (hasBearing()) bearing else null,
+    mock = if (Build.VERSION.SDK_INT >= 31) isMock else @Suppress("DEPRECATION") isFromMockProvider,
 )

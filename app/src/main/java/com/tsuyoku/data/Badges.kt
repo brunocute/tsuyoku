@@ -168,7 +168,7 @@ object Badges {
 
         // Item 11: beat a ghost (any recording with a positive race result; not only "reliable" ones,
         // the race is its own measure).
-        val ghost = input.runs.filter { (it.ghostResultS ?: 0) > 0 }.minByOrNull { it.startedAtMs }
+        val ghost = input.runs.filter { RunBests.genuine(it) && (it.ghostResultS ?: 0) > 0 }.minByOrNull { it.startedAtMs }
         put("ghost_beaten", ghost?.let { day(it.startedAtMs) }, ghost?.let { "Beat your ghost by ${if (it.ghostResultS!! >= 60) "${it.ghostResultS / 60}:%02d".format(it.ghostResultS % 60) else "${it.ghostResultS} s"}." } ?: "", if (ghost != null) 1 else 0, 1)
 
         // Secrets.
@@ -202,8 +202,12 @@ object RunBests {
 
     data class Best(val title: String, val reason: String)
 
-    /** No jumps at all and a sane overall pace: safe to award from. */
-    fun reliable(r: SavedRun): Boolean {
+    /** Not made up by a mock location app (debug builds let those through, for testing). */
+    fun genuine(r: SavedRun, allowMock: Boolean = com.tsuyoku.BuildConfig.DEBUG): Boolean = !r.mockLocation || allowMock
+
+    /** Genuine, no jumps at all and a sane overall pace: safe to award from. */
+    fun reliable(r: SavedRun, allowMock: Boolean = com.tsuyoku.BuildConfig.DEBUG): Boolean {
+        if (!genuine(r, allowMock)) return false
         if (r.distanceM <= 0 || r.activeDurationMs <= 0) return false
         if (r.distanceM / (r.activeDurationMs / 1000.0) > 8.0) return false
         return r.segments.all { seg -> seg.zipWithNext().all { (a, b) -> speed(a, b) <= MAX_MPS } }

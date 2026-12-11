@@ -31,6 +31,8 @@ data class GpsFix(
     val cn0Top4: Float? = null,
     /** The step counter's running total when this fix came, if the phone shares it. */
     val steps: Long? = null,
+    /** Android says a mock location app made this position up. */
+    val mock: Boolean = false,
 )
 
 /** A stretch of a run when it was recording, as the wall times of its first and last fix. */
@@ -129,6 +131,7 @@ data class RunCheckpoint(
     /** GPS distance and steps over good stretches, for this run's stride. */
     val strideM: Double = 0.0,
     val strideSteps: Long = 0,
+    val mockLocation: Boolean = false,
 )
 
 /**
@@ -146,6 +149,9 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         private set
     /** Faster than this across a gap was no walk or run; see [gapSpeedFor]. */
     var maxGapSpeedMps = RUN_GAP_MPS
+    /** Any position of this run was mocked. */
+    var mockLocation = false
+        private set
     /** Step counter at the last accepted fix, and distance and steps over good stretches. */
     private var lastSteps: Long? = null
     private var strideM = 0.0
@@ -231,6 +237,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     /** A fix from just before Start (see [GpsWarmup]): helps lock, adds no distance or points. */
     fun prime(fix: GpsFix) {
         if (state != RunState.RUNNING || acceptedFixes > 0) return
+        if (fix.mock) mockLocation = true
         smoother.prime(fix)
         primedAtMs = fix.timeMs
     }
@@ -238,6 +245,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     /** Returns true if the fix was accepted. Ignored unless running. */
     fun onFix(fix: GpsFix): Boolean {
         if (state != RunState.RUNNING) return false
+        if (fix.mock) mockLocation = true
         val span = _activeSpans.lastOrNull()
         if (spanOpen && span != null) _activeSpans[_activeSpans.lastIndex] = span.copy(toMs = maxOf(span.toMs, fix.wallTimeMs))
         else _activeSpans += TimeSpan(fix.wallTimeMs, fix.wallTimeMs)
@@ -389,6 +397,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             lastFix = smoother.anchor()?.let { LastFix(it.lat, it.lon, nowWallMs - (nowMs - it.timeMs), it.moving, it.bearingDeg, lastSteps) },
             strideM = strideM,
             strideSteps = strideSteps,
+            mockLocation = mockLocation,
         )
 
     companion object {
@@ -415,6 +424,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             estimatedM = cp.estimatedM
             strideM = cp.strideM
             strideSteps = cp.strideSteps
+            mockLocation = cp.mockLocation
             lastSteps = cp.lastFix?.steps
             movingMs = cp.movingMs
             _segments += cp.segments.map { it.toMutableList() }

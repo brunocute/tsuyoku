@@ -159,6 +159,11 @@ fun FinishHost(onSettled: (runId: String) -> Unit) {
     }
 }
 
+/** What a run recorded with a mock location says about itself. */
+internal fun mockNote(run: SavedRun): String =
+    if (com.tsuyoku.data.RunBests.genuine(run)) "Mock location was on (counted in this debug build)."
+    else "Mock location was on: no medals or personal bests."
+
 /** Route points projected to 0..1 (aspect kept), plus cumulative lengths for drawing a fraction. */
 internal class RouteShape(segments: List<List<RunPoint>>) {
     val xs: FloatArray
@@ -305,6 +310,10 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
             if (run.estimatedM >= 10) Text(
                 "incl. ${RunMath.formatKm(run.estimatedM)} ${com.tsuyoku.data.Units.distUnit} estimated",
                 style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.graphicsLayer { alpha = seg(clock.floatValue, COUNT_TO, LINE_FROM) },
+            )
+            if (run.mockLocation) Text(
+                mockNote(run), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.graphicsLayer { alpha = seg(clock.floatValue, COUNT_TO, LINE_FROM) },
             )
             Text(
