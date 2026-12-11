@@ -19,3 +19,20 @@ Baseline:
 | tunnel_gap | 961.6 | 980 | -1.9 | 1 | 2 | 323 | 60.0 | 179.2 |
 | walk_1km | 995.7 | 1000 | -0.4 | 1 | 2 | 768 | 2.0 | 4.3 |
 | walk_slow_500m | 503.3 | 500 | +0.7 | 1 | 0 | 624 | 1.0 | 3.4 |
+
+## Chunk 2: hard fixtures and anonymiser (no tracking change)
+
+The eight old fixtures are unchanged (same numbers). New synthetic cases, where tracking
+currently stands (before = after, no code change):
+
+| fixture | distance m | expected m | error % | segments | rejected | moving s | largest gap s | largest jump m |
+|---|---|---|---|---|---|---|---|---|
+| batched_screen_off | 989.0 | 999 | -1.0 | 1 | 4 | 330 | 2.0 | 6.8 |
+| cold_start | 505.5 | 600 | -15.7 | 1 | 5 | 171 | 4.0 | 15.8 |
+| intervals | 760.9 | 800 | -4.9 | 2 | 7 | 158 | 4.0 | 12.5 |
+| out_and_back | 1113.1 | 1119 | -0.5 | 1 | 0 | 370 | 1.0 | 8.2 |
+| tree_cover | 901.5 | 999 | -9.8 | 1 | 92 | 330 | 91.0 | 192.5 |
+| urban_canyon | 770.0 | 798 | -3.5 | 3 | 6 | 253 | 4.0 | 6.2 |
+
+Real runs: `python tools/anonymise_gps_log.py export.csv` writes an anonymised
+`real_*.csv` fixture. Commit only that file, never the export.

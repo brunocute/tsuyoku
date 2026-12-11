@@ -173,6 +173,105 @@ def walk(v, dist, turn_at=None, stand_s=60):
     return out
 
 
+# Hard cases. Each path starts at (0, 0); x is east, y north, in metres.
+
+def along(points, v):
+    """1 Hz truth samples at v m/s along straight legs between [points]."""
+    legs = [(a, b, math.dist(a, b)) for a, b in zip(points, points[1:])]
+    out = []
+    for i in range(int(sum(d for _, _, d in legs) / v + 1e-9) + 1):
+        s = v * i
+        for k, (a, b, d) in enumerate(legs):
+            if s <= d or k == len(legs) - 1:
+                break
+            s -= d
+        ux, uy = (b[0] - a[0]) / d, (b[1] - a[1]) / d
+        out.append((i * 1000, a[0] + ux * s, a[1] + uy * s, v * ux, v * uy))
+    return out
+
+
+def shift(c, dx, dy):
+    """Moves a split row's position by metres."""
+    c[2] = f"{float(c[2]) + dy / M_PER_DEG:.7f}"
+    c[3] = f"{float(c[3]) + dx / (KX * M_PER_DEG):.7f}"
+
+
+def urban_canyon_extra(rows, rng):
+    # 25 s where reflections off buildings put every fix 25-40 m to one side, while the phone still
+    # claims 8-12 m. Doppler stays right.
+    out, bias = list(rows), 30.0
+    for k in range(100, 125):
+        c = out[k].split(",")
+        bias = min(40.0, max(25.0, bias + rng.gauss(0, 2.0)))
+        shift(c, bias, 0.0)
+        c[4] = f"{rng.uniform(8, 12):.2f}"
+        out[k] = ",".join(c)
+    return out
+
+
+def tree_cover_extra(rows, rng):
+    # 90 s of heavy cover over the first bend (at 111 s): 28-45 m accuracy, noisier positions and
+    # Doppler that still works but is less sure of itself.
+    out, noise = list(rows), Noise(rng, 11.0)
+    for k in range(66, 156):
+        c = out[k].split(",")
+        shift(c, *noise.step())
+        c[4] = f"{rng.uniform(28, 45):.2f}"
+        c[5] = f"{max(0.0, float(c[5]) + rng.gauss(0, 0.4)):.2f}"
+        c[6] = f"{rng.uniform(0.8, 1.2):.2f}"
+        if c[7]:
+            c[7] = f"{(float(c[7]) + rng.gauss(0, 10)) % 360:.2f}"
+        out[k] = ",".join(c)
+    return out
+
+
+def intervals():
+    out, y = [], 0.0
+
+    def still(seconds):
+        for _ in range(seconds):
+            out.append((len(out) * 1000, 0.0, y, 0.0, 0.0))
+
+    still(5)
+    for _ in range(4):  # 200 m at 5 m/s, then 60 s standing
+        for _ in range(40):
+            y += 5.0
+            out.append((len(out) * 1000, 0.0, y, 0.0, 5.0))
+        still(60)
+    return out
+
+
+def cold_start_extra(rows, rng):
+    # A receiver with no recent satellite data, started on the move: accuracy 60 -> 5 m over 40 s,
+    # the first 5 fixes 40-80 m off with no Doppler, then Doppler that firms up.
+    out = list(rows)
+    bearing = rng.uniform(0, 2 * math.pi)
+    noise = Noise(rng, 1.0)
+    for k in range(40):
+        c = out[k].split(",")
+        acc = 60.0 - 55.0 * k / 40
+        ex, ey = noise.step()
+        shift(c, ex * acc * 0.3, ey * acc * 0.3)
+        c[4] = f"{acc:.2f}"
+        if k < 5:
+            off, b = rng.uniform(40, 80), bearing + rng.gauss(0, 0.15)
+            shift(c, off * math.sin(b), off * math.cos(b))
+            c[5], c[6], c[7] = "", "", ""
+        else:
+            c[6] = f"{max(0.4, 2.0 - 1.6 * k / 40):.2f}"
+        out[k] = ",".join(c)
+    return out
+
+
+def batched_extra(rows, rng):
+    # Screen off from 100 s to 220 s: the phone hands over 10 fixes at once every 10 s. The log
+    # keeps delivery order, so the batching only shows as 3 fixes delivered a second time.
+    out = list(rows)
+    for k in (189, 149, 109):  # from the end, so earlier indexes stay put
+        out.insert(k + 2, rows[k])
+    return out
+
+
 if __name__ == "__main__":
     track("straight_1km", straight(), seed=1, expected_m=1000)
     track("loop_2laps", loop(), seed=2, expected_m=1005)
@@ -184,4 +283,12 @@ if __name__ == "__main__":
     track("walk_slow_500m", walk(0.8, 500), seed=6, expected_m=500)
     track("walk_1km", walk(1.3, 1000, turn_at=500), seed=7, expected_m=1000)
     track("brisk_walk_1km", walk(1.7, 1000, turn_at=400), seed=8, expected_m=1000)
+    # Hard cases (docs/gps-changelog.md).
+    track("urban_canyon", along([(0, 0), (0, 800)], 3.0), seed=9, expected_m=798, extra=urban_canyon_extra)
+    track("tree_cover", along([(0, 0), (0, 333), (334, 333), (334, 666)], 3.0), seed=10, expected_m=999, extra=tree_cover_extra)
+    zigzag = [(0, 0), (0, 500), (0, 0), (20, 0), (20, -20), (40, -20), (40, -40), (60, -40), (60, -60)]
+    track("out_and_back", along(zigzag, 3.0), seed=11, expected_m=1119)
+    track("intervals", intervals(), seed=12, expected_m=800)
+    track("cold_start", along([(0, 0), (0, 600)], 3.0), seed=13, expected_m=600, extra=cold_start_extra)
+    track("batched_screen_off", along([(0, 0), (0, 1000)], 3.0), seed=14, expected_m=999, extra=batched_extra)
     print("written to", OUT_CSV, "and", OUT_GPX)
