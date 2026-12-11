@@ -154,9 +154,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
             @Composable
             fun Section(title: String) = RiseIn(i++) { Heading(title) }
 
-            Section("Account (optional)")
-            AccountSection()
-
             Section("Range of motion")
             StrictnessOptions(settings.strictness, onPick = {
                 scope.launch { container.settings.setStrictness(it) }
@@ -234,7 +231,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTimetable: () -> Unit = {}, onOpenR
                 }
             }
             Text(
-                "Goals, what you can do now, range checks and what the coach learned stay on this phone. They're never in the cloud backup.",
+                "Goals, what you can do now, range checks and what the coach learned stay on this phone.",
                 style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted,
             )
             SecondaryButton("Delete my goal data", onClick = { deletingGoals = true }, height = 44.dp)

@@ -61,24 +61,17 @@ class AppContainer(private val context: Context) {
     val settings = SettingsRepository(settingsStore)
     val weather = WeatherRepository(context.applicationContext, File(dir, "weather.json"))
     val profile = ProfileRepository(JsonStore(File(dir, "profile.json"), Profile.serializer(), Profile()))
-    /** Goals and what the coach learned (item 31). Private: never in [backupStores]. */
+    /** Goals and what the coach learned (item 31). */
     val goals = com.tsuyoku.data.GoalRepository(JsonStore(File(dir, "goals.json"), com.tsuyoku.data.GoalLog.serializer(), com.tsuyoku.data.GoalLog()))
-    /** Which badges were celebrated and the secret ones found (item 12). Not backed up: badges come from history. */
+    /** Which badges were celebrated and the secret ones found (item 12). Badges come from history. */
     val badges = com.tsuyoku.data.BadgeRepository(JsonStore(File(dir, "badges.json"), com.tsuyoku.data.BadgeState.serializer(), com.tsuyoku.data.BadgeState()))
-    /** What the optional cloud backup copies (item 27). Runs only with "Back up routes" on. */
-    val backupStores: List<JsonStore<*>> get() = listOf(workoutsStore, waterStore, progressStore, settingsStore)
-    val runsBackupStore: JsonStore<*> get() = runsStore
-    /** Optional Google sign-in and cloud backup (item 27). Does nothing until Firebase is set up. */
-    val account by lazy {
-        com.tsuyoku.account.Account(context.applicationContext, appScope, backupStores, runsBackupStore) { settings.state.value.backupRoutes }
-    }
     /** On-phone AI for the coach's words (Gemma, local only). */
     val ai by lazy { com.tsuyoku.trainer.AiCoach(context.applicationContext) }
     /** NEXT2 7: the local "would be sent" usage log. Nothing is sent anywhere. */
     val usage by lazy { com.tsuyoku.data.UsageLog(File(context.filesDir, "usage")) }
     /** NEXT2 3: after-set AI analysis, run once the camera is closed. */
     val setAi by lazy { com.tsuyoku.exercise.AfterSetAi(context.applicationContext, this) }
-    /** The coach: setup, ladders and the week (TRAINER.md). Private like goals: never in [backupStores]. */
+    /** The coach: setup, ladders and the week (TRAINER.md). */
     val coach by lazy {
         com.tsuyoku.coach.CoachRepository(JsonStore(File(dir, "coach.json"), com.tsuyoku.coach.CoachSaved.serializer(), com.tsuyoku.coach.CoachSaved()), ai)
     }
@@ -88,7 +81,6 @@ class AppContainer(private val context: Context) {
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     fun startBackgroundSync(context: Context) {
         val app = context.applicationContext
-        account.start()
         appScope.launch {
             // Widgets redraw when anything they show changes (debounced so bursts redraw once).
             kotlinx.coroutines.flow.merge(workouts.log.drop(1), runs.log.drop(1), settings.state.drop(1), profile.state.drop(1))

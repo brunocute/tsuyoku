@@ -84,10 +84,6 @@ data class AppSettings(
     val aiOfferSeen: Boolean = false,
     /** Item 29: show Tsuyo, the little character, in workouts. */
     val tsuyo: Boolean = true,
-    /** Item 27: the one-time sign-in offer after setup was answered (signed in or skipped). */
-    val accountOfferSeen: Boolean = false,
-    /** Item 27: also back up runs (routes and location). Off by default. */
-    val backupRoutes: Boolean = false,
     /** Water tracking was removed (5 Dec); kept so older settings files load unchanged. Unused. */
     val waterAmountMl: Int = 250,
     /** The camera's voice counts and cues are muted (the mute button on the camera screen). */
@@ -168,10 +164,6 @@ class SettingsRepository(private val store: JsonStore<AppSettings>) {
     suspend fun setRestAdjust(type: ExerciseType, sec: Int) = update { it.copy(restAdjust = if (sec == 0) it.restAdjust - type else it.restAdjust + (type to sec)) }
 
     suspend fun dismissAiOffer() = update { it.copy(aiOfferSeen = true) }
-
-    suspend fun dismissAccountOffer() = update { it.copy(accountOfferSeen = true) }
-
-    suspend fun setBackupRoutes(on: Boolean) = update { it.copy(backupRoutes = on) }
 
     suspend fun setGhostAlert(a: GhostAlert) = update { it.copy(ghostAlert = a) }
 

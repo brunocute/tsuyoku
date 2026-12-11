@@ -47,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tsuyoku.AppContainer
 import com.tsuyoku.appContainer
 import com.tsuyoku.data.Ability
 import com.tsuyoku.data.ExerciseGoal
@@ -70,14 +69,9 @@ import com.tsuyoku.ui.theme.TsuyokuColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** The lock chip's check (item 31): shown only while it's really true. */
+/** The lock chip's check (item 31): shown only while it's really true (Android's backup is off). */
 object GoalPrivacy {
-    fun staysOnPhone(context: Context, container: AppContainer): Boolean {
-        val noAutoBackup = context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP == 0
-        val notInCloud = container.backupStores.none { it.name == "goals.json" } && container.runsBackupStore.name != "goals.json"
-        val abilitiesStripped = com.tsuyoku.account.BackupPrivacy.privateKeys["settings.json"]?.containsAll(listOf("abilities", "ranges")) == true
-        return noAutoBackup && notInCloud && abilitiesStripped
-    }
+    fun staysOnPhone(context: Context): Boolean = context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP == 0
 }
 
 private fun amount(type: ExerciseType, n: Int) = if (type.measure == Measure.SECONDS) "$n s" else "$n"
@@ -98,7 +92,7 @@ fun GoalsScreen(onStart: (GoalStep) -> Unit, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
     val teen = profile.isMinor(today)
-    val private = remember { GoalPrivacy.staysOnPhone(context, container) }
+    val private = remember { GoalPrivacy.staysOnPhone(context) }
     var editing by rememberSaveable { mutableStateOf<ExerciseType?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var focus by rememberSaveable { mutableStateOf<ExerciseType?>(null) }
