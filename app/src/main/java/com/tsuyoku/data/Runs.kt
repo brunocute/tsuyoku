@@ -30,7 +30,12 @@ data class SavedRun(
     val ghostResultS: Long? = null,
     /** Part of [distanceM] estimated across signal gaps. */
     val estimatedM: Double = 0.0,
-)
+    /** [segments] laid onto roads and paths, for drawing; empty if it couldn't be. */
+    val snapped: List<List<RunPoint>> = emptyList(),
+) {
+    /** The line to draw. Distance, the ghost and personal bests stay with [segments]. */
+    val shownSegments: List<List<RunPoint>> get() = snapped.ifEmpty { segments }
+}
 
 @Serializable
 data class RunLog(val runs: List<SavedRun> = emptyList())

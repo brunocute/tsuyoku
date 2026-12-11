@@ -219,7 +219,7 @@ private fun FinishOverlay(request: FinishShow.Request, onDone: () -> Unit) {
     val run = request.run
     // The smoothed line replaces the live one as soon as it's saved.
     val saved by LocalContext.current.appContainer.runs.log.collectAsState()
-    val segments = saved.runs.firstOrNull { it.id == run.id }?.segments ?: run.segments
+    val segments = saved.runs.firstOrNull { it.id == run.id }?.shownSegments ?: run.shownSegments
     val shape = remember(segments) { RouteShape(segments) }
     val clock = remember { mutableFloatStateOf(if (reduce) LINE_TO else 0f) }
     val done = remember { booleanArrayOf(false) }

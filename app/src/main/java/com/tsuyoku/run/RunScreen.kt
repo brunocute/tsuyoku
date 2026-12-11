@@ -225,6 +225,7 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
     }
 
     val selectedRun = runs.runs.firstOrNull { it.id == selected }
+    var showGpsLine by remember(selected) { mutableStateOf(false) }
     val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded, skipHiddenState = true))
     BackHandler(enabled = selected != null) { selected = null }
     val density = LocalDensity.current
@@ -245,7 +246,7 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (selectedRun != null) {
-                    SavedRunDetail(selectedRun, profile, runs.runs, canRace = !active && Ghost(selectedRun).usable, onRace = {
+                    SavedRunDetail(selectedRun, showGpsLine, { showGpsLine = it }, profile, runs.runs, canRace = !active && Ghost(selectedRun).usable, onRace = {
                         ghostId = selectedRun.id; selected = null
                     }, onClose = { selected = null }, onExport = { exportLog(context, selectedRun) }, onReplay = {
                         com.tsuyoku.ui.finish.FinishShow.requests.value = com.tsuyoku.ui.finish.FinishShow.Request(
@@ -305,7 +306,7 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
     ) {
         Box(Modifier.fillMaxSize()) {
             RunMap(
-                segments = selectedRun?.segments ?: snapshot.segments,
+                segments = selectedRun?.let { if (showGpsLine) it.segments else it.shownSegments } ?: snapshot.segments,
                 position = if (selectedRun != null) null else position,
                 accuracyM = accuracy,
                 headingDeg = snapshot.headingDeg,
@@ -678,7 +679,8 @@ private fun SavedRunRow(run: SavedRun, profile: com.tsuyoku.data.Profile, onOpen
 
 @Composable
 private fun SavedRunDetail(
-    run: SavedRun, profile: com.tsuyoku.data.Profile, all: List<SavedRun>, canRace: Boolean, onRace: () -> Unit,
+    run: SavedRun, showGpsLine: Boolean, onShowGpsLine: (Boolean) -> Unit,
+    profile: com.tsuyoku.data.Profile, all: List<SavedRun>, canRace: Boolean, onRace: () -> Unit,
     onClose: () -> Unit, onExport: () -> Unit, onReplay: () -> Unit, onDelete: () -> Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
@@ -703,6 +705,13 @@ private fun SavedRunDetail(
         MiniStat(formatDuration(run.activeDurationMs), "time", Modifier.weight(1f))
         MiniStat(RunMath.formatPace(RunMath.paceSecPerKm(run.distanceM, run.activeDurationMs)), "average ${com.tsuyoku.data.Units.paceUnit}", Modifier.weight(1f))
         MiniStat(if (run.movingMs > 0) formatDuration(run.movingMs) else "–", "moving", Modifier.weight(1f))
+    }
+    if (run.snapped.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Show GPS line", style = MaterialTheme.typography.bodyMedium, color = TsuyokuColors.White)
+            Text("The map follows roads and paths; distance is measured from GPS.", style = MaterialTheme.typography.bodySmall, color = TsuyokuColors.Muted)
+        }
+        androidx.compose.material3.Switch(checked = showGpsLine, onCheckedChange = onShowGpsLine)
     }
     Text(
         kcal?.let { Calories.format(it) + " active, from GPS speed" } ?: "Add your details in Settings to see calories.",

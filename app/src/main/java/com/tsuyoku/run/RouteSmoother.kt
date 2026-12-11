@@ -13,7 +13,7 @@ object RouteSmoother {
     /** A point stays if leaving it out would put you this far from where you were at that moment. */
     private const val TOLERANCE_M = 2.0
 
-    private class Point(val x: Double, val y: Double, val tMs: Long)
+    internal class Point(val x: Double, val y: Double, val tMs: Long)
 
     /**
      * Smoothed segments from [fixes] (the raw log) over the [active] times the run was recording,
@@ -38,7 +38,7 @@ object RouteSmoother {
             chains.last().add(s)
         }
         val pieces = chains.map { chain ->
-            simplify(points(chain)).map { p ->
+            simplify(points(chain), TOLERANCE_M).map { p ->
                 val (lat, lon) = smoother.toLatLon(p.x, p.y)
                 require(lat.isFinite() && lon.isFinite())
                 RunPoint(lat, lon, p.tMs)
@@ -104,7 +104,7 @@ object RouteSmoother {
      * had you at its moment, so stops and changes of pace survive (the ghost and the personal
      * bests read them). Segment ends are kept.
      */
-    private fun simplify(points: List<Point>): List<Point> {
+    internal fun simplify(points: List<Point>, toleranceM: Double): List<Point> {
         if (points.size <= 2) return points
         val keep = BooleanArray(points.size)
         keep[0] = true; keep[points.lastIndex] = true
@@ -112,7 +112,7 @@ object RouteSmoother {
         while (todo.isNotEmpty()) {
             val (from, to) = todo.removeLast()
             val a = points[from]; val b = points[to]
-            var worst = TOLERANCE_M
+            var worst = toleranceM
             var at = -1
             for (i in from + 1 until to) {
                 val p = points[i]

@@ -327,16 +327,32 @@ class RunService : Service(), LocationListener {
         stopEverything()
     }
 
-    /** Saves the run with its live line, then swaps in the smoothed one when it's worked out. */
+    /**
+     * Saves the run with its live line, then swaps in the smoothed one when it's worked out, and
+     * lays that onto roads and paths if their map data can be had.
+     */
     private fun saveAndSmooth(run: SavedRun, spans: List<TimeSpan>, rawLog: File?) {
         val container = appContainer
+        val tiles = PathTiles(File(applicationContext.cacheDir, "pathtiles"))
         container.appScope.launch {
             container.runs.add(run)
+            // By id, so a run deleted in the meantime stays deleted.
+            suspend fun change(edit: (SavedRun) -> SavedRun) {
+                container.runs.log.value.runs.firstOrNull { it.id == run.id }?.let { container.runs.update(edit(it)) }
+            }
             val smoothed = withContext(Dispatchers.Default) {
                 runCatching { RouteSmoother.smooth(GpsLog.parse(rawLog!!.readText()), spans, run.distanceM, RunTracker.gapSpeedFor(run.kind)) }.getOrNull()
-            } ?: return@launch
-            // By id, so a run deleted in the meantime stays deleted.
-            container.runs.log.value.runs.firstOrNull { it.id == run.id }?.let { container.runs.update(it.copy(segments = smoothed)) }
+            }
+            if (smoothed != null) change { it.copy(segments = smoothed) }
+            val line = smoothed ?: run.segments
+            val snapped = withContext(Dispatchers.IO) {
+                runCatching {
+                    val placed = tiles.load(Tiles.along(line)) ?: return@runCatching null
+                    val first = line.first { it.isNotEmpty() }.first()
+                    RouteMatcher.snap(line, PathGraph.build(placed, first.lat, first.lon))
+                }.getOrNull()
+            }
+            if (snapped != null) change { it.copy(snapped = snapped) }
         }
     }
 

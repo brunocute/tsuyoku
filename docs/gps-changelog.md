@@ -169,3 +169,18 @@ The z14 OpenFreeMap tiles around a route (same source as the maps, 50 MB cache) 
 graph of walkable ways: motorways, rail and ferries left out, ground-level lines joined where they
 cross. One real central-London tile: 119 km of ways, 98% of nodes in one network, 80 ms to build.
 Replay numbers: unchanged.
+
+## Snapping to roads and paths
+
+After saving, the route is matched onto the path graph (HMM, Newson & Krumm, with an "off the
+paths" choice so grass and unmapped paths stay GPS). It is stored separately: distance, ghost and
+bests keep the GPS line, and "Show GPS line" brings it back on the map. Streets along the true
+tracks, mean error in metres:
+
+| fixture | smoothed → snapped |
+|---|---|
+| loop_2laps | 2.14 → 0.22 |
+| out_and_back | 1.74 → 0.14 |
+| tree_cover | 1.15 → 0.11 |
+
+Replay distances: unchanged. The privacy policy now lists the tile download.

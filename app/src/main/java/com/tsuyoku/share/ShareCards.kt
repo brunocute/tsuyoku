@@ -141,7 +141,7 @@ object ShareCards {
             atMs = run.startedAtMs,
             lat = first?.lat, lon = first?.lon, zone = zone.id,
             // Only what was recorded: signal gaps show as breaks.
-            route = com.tsuyoku.run.solidLines(run.segments).map { seg -> seg.map { it.lat to it.lon } },
+            route = com.tsuyoku.run.solidLines(run.shownSegments).map { seg -> seg.map { it.lat to it.lon } },
             blocks = (if (bigBlocks) Units.dist(run.distanceM) else Units.dist(run.distanceM) * 4).toInt().coerceIn(0, MAX_BLOCKS),
             blockLabel = "1 block = $blockWord",
             lines = listOf(ShareStat(run.kind.label.uppercase(), "${Units.distText(run.distanceM)} ${Units.distUnit}"), ShareStat("TIME", time), ShareStat("PACE", "$pace${Units.paceUnit}")) +
@@ -211,7 +211,7 @@ object ShareCards {
             lat = weekRuns.firstNotNullOfOrNull { r -> r.segments.firstOrNull { it.isNotEmpty() }?.first()?.lat } ?: place?.first,
             lon = weekRuns.firstNotNullOfOrNull { r -> r.segments.firstOrNull { it.isNotEmpty() }?.first()?.lon } ?: place?.second,
             zone = zone.id,
-            route = weekRuns.maxByOrNull { it.distanceM }?.let { r -> com.tsuyoku.run.solidLines(r.segments).map { seg -> seg.map { it.lat to it.lon } } } ?: emptyList(),
+            route = weekRuns.maxByOrNull { it.distanceM }?.let { r -> com.tsuyoku.run.solidLines(r.shownSegments).map { seg -> seg.map { it.lat to it.lon } } } ?: emptyList(),
             blocks = active.size * 8,
             blockLabel = "8 blocks = 1 active day",
             lines = days.map { d ->

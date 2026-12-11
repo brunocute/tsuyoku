@@ -74,6 +74,25 @@ class RouteSmootherTest {
         assertEquals(t.activeSpans, RunTracker.restore(t.checkpoint("r", 0, 0, fixes.last().timeMs, null)).activeSpans)
     }
 
+    /** Streets along the fixtures' true tracks: the matched line is closer to them still. */
+    @Test
+    fun snappingOntoTheStreetsGetsCloserStill() {
+        val md = StringBuilder("| fixture | mean error m (smoothed → snapped) |\n|---|---|\n")
+        for (name in listOf("loop_2laps", "out_and_back", "tree_cover")) {
+            val fixes = load(name)
+            val live = GpsLog.replay(fixes)
+            val saved = RouteSmoother.smooth(fixes, live.activeSpans, live.distanceM)!!
+            val truth = truth(name)
+            val snapped = RouteMatcher.snap(saved, streets(truth))!!
+            val before = meanError(saved, truth)
+            val after = meanError(snapped, truth)
+            md.appendLine(String.format(Locale.US, "| %s | %.2f → %.2f |", name, before, after))
+            assertTrue("$name: error $before → $after", after < before)
+            assertEquals("$name: length", GhostRace.routeLength(saved), GhostRace.routeLength(snapped), GhostRace.routeLength(saved) * 0.04)
+        }
+        File("build/reports/route-snapper.md").apply { parentFile.mkdirs() }.writeText(md.toString())
+    }
+
     @Test
     fun anEstimatedGapStaysInTheSavedLine() {
         val fixes = load("gap_straight")

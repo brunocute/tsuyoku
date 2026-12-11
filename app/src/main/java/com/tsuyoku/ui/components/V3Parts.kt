@@ -214,7 +214,7 @@ object RecentActivity {
                     "Time" to clock(r.activeDurationMs),
                 ),
                 label = "GPS tracked",
-                route = r.segments,
+                route = r.shownSegments,
                 shareRoute = ShareRoutes.run(r.id),
                 openRoute = "run/show/${r.id}",
                 atMs = r.startedAtMs,

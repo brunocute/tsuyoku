@@ -26,6 +26,7 @@ The app uses the internet only for these:
 | --- | --- | --- |
 | You tap "Show local weather" or pick a place | Your location rounded to about 1 km, or the place name you type | [Open-Meteo](https://open-meteo.com/en/terms) |
 | You open a map for a walk or run | Which map tiles are needed, which shows roughly the area you are looking at | [OpenFreeMap](https://openfreemap.org/) |
+| A walk or run is saved | The same map tiles for the area it covered, to lay your route onto roads and paths | [OpenFreeMap](https://openfreemap.org/) |
 | You tap Download for the on-phone AI | An ordinary file download; none of your data | [Hugging Face](https://huggingface.co/privacy) |
 
 Like any website, these services see your phone's IP address when it connects.
