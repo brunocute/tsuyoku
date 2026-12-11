@@ -129,6 +129,20 @@ class GpsReplayTest {
     }
 
     @Test
+    fun aPhoneThatOnlySendsEverySevenSecondsIsNotOneLongGap() {
+        val t = RunTracker()
+        val fixes = load("straight_1km").filterIndexed { i, _ -> i % 7 == 0 }
+        t.start(fixes.first().timeMs)
+        fixes.forEach { t.onFix(it) }
+        // As good as with no gap rule at all (locking alone costs the first 40 m at this rate).
+        val noRule = RunTracker(GpsSmoother(SmootherConfig(gapMs = 3_600_000))).also { it.start(fixes.first().timeMs) }
+        fixes.forEach { noRule.onFix(it) }
+        assertNear(noRule.distanceM, t.distanceM, 0.02, "sparse")
+        assertTrue("estimated ${t.estimatedM}", t.estimatedM < 80)
+        assertEquals(1, t.segments.count { it.isNotEmpty() })
+    }
+
+    @Test
     fun aBusRideAddsNothing() { gapCase("gap_vehicle", 600.0, 0.0..0.0, segments = 2) }
 
     @Test

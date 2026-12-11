@@ -142,6 +142,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
     class Anchor(val lat: Double, val lon: Double, val timeMs: Long, val moving: Boolean, val bearingDeg: Double?)
 
     private var lost: Lost? = null
+    /** How far apart fixes come when the phone only sends them slowly (battery saver); else 0. */
+    private var sparseMs = 0L
     /** A fix of the run itself (not warm-up) has been used since the last start or resume. */
     private var underWay = false
 
@@ -231,6 +233,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
         proven = 0
         lost = null
         underWay = false
+        sparseMs = 0
     }
 
     private fun forgetOutliers() {
@@ -307,7 +310,9 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
         val ax = x!!; val ay = y!!
         val dt = (fix.timeMs - lastTimeMs) / 1000.0
         if (dt <= 0) return Result.Rejected("out of order")
-        if (underWay && !priming && dt * 1000 > config.gapMs) return if (weak) Result.Rejected("weak GPS") else lose(fix)
+        if (dt * 1000 <= config.gapMs) sparseMs = 0
+        // A phone that is only slow isn't losing the signal: then a gap is a few missed fixes.
+        if (underWay && !priming && dt * 1000 > maxOf(config.gapMs, 3 * sparseMs)) return if (weak) Result.Rejected("weak GPS") else lose(fix)
         val prevX = ax.p; val prevY = ay.p
         ax.predict(dt, config.accelNoise); ay.predict(dt, config.accelNoise)
         lastTimeMs = fix.timeMs
@@ -450,6 +455,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private
         pending.addLast(fix)
         if (pending.size < config.lockFixes) return Result.Acquiring("waiting for a steady GPS fix")
         val at = pending.last()
+        val apart = pending.zipWithNext { a, b -> b.timeMs - a.timeMs }
+        if (lost != null && apart.all { it > config.gapMs }) sparseMs = apart.max()
         pending.clear()
         start(at)
         val before = lost ?: return accepted(at, stepM = 0.0, newSegment = true)

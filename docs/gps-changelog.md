@@ -197,3 +197,8 @@ numbers unchanged.
 
 A run with any mocked position is marked, says so on the finish screen and summary, and wins no
 medals or personal bests (debug builds still count it). Replay numbers: unchanged.
+
+## Fixes arriving slowly
+
+A phone that only sends a fix every 6 to 7 s (battery saver) isn't treated as losing the signal
+over and over; the gap rule scales to how often fixes really come.
