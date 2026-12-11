@@ -26,6 +26,10 @@ data class GpsFix(
     val warmup: Boolean = false,
 )
 
+/** A stretch of a run when it was recording, as the wall times of its first and last fix. */
+@Serializable
+data class TimeSpan(val fromMs: Long, val toMs: Long)
+
 @Serializable
 data class RunPoint(val lat: Double, val lon: Double, val tMs: Long)
 
@@ -87,6 +91,7 @@ data class RunCheckpoint(
     /** Item 11: the activity being raced, and when you crossed its finish (active ms). */
     val ghostId: String? = null,
     val ghostFinishedAtMs: Long? = null,
+    val activeSpans: List<TimeSpan> = emptyList(),
 )
 
 /**
@@ -118,6 +123,11 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     /** (fix time, moving speed) over the last few minutes, for suggesting a different kind. */
     private val recentSpeeds = ArrayDeque<Pair<Long, Double>>()
 
+    private val _activeSpans = mutableListOf<TimeSpan>()
+    /** When the run was recording, for [RouteSmoother] to pick its fixes out of the raw log. */
+    val activeSpans: List<TimeSpan> get() = _activeSpans.toList()
+    private var spanOpen = false
+
     /** The newest smoothed position. */
     var position: GpsSmoother.Result.Accepted? = null
         private set
@@ -147,6 +157,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         activeBeforeMs += nowMs - (runningSinceMs ?: nowMs)
         runningSinceMs = null
         state = RunState.PAUSED
+        spanOpen = false
         recent.clear()
         lastMovingMs = null
     }
@@ -178,6 +189,10 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     /** Returns true if the fix was accepted. Ignored unless running. */
     fun onFix(fix: GpsFix): Boolean {
         if (state != RunState.RUNNING) return false
+        val span = _activeSpans.lastOrNull()
+        if (spanOpen && span != null) _activeSpans[_activeSpans.lastIndex] = span.copy(toMs = maxOf(span.toMs, fix.wallTimeMs))
+        else _activeSpans += TimeSpan(fix.wallTimeMs, fix.wallTimeMs)
+        spanOpen = true
         when (val r = smoother.offer(fix)) {
             is GpsSmoother.Result.Acquiring -> { lastReason = r.reason; return false }
             is GpsSmoother.Result.Rejected -> { rejectedFixes++; lastReason = r.reason; return false }
@@ -259,6 +274,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             segments = _segments.map { it.toList() },
             speedBuckets = buckets.toMap(),
             rawLogFile = rawLogFile,
+            activeSpans = activeSpans,
         )
 
     companion object {
@@ -278,6 +294,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
             _segments += cp.segments.map { it.toMutableList() }
             if (_segments.isEmpty()) _segments += mutableListOf<RunPoint>()
             buckets += cp.speedBuckets
+            _activeSpans += cp.activeSpans
         }
     }
 }

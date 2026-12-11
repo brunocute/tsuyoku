@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -278,7 +279,8 @@ class RunService : Service(), LocationListener {
             // Nothing running in this process (e.g. the notification outlived it): save any checkpoint.
             RunFiles.readCheckpoint(this)?.let { cp ->
                 val container = appContainer
-                container.appScope.launch { container.runs.add(RunFiles.runFrom(cp, RunCalories.forCheckpoint(cp, container.profile.value), container.runs.log.value.runs)) }
+                val saved = RunFiles.runFrom(cp, RunCalories.forCheckpoint(cp, container.profile.value), container.runs.log.value.runs)
+                saveAndSmooth(saved, cp.activeSpans, cp.rawLogFile?.let { RunFiles.log(this, it) })
                 io.execute { RunFiles.clearCheckpoint(this) }
             }
             stopEverything()
@@ -300,12 +302,24 @@ class RunService : Service(), LocationListener {
             ghostOf = race?.ghost?.run?.id,
             ghostResultS = ghostStatus?.resultS,
         )
-        val container = appContainer
-        container.appScope.launch { container.runs.add(run) }
+        saveAndSmooth(run, t.activeSpans, log?.file)
         ticker?.cancel()
         io.execute { RunFiles.clearCheckpoint(this) }
         publish(savedRunId = run.id)
         stopEverything()
+    }
+
+    /** Saves the run with its live line, then swaps in the smoothed one when it's worked out. */
+    private fun saveAndSmooth(run: SavedRun, spans: List<TimeSpan>, rawLog: File?) {
+        val container = appContainer
+        container.appScope.launch {
+            container.runs.add(run)
+            val smoothed = withContext(Dispatchers.Default) {
+                runCatching { RouteSmoother.smooth(GpsLog.parse(rawLog!!.readText()), spans, run.distanceM) }.getOrNull()
+            } ?: return@launch
+            // By id, so a run deleted in the meantime stays deleted.
+            container.runs.log.value.runs.firstOrNull { it.id == run.id }?.let { container.runs.update(it.copy(segments = smoothed)) }
+        }
     }
 
     private fun stopEverything() {

@@ -74,7 +74,28 @@ data class SmootherConfig(
  *   travel over a window). While still, the counted point stays put, so jitter adds nothing;
  *   when you move off, the straight line from it is added, so the first metres aren't lost.
  */
-class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
+class GpsSmoother(private val config: SmootherConfig = SmootherConfig(), private val trace: MutableList<Step>? = null) {
+
+    /**
+     * One move of the filter, kept in [trace] for smoothing a finished run. The states hold
+     * position, velocity and covariance (p, v, pp, pv, vv) for east then north.
+     */
+    class Step(
+        val dt: Double,
+        val wallTimeMs: Long,
+        /** Before using the fix; null on the first of a segment. */
+        val predicted: DoubleArray?,
+        val filtered: DoubleArray,
+        val newSegment: Boolean,
+        val accepted: Boolean,
+        val moving: Boolean,
+        /** A warm-up fix: part of the filter's history, not of the run. */
+        val primed: Boolean,
+    )
+
+    private var predicted: DoubleArray? = null
+    private var predictedDt = 0.0
+    private var priming = false
 
     sealed interface Result {
         /** Waiting for a stable first fix; nothing is counted. */
@@ -193,12 +214,32 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
      * is counted from it, so distance starts from where the filter is now.
      */
     fun prime(fix: GpsFix) {
+        priming = true
         offer(fix)
+        priming = false
         countedX = x?.p ?: return
         countedY = y?.p ?: return
     }
 
     fun offer(fix: GpsFix): Result {
+        predicted = null
+        val result = filter(fix)
+        if (trace != null) {
+            val accepted = result as? Result.Accepted
+            val first = accepted?.newSegment == true
+            if (first || predicted != null) {
+                trace.add(Step(predictedDt, fix.wallTimeMs, predicted.takeUnless { first }, state(), first, accepted != null, moving, priming))
+            }
+        }
+        return result
+    }
+
+    private fun state(): DoubleArray {
+        val a = x!!; val b = y!!
+        return doubleArrayOf(a.p, a.v, a.pp, a.pv, a.vv, b.p, b.v, b.pp, b.pv, b.vv)
+    }
+
+    private fun filter(fix: GpsFix): Result {
         if (!fix.accuracyM.isFinite() || fix.accuracyM > config.maxAccuracyM) {
             return if (locked) Result.Rejected("weak GPS") else Result.Acquiring("waiting for a better GPS fix")
         }
@@ -212,6 +253,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         val prevX = ax.p; val prevY = ay.p
         ax.predict(dt, config.accelNoise); ay.predict(dt, config.accelNoise)
         lastTimeMs = fix.timeMs
+        if (trace != null) { predicted = state(); predictedDt = dt }
 
         val (zx, zy) = local(fix.lat, fix.lon)
         val r = fix.accuracyM.toDouble().let { it * it }
@@ -413,7 +455,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         return (lon - lon0) * kx * M_PER_DEG to (lat - lat0) * M_PER_DEG
     }
 
-    private fun toLatLon(px: Double, py: Double): Pair<Double, Double> =
+    /** Latitude and longitude of a point in the filter's local metres. */
+    internal fun toLatLon(px: Double, py: Double): Pair<Double, Double> =
         (lat0 + py / M_PER_DEG) to (lon0 + px / (kx * M_PER_DEG))
 
     companion object {

@@ -106,3 +106,17 @@ enough), then re-anchoring. Like the gate, it now never rejects a fix within 15 
 Other rows are unchanged. Also: current pace starts over when you set off again (4 s into a rep
 it read 27 min/km from the standing time), and a fix delivered twice while locking is ignored
 rather than restarting the lock.
+
+## Chunk 7: smoothed saved route
+
+At stop the raw log is replayed, smoothed backwards (Rauch-Tung-Striebel) and simplified at 2 m;
+the live distance is kept. Replay numbers are unchanged.
+
+| fixture | mean error m (live → saved) | points | saved length vs live distance |
+|---|---|---|---|
+| loop_2laps | 2.56 → 2.14 | 333 → 37 | +0.9% |
+| out_and_back | 2.19 → 1.74 | 370 → 23 | -0.6% |
+| tree_cover | 1.82 → 1.15 | 331 → 19 | +0.5% |
+
+The simplification measures each point against where the straight line would have had you at that
+moment, so stops survive for the ghost and the 1 km / 5 km records.
