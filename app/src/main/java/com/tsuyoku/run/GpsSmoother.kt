@@ -220,7 +220,10 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         val impliedSpeed = hypot(zx - prevX, zy - prevY) / dt
         // A weak fix is scattered by tens of metres, so only the gate (which allows for that)
         // judges it, and a rejected one is no evidence that the anchor was wrong.
-        if (innovation > gate || (!weak && impliedSpeed > config.maxSpeedMps)) {
+        // The speed test measures to a noisy raw point (at 5 m/s a few metres of scatter already
+        // reads as over 43 km/h), so like the gate it never rejects a fix closer than gateMinM.
+        val tooFast = impliedSpeed > config.maxSpeedMps && innovation > config.gateMinM
+        if (innovation > gate || (!weak && tooFast)) {
             if (held > 0) {
                 held++
                 heldBlind = if (trustedSpeed(fix) == null) heldBlind + 1 else 0
@@ -341,7 +344,9 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
 
     private fun acquire(fix: GpsFix): Result {
         val last = pending.lastOrNull()
-        if (last != null && (fix.timeMs <= last.timeMs || !consistent(last, fix, config.maxSpeedMps))) pending.clear()
+        // A fix delivered twice, or late, says nothing new: ignore it.
+        if (last != null && fix.timeMs <= last.timeMs) return Result.Acquiring("waiting for a steady GPS fix")
+        if (last != null && !consistent(last, fix, config.maxSpeedMps)) pending.clear()
         pending.addLast(fix)
         if (pending.size < config.lockFixes) return Result.Acquiring("waiting for a steady GPS fix")
         val at = pending.last()

@@ -409,7 +409,7 @@ class RunService : Service(), LocationListener {
             quality = GpsQuality.describe(rawAccuracy, age, gpsOn, t.acquiring, t.fixUsedLately(n)),
             gpsOn = gpsOn,
             error = error,
-            stalled = t.state == RunState.RUNNING && gpsOn && (age == null || age > 30_000) && t.activeDurationMs(n) > 30_000,
+            stalled = GpsQuality.stalled(t.state == RunState.RUNNING, gpsOn, age, t.activeDurationMs(n)),
             restored = restored,
             acceptedFixes = t.acceptedFixes,
             rejectedFixes = t.rejectedFixes,

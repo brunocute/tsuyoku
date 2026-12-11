@@ -111,6 +111,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     private val recent = ArrayDeque<Pair<Long, Double>>()
     private var lastMovingMs: Long? = null
     private var lastAcceptedMs: Long? = null
+    private var wasMoving = false
     /** Time of the last warm-up fix, until the first fix of the run is counted. */
     private var primedAtMs: Long? = null
     private val buckets = mutableMapOf<Int, Long>()
@@ -156,6 +157,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         runningSinceMs = nowMs
         smoother.breakSegment()
         lastAcceptedMs = null
+        wasMoving = false
         _segments += mutableListOf<RunPoint>()
     }
 
@@ -185,6 +187,10 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
                 position = r
                 if (r.newSegment && _segments.last().isNotEmpty()) _segments += mutableListOf<RunPoint>()
                 val dtMs = lastAcceptedMs?.let { fix.timeMs - it } ?: 0L
+                // Setting off again: pace starts over, or the stop would drag it down for 20 s.
+                // The window begins after this first step, which is a one-off catch-up.
+                if (r.moving && !wasMoving) recent.clear()
+                wasMoving = r.moving
                 lastAcceptedMs = fix.timeMs
                 // Already moving at Start: the first step reaches back to the last warm-up fix,
                 // so only its part after Start counts.
@@ -302,6 +308,10 @@ class BearingSmoother(private val alpha: Double = 0.15, private val minSpeedMps:
 /** GPS quality in plain words for the run screen. */
 object GpsQuality {
     private val limits = SmootherConfig()
+
+    /** No fix for half a minute of a run with GPS on: Android may be holding updates back. */
+    fun stalled(running: Boolean, gpsOn: Boolean, fixAgeMs: Long?, activeMs: Long): Boolean =
+        running && gpsOn && (fixAgeMs == null || fixAgeMs > 30_000) && activeMs > 30_000
 
     /** [counting] means a fix was used in the last few seconds, which matters for weak ones. */
     fun describe(accuracyM: Float?, fixAgeMs: Long?, gpsOn: Boolean, acquiring: Boolean, counting: Boolean = false): String = when {

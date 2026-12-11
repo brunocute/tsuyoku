@@ -196,6 +196,63 @@ class GpsReplayTest {
     }
 
     @Test
+    fun outAndBack() {
+        // 500 m out, back, then a 20 m zigzag with six turns.
+        assertNear(1119.0, GpsLog.replay(load("out_and_back")).distanceM, 0.03, "out and back")
+    }
+
+    @Test
+    fun intervals() {
+        val fixes = load("intervals")
+        val t = RunTracker()
+        t.start(fixes.first().timeMs)
+        var stoppedAt = 0.0
+        fixes.forEach { f ->
+            t.onFix(f)
+            // 5 s standing, then 4 x (40 s at 5 m/s, 60 s standing).
+            val s = (f.timeMs / 1000).toInt() - 5
+            if (s < 0) return@forEach
+            val rep = s / 100 + 1
+            when (s % 100) {
+                5 -> {
+                    val pace = t.currentPaceSecPerKm(f.timeMs)
+                    assertTrue("rep $rep: pace $pace s/km 5 s in", pace != null && pace in 150.0..260.0)
+                }
+                39 -> stoppedAt = t.distanceM
+                99 -> assertTrue("stop $rep added ${t.distanceM - stoppedAt} m", t.distanceM - stoppedAt < 3.0)
+            }
+        }
+        assertNear(800.0, t.distanceM, 0.03, "intervals")
+    }
+
+    @Test
+    fun coldStart() {
+        // 25 s standing while GPS settles from 60 m accuracy, then 600 m north.
+        val t = GpsLog.replay(load("cold_start"))
+        assertNear(600.0, t.distanceM, 0.04, "cold start")
+        val worst = t.segments.flatten().maxOf { p ->
+            val onStreet = p.lat.coerceIn(51.5, 51.5 + 600 / M_PER_DEG)
+            RunMath.haversineM(p.lat, p.lon, onStreet, -0.1)
+        }
+        // The bad early fixes are 40 m or more off.
+        assertTrue("a route point is $worst m off, from the bad early fixes", worst <= 20.0)
+    }
+
+    @Test
+    fun batchedWithTheScreenOff() {
+        val fixes = load("batched_screen_off")
+        val t = GpsLog.replay(fixes)
+        assertNear(999.0, t.distanceM, 0.03, "batched")
+        // The three fixes delivered twice change nothing.
+        val once = fixes.distinctBy { it.timeMs }
+        assertEquals(3, fixes.size - once.size)
+        assertEquals(GpsLog.replay(once).distanceM, t.distanceM, 0.0)
+        // Ten at once every ten seconds is not a stall.
+        assertTrue((0L..10_000).none { GpsQuality.stalled(running = true, gpsOn = true, fixAgeMs = it, activeMs = 150_000) })
+        assertTrue(GpsQuality.stalled(running = true, gpsOn = true, fixAgeMs = 31_000, activeMs = 150_000))
+    }
+
+    @Test
     fun pausedRunRestoresFromCheckpoint() {
         val fixes = load("straight_1km")
         val t = RunTracker()

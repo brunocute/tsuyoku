@@ -85,3 +85,24 @@ No route point is more than 20 m off the street. Every other fixture is unchange
 bad_first_fix and tunnel_gap. Beyond the plan: the anchor needs 10 Doppler fixes behind it before
 it can overrule positions (otherwise bad_first_fix keeps its stale first lock), and positions are
 believed again after 60 reflections, or after 10 with no trusted Doppler.
+
+## Chunk 6: asserts for intervals, cold start, out-and-back, batched delivery
+
+The 43 km/h jump test was rejecting ordinary noisy fixes (at 5 m/s a few metres of scatter is
+enough), then re-anchoring. Like the gate, it now never rejects a fix within 15 m.
+
+| fixture | distance m (before → after) | error % | segments | rejected |
+|---|---|---|---|---|
+| intervals | 760.9 → 799.5 | -4.9 → -0.1 | 2 → 1 | 7 → 0 |
+| loop_2laps | 972.5 → 992.8 | -3.2 → -1.2 | 2 → 1 | 5 → 0 |
+| cold_start | 581.1 → 590.1 | -3.1 → -1.7 | 1 | 3 → 0 |
+| cold_start_running | 505.5 → 520.3 | -15.7 → -13.3 | 1 | 5 → 0 |
+| tree_cover | 977.9 → 983.9 | -2.1 → -1.5 | 1 | 2 → 0 |
+| tunnel_gap | 961.6 → 967.5 | -1.9 → -1.3 | 1 | 2 → 0 |
+| batched_screen_off | 989.0 → 992.1 | -1.0 → -0.7 | 1 | 4 → 3 (the duplicates) |
+| walk_1km | 995.7 → 998.6 | -0.4 → -0.1 | 1 | 2 → 0 |
+| bad_first_fix | 592.3 → 595.0 | -1.3 → -0.8 | 2 | 4 → 3 |
+
+Other rows are unchanged. Also: current pace starts over when you set off again (4 s into a rep
+it read 27 min/km from the standing time), and a fix delivered twice while locking is ignored
+rather than restarting the lock.
