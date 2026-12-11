@@ -30,10 +30,10 @@ android {
         applicationId = "com.brunocute.tsuyoku"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
+        versionCode = 29
         // Versions: 1.1, 1.2, 1.3 ... per feature build; small fix builds add a part (1.5.1, 1.5.2);
         // a major overhaul moves to the next number (2.1). versionCode just counts up.
-        versionName = "2.2.1"
+        versionName = "2.3"
 
         // Phones only: arm64 and 32-bit arm native code. `-Pemulator` adds x86/x86_64 for the
         // Android emulator on a PC; `-PphoneOnly` keeps just arm64 for the smallest USB install.

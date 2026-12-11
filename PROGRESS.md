@@ -1,5 +1,21 @@
 # Progress
 
+## 2.3: launch readiness (branch launch-2.3)
+- [x] Fully local: Google sign-in, cloud backup, Firebase and their libraries removed.
+- [x] No API keys: weather and place search moved to Open-Meteo (free for non-commercial use).
+  Current location is used only after "Show local weather".
+- [x] Play requirements: target API 36, background location and battery-exemption permissions
+  removed, privacy policy (PRIVACY.md, also in Settings), upload signing from the gitignored
+  keystore.properties.
+- [x] Setup ends with a first counted set; the camera shows the counting strictness; a streak
+  forgives one missed day a week; Progress shows first-time milestones.
+- [x] docs/PLAY_LAUNCH.md: listing text, form answers, closed test, release steps.
+- Checked on the emulator: setup to the push-up camera, local weather, Progress, Privacy.
+  **Not checked on a real phone.**
+- Known gaps: no way to move data to a new phone; no demo GIF (needs real footage).
+- To test on a phone: fresh install, finish setup, count the first set; tap "Show local weather";
+  start a run and lock the screen.
+
 ## 2.0: the v3 redesign (design/UX.md, TRAINER.md, design/v3)
 - [x] A: camera screen from the v3 mockups (segmented rep ring over a short black box, portrait
   and landscape); water and every game removed (old saves still load); honest share cards

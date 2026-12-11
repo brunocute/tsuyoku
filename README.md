@@ -24,6 +24,8 @@ has only been checked with unit tests and on the Android emulator. See
 | Set recording and replay | Emulator only; depends on the phone's camera |
 | Dead hang (camera timed, beta; hand timer) | Unit-tested, emulator only. Not tried on a bar |
 | Coach (goal reading, week plans, ladders, feedback) | Unit-tested with the TRAINER.md mock people; emulator only |
+| Streak with a weekly rest-day freeze, milestones | Unit-tested, emulator only |
+| First counted set at the end of setup | Emulator only |
 | Run tracker (GPS, foreground service) | Emulator with simulated GPS only. Not run outdoors |
 | 3D map (MapLibre + OpenFreeMap) | Emulator only |
 | Trainer | Unit-tested (including mock people: beginner, strong, tired, struggling, back after a break, under 18), emulator only |
@@ -32,31 +34,37 @@ has only been checked with unit tests and on the Android emulator. See
 
 ## Privacy
 
+Everything stays on the phone: no account, no server, no backend, no ads, no analytics. Camera
+frames, workouts, recordings, runs and step data are kept in app-private storage, and cloud
+backup is off (`android:allowBackup="false"`), so a lost or replaced phone loses them. ML Kit's
+usage-log upload backend is removed from the manifest, so pose detection sends nothing either.
+The INTERNET permission is used only for:
+
+- **Map tiles** from OpenFreeMap for the run map.
+- **Weather** from Open-Meteo on Today, only after you tap "Show local weather" or pick a place.
+  Your location is rounded to 2 decimal places (about 1 km) before it is sent, and the forecast
+  is cached on the phone for 30 minutes.
+- **An optional AI model** from Hugging Face, only when you tap Download.
+
+Steps are read from Health Connect (step totals only, nothing is written) or this phone's step
+sensor, and never leave the phone. The full policy is [PRIVACY.md](PRIVACY.md), also in the app
+under Settings > Privacy.
+
 **Before any public release:** India's DPDP rules for under-18s must be reviewed with an adult
 (and ideally a lawyer). The app asks for age (minimum 13) and shows 13 to 17 year olds a note to
 use it with a parent or guardian's OK, but a tickbox or note is not verified parental consent.
-Camera frames, workouts, recordings, runs and step data stay on the phone, in app-private
-storage, with no account, backend, ads or analytics. ML Kit's usage-log upload backend is removed
-from the manifest, so pose detection doesn't send anything either. The INTERNET permission is used
-for exactly two things:
-- **Map tiles** from OpenFreeMap for the run map.
-- **Weather** from WeatherAPI.com on the Home tab, only after you tap "Show local weather". Your
-  location is rounded to 2 decimal places (about 1 km) before it is sent, and the forecast is
-  cached on the phone for 30 minutes.
 
-Steps are read from Health Connect (step totals only, nothing is written) or this phone's step
-sensor, and never leave the phone.
+## Secrets
 
-### Weather API key
-Weather needs a free WeatherAPI.com key. Put it in `local.properties` (already gitignored):
+The source needs **no API keys**. Two optional, gitignored files hold the things that must not
+be committed:
 
-```
-WEATHER_API_KEY=your_key_here
-```
+- `keystore.properties`: `storeFile`, `storePassword`, `keyAlias`, `keyPassword` for signing
+  release builds with your upload key.
+- `local.properties`: `reportEmail=` for the address bug reports are sent to. It is compiled into
+  the APK, so use an address you are happy to make public.
 
-and rebuild. Without a key the app builds normally and Home shows "Weather not set up". Note that
-a key built into an APK can be extracted by anyone who has the APK, so use a free key you're
-happy to rotate.
+Publishing on Google Play is covered in [docs/PLAY_LAUNCH.md](docs/PLAY_LAUNCH.md).
 
 ## Licence
 
@@ -64,8 +72,7 @@ Tsuyoku's own code is free software under the **GNU General Public License v3.0*
 [LICENSE](LICENSE)). Copyright (C) 2026 Arya Kakani.
 
 The app is **not** entirely open source: it also uses some proprietary libraries and services
-(Google ML Kit pose detection, Google Play services, Firebase, Play Core, Play Integrity, and the
-WeatherAPI.com service). A draft section 7 additional permission for linking with them is in
+(Google ML Kit pose detection and Google Play services). A draft section 7 additional permission for linking with them is in
 [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md). Every library and its licence is listed in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (also in the app under Settings > Licences).
 The optional AI models (Gemma 4 E2B, Qwen3 0.6B) are Apache-2.0 and downloaded separately.
@@ -85,12 +92,13 @@ gold lap, each easter egg, the badge show and the trainer on mock people. It is
 not in release builds, and nothing it shows is saved.
 
 ## Build and run
-Requires JDK 17 and the Android SDK (compiles against platform 36, targets 35; Gradle fetches
-platform 36 on first build if it is missing).
+Requires JDK 17 and the Android SDK (compiles against and targets platform 36; Gradle fetches
+it on first build if it is missing).
 
 ```sh
 ./gradlew testDebugUnitTest   # unit tests: counters, run maths, trainer, storage
 ./gradlew installDebug        # install on a connected device
+./gradlew bundleRelease       # the .aab for Google Play
 ```
 
 ### Push-up counter

@@ -534,16 +534,21 @@ internal fun CameraWorkoutScreen(viewModel: ExerciseViewModel, onBack: () -> Uni
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ScrimButton(V3Icons.Close, null, "Close") { onBack() }
-                    Column(
-                        Modifier.weight(1f).padding(horizontal = 8.dp).combinedClickable(onClick = {}, onLongClick = { debug = !debug; Haptics.tick(view) }),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(type.label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center)
-                        // What counts as a rep here (Settings > Range of motion).
-                        Text(
-                            "${state.strictness.label} counting", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1,
-                            modifier = Modifier.semantics { contentDescription = "${state.strictness.label} counting. ${state.strictness.about}" },
-                        )
+                    // A dark pill behind both lines, like the buttons, so a bright picture can't hide them.
+                    Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier.clip(RoundedCornerShape(50)).background(V3.Scrim)
+                                .combinedClickable(onClick = {}, onLongClick = { debug = !debug; Haptics.tick(view) })
+                                .padding(horizontal = 18.dp, vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(type.label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center)
+                            // What counts as a rep here (Settings > Range of motion).
+                            Text(
+                                "${state.strictness.label} counting", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1,
+                                modifier = Modifier.semantics { contentDescription = "${state.strictness.label} counting. ${state.strictness.about}" },
+                            )
+                        }
                     }
                     ScrimButton(V3Icons.Flip, "Flip", "Flip camera") { flip() }
                 }

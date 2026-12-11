@@ -17,10 +17,7 @@ without the Excepted Libraries' own code being subject to the GPL, provided that
 GPL for all of Tsuyoku's own code and the licence terms of each Excepted Library:
 
 - Google ML Kit (Pose Detection, and its bundled models), under the ML Kit Terms of Service;
-- Google Play services, Firebase (Authentication, Firestore) and Credential Manager / Google
-  Identity libraries, under their Google terms;
-- Google Play Core libraries (asset delivery, pulled in by LiteRT) and Play Integrity, under the
-  Play Core Software Development Kit Terms of Service and Play Integrity API terms;
+- Google Play services, under its Google terms;
 - any library distributed under the Android Software Development Kit License;
 - other versions of the above that replace them with the same function.
 
@@ -36,7 +33,7 @@ want to, delete this permission from your version.
   plain GPL-3.0 (with no such permission) can't be mixed in without their agreement.
 - It does not cover the Tsuyoku name, the Tsuyo character or the app icon (see README:
   trademarks and branding are not licensed by the GPL or this permission).
-- It does not cover services: the weather API key, Firebase project and Play Console accounts
+- It does not cover services: the weather service, the map tiles and Play Console accounts
   are not part of the source and are not granted to anyone.
 - It does not make the combined app "all open source": the Excepted Libraries stay proprietary.
 - It is not needed for, and does not change, Apache-2.0 / MIT / BSD libraries (already

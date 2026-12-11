@@ -4,7 +4,7 @@ Tsuyoku is built with the open source and Google libraries, data and assets belo
 
 ## This app
 
-Tsuyoku's own code: Copyright (C) 2026 Arya Kakani, GNU General Public License v3.0 (https://www.gnu.org/licenses/gpl-3.0.html), with a draft section 7 permission for the proprietary Google libraries below. Not everything here is open source: ML Kit, Google Play services, Firebase, Play Core and Play Integrity are proprietary. The Tsuyoku name, the Tsuyo character and the logo are not covered by the GPL.
+Tsuyoku's own code: Copyright (C) 2026 Arya Kakani, GNU General Public License v3.0 (https://www.gnu.org/licenses/gpl-3.0.html), with a draft section 7 permission for the proprietary Google libraries below. Not everything here is open source: ML Kit and Google Play services are proprietary. The Tsuyoku name, the Tsuyo character and the logo are not covered by the GPL.
 
 ## Not code
 
@@ -12,7 +12,7 @@ Tsuyoku's own code: Copyright (C) 2026 Arya Kakani, GNU General Public License v
 - **Map data**: © OpenStreetMap contributors, available under the Open Database License (ODbL), https://www.openstreetmap.org/copyright. Tiles and styles from OpenFreeMap (https://openfreemap.org, no key, MIT-licensed project) using the OpenMapTiles schema (© OpenMapTiles). Credited on the live map (MapLibre's attribution button) and on the finish animation.
 - **Space Grotesk** font: Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk), SIL Open Font License 1.1. Full text at the end of Settings > Licences (app/src/main/assets/licenses/SpaceGrotesk-OFL.txt).
 - **Inter** font: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1. Full text at the end of Settings > Licences (app/src/main/assets/licenses/Inter-OFL.txt).
-- **Weather**: data from WeatherAPI.com, credited on Today ("Weather by WeatherAPI.com").
+- **Weather and place search**: Weather data by Open-Meteo.com (https://open-meteo.com), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), credited on Today. Place search uses Open-Meteo's geocoding API, whose place names come from GeoNames (https://www.geonames.org, CC BY 4.0). The free API is for non-commercial use.
 - **Pose models**: part of ML Kit Pose Detection (ML Kit Terms of Service, below).
 
 ## Libraries
@@ -32,8 +32,6 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.arch.core:core-common:2.2.0
 - androidx.arch.core:core-runtime:2.2.0
 - androidx.autofill:autofill:1.0.0
-- androidx.biometric:biometric:1.1.0
-- androidx.browser:browser:1.4.0
 - androidx.camera:camera-camera2:1.4.1
 - androidx.camera:camera-lifecycle:1.4.1
 - androidx.camera:camera-video:1.4.1
@@ -78,8 +76,6 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.core:core-ktx:1.15.0
 - androidx.core:core-remoteviews:1.1.0
 - androidx.core:core:1.15.0
-- androidx.credentials:credentials-play-services-auth:1.5.0
-- androidx.credentials:credentials:1.5.0
 - androidx.cursoradapter:cursoradapter:1.0.0
 - androidx.customview:customview-poolingcontainer:1.0.0
 - androidx.customview:customview:1.0.0
@@ -120,7 +116,6 @@ https://www.apache.org/licenses/LICENSE-2.0
 - androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.7
 - androidx.lifecycle:lifecycle-viewmodel:2.8.7
 - androidx.loader:loader:1.0.0
-- androidx.localbroadcastmanager:localbroadcastmanager:1.0.0
 - androidx.navigation:navigation-common-ktx:2.8.5
 - androidx.navigation:navigation-common:2.8.5
 - androidx.navigation:navigation-compose:2.8.5
@@ -152,36 +147,22 @@ https://www.apache.org/licenses/LICENSE-2.0
 - com.google.android.datatransport:transport-api:2.2.1
 - com.google.android.datatransport:transport-backend-cct:2.3.3
 - com.google.android.datatransport:transport-runtime:2.2.6
-- com.google.android:annotations:4.1.1.4
 - com.google.auto.value:auto-value-annotations:1.6.3
 - com.google.code.findbugs:jsr305:3.0.2
 - com.google.code.gson:gson:2.14.0
 - com.google.errorprone:error_prone_annotations:2.48.0
-- com.google.firebase:firebase-annotations:16.2.0
-- com.google.firebase:firebase-appcheck-interop:17.0.0
-- com.google.firebase:firebase-common-ktx:21.0.0
-- com.google.firebase:firebase-common:21.0.0
-- com.google.firebase:firebase-components:18.0.0
-- com.google.firebase:firebase-database-collection:18.0.1
+- com.google.firebase:firebase-annotations:16.0.0
+- com.google.firebase:firebase-components:16.1.0
 - com.google.firebase:firebase-encoders-json:17.1.0
-- com.google.firebase:firebase-encoders:17.0.0
-- com.google.firebase:firebase-firestore:25.1.4
-- com.google.firebase:protolite-well-known-types:18.0.1
+- com.google.firebase:firebase-encoders:16.1.0
 - com.google.guava:failureaccess:1.0.1
-- com.google.guava:guava:32.1.3-android
+- com.google.guava:guava:32.0.0-jre
+- com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava
+- com.google.j2objc:j2objc-annotations:2.8
 - com.jakewharton.timber:timber:5.0.1
 - com.squareup.okhttp3:okhttp:4.12.0
 - com.squareup.okio:okio-jvm:3.6.0
 - com.squareup.okio:okio:3.6.0
-- io.grpc:grpc-android:1.62.2
-- io.grpc:grpc-api:1.62.2
-- io.grpc:grpc-context:1.62.2
-- io.grpc:grpc-core:1.62.2
-- io.grpc:grpc-okhttp:1.62.2
-- io.grpc:grpc-protobuf-lite:1.62.2
-- io.grpc:grpc-stub:1.62.2
-- io.grpc:grpc-util:1.62.2
-- io.perfmark:perfmark-api:0.26.0
 - javax.inject:javax.inject:1
 - org.jetbrains.kotlin:kotlin-reflect:2.4.0
 - org.jetbrains.kotlin:kotlin-stdlib-common:2.4.0
@@ -192,7 +173,6 @@ https://www.apache.org/licenses/LICENSE-2.0
 - org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0
 - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0
 - org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.11.0
-- org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0
 - org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3
 - org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3
 - org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.7.3
@@ -206,21 +186,11 @@ https://www.apache.org/licenses/LICENSE-2.0
 
 https://developer.android.com/studio/terms.html
 
-- com.google.android.gms:play-services-auth-api-phone:18.0.2
-- com.google.android.gms:play-services-auth-base:18.0.10
-- com.google.android.gms:play-services-auth-blockstore:16.4.0
-- com.google.android.gms:play-services-auth:21.1.1
 - com.google.android.gms:play-services-base:18.5.0
 - com.google.android.gms:play-services-basement:18.4.0
-- com.google.android.gms:play-services-fido:21.0.0
-- com.google.android.gms:play-services-identity-credentials:16.0.0-alpha02
 - com.google.android.gms:play-services-location:21.3.0
 - com.google.android.gms:play-services-tasks:18.2.0
-- com.google.android.libraries.identity.googleid:googleid:1.1.1
 - com.google.android.odml:image:1.0.0-beta1
-- com.google.android.recaptcha:recaptcha:18.6.1
-- com.google.firebase:firebase-auth-interop:20.0.0
-- com.google.firebase:firebase-auth:23.2.1
 
 ### ML Kit Terms of Service
 
@@ -241,7 +211,6 @@ https://opensource.org/licenses/BSD-3-Clause
 
 - androidx.glance:glance-appwidget-external-protobuf:1.1.1
 - androidx.health.connect:connect-client-external-protobuf:1.1.0
-- com.google.protobuf:protobuf-javalite:3.25.5
 
 ### BSD 2-Clause License
 
@@ -254,23 +223,10 @@ https://opensource.org/licenses/BSD-2-Clause
 
 https://opensource.org/licenses/MIT
 
-- org.checkerframework:checker-qual:3.37.0
-- org.codehaus.mojo:animal-sniffer-annotations:1.23
+- org.checkerframework:checker-qual:3.33.0
 
 ### Apache License 2.0, and BSD (libyuv, bundled)
 
 https://www.apache.org/licenses/LICENSE-2.0 and https://chromium.googlesource.com/libyuv/libyuv/+/refs/heads/main/LICENSE
 
 - androidx.camera:camera-core:1.4.1
-
-### Play Core Software Development Kit Terms of Service
-
-https://developer.android.com/guide/playcore/license
-
-- com.google.android.play:core-common:2.0.3
-
-### Play Integrity API Terms of Service
-
-https://developer.android.com/google/play/integrity/overview#tos
-
-- com.google.android.play:integrity:1.3.0
