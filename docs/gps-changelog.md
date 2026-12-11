@@ -162,3 +162,10 @@ this run's stride (needs 200 m of good GPS first), kept between the straight lin
 | gap_corner_steps | under 650 | 686.7 (182.5 estimated) | 700 |
 
 Straight gaps keep the line whatever the counter says. Every other fixture: unchanged.
+
+## Path data
+
+The z14 OpenFreeMap tiles around a route (same source as the maps, 50 MB cache) are decoded into a
+graph of walkable ways: motorways, rail and ferries left out, ground-level lines joined where they
+cross. One real central-London tile: 119 km of ways, 98% of nodes in one network, 80 ms to build.
+Replay numbers: unchanged.
