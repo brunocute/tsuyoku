@@ -128,6 +128,8 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
         private set
     val acquiring: Boolean get() = !smoother.locked
     val moving: Boolean get() = smoother.moving
+    /** A fix (good or weak) has been used in the last few seconds. */
+    fun fixUsedLately(nowMs: Long): Boolean = lastAcceptedMs?.let { nowMs - it <= STOPPED_AFTER_MS } == true
 
     /** Moving time per speed bucket (dm/s → ms). */
     val speedBuckets: Map<Int, Long> get() = buckets
@@ -298,11 +300,15 @@ class BearingSmoother(private val alpha: Double = 0.15, private val minSpeedMps:
 
 /** GPS quality in plain words for the run screen. */
 object GpsQuality {
-    fun describe(accuracyM: Float?, fixAgeMs: Long?, gpsOn: Boolean, acquiring: Boolean): String = when {
+    private val limits = SmootherConfig()
+
+    /** [counting] means a fix was used in the last few seconds, which matters for weak ones. */
+    fun describe(accuracyM: Float?, fixAgeMs: Long?, gpsOn: Boolean, acquiring: Boolean, counting: Boolean = false): String = when {
         !gpsOn -> "Location is off"
         accuracyM == null || fixAgeMs == null -> "Looking for GPS"
         fixAgeMs > 10_000 -> "GPS signal lost"
-        accuracyM > 25f -> "Weak GPS, distance paused"
+        accuracyM > limits.maxAccuracyM -> "Weak GPS, distance paused"
+        accuracyM > limits.goodAccuracyM -> if (counting) "Weak GPS, still counting" else "Weak GPS"
         acquiring -> "Getting a steady GPS fix"
         accuracyM <= 8f -> "Strong GPS"
         accuracyM <= 15f -> "Good GPS"

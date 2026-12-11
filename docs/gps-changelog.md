@@ -64,3 +64,13 @@ chunk 1 and 2 tables. "After" is the report's warm start column; fixtures whose 
 `cold_start` now stands 25 s while GPS settles, then runs 600 m: 581.1 m (-3.1%), was 505.5 m
 (-15.7%) when it ran from the first fix. That old case is `cold_start_running`: reported only,
 with no pass/fail limit, since nothing before the first lock can be counted.
+
+## Chunk 4: soft accuracy gate (25-50 m fixes)
+
+| fixture | distance m (before → after) | error % | rejected | largest gap s | largest jump m |
+|---|---|---|---|---|---|
+| tree_cover | 901.5 → 977.9 | -9.8 → -2.1 | 92 → 2 | 91 → 3 | 192.5 → 10.0 |
+
+The route passes within 15 m of the covered bend. Every other fixture is unchanged. One existing
+text test changed with the spec: 25-50 m now reads "Weak GPS" or "Weak GPS, still counting";
+"distance paused" is only above 50 m.

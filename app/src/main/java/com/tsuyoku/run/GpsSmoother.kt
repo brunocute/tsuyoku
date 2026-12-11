@@ -8,8 +8,13 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class SmootherConfig(
-    /** Fixes less accurate than this are ignored. */
-    val maxAccuracyM: Float = 25f,
+    /** Fixes this accurate or better are used in full. */
+    val goodAccuracyM: Float = 25f,
+    /**
+     * Fixes between [goodAccuracyM] and this (tree cover) help only once locked, with trusted
+     * Doppler speed and inside the jump gate. Anything worse is ignored.
+     */
+    val maxAccuracyM: Float = 50f,
     /** Moving faster than this (about 43 km/h) is a GPS jump, not running. */
     val maxSpeedMps: Double = 12.0,
     /** Consecutive consistent fixes needed before distance starts (also after a resume). */
@@ -50,6 +55,9 @@ data class SmootherConfig(
  * - **Jumps:** a fix far outside what the filter expects (or needing over 43 km/h) is rejected.
  *   If several rejected fixes agree with each other, the start point was wrong: the filter
  *   re-anchors there and starts a new segment, adding no distance for the jump.
+ * - **Weak fixes** (25-50 m, under trees): once locked they still steer the filter if they carry
+ *   trusted Doppler speed and are no jump, weighted by their poor accuracy. They never lock,
+ *   re-anchor or switch between moving and still.
  * - **Distance:** while moving with Doppler speed, the speed over each second (immune to
  *   sideways position wobble); otherwise the smoothed path.
  * - **Standing still:** distance only adds while moving (Doppler speed, or filter speed plus net
@@ -160,7 +168,9 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         if (!fix.accuracyM.isFinite() || fix.accuracyM > config.maxAccuracyM) {
             return if (locked) Result.Rejected("weak GPS") else Result.Acquiring("waiting for a better GPS fix")
         }
-        if (!locked) return acquire(fix)
+        val weak = fix.accuracyM > config.goodAccuracyM
+        if (!locked) return if (weak) Result.Acquiring("waiting for a better GPS fix") else acquire(fix)
+        if (weak && trustedSpeed(fix) == null) return Result.Rejected("weak GPS")
 
         val ax = x!!; val ay = y!!
         val dt = (fix.timeMs - lastTimeMs) / 1000.0
@@ -174,7 +184,10 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         val innovation = hypot(zx - ax.p, zy - ay.p)
         val gate = maxOf(config.gateMinM, config.gateSigma * sqrt((ax.pp + ay.pp) / 2 + r))
         val impliedSpeed = hypot(zx - prevX, zy - prevY) / dt
-        if (innovation > gate || impliedSpeed > config.maxSpeedMps) {
+        // A weak fix is scattered by tens of metres, so only the gate (which allows for that)
+        // judges it, and a rejected one is no evidence that the anchor was wrong.
+        if (weak && innovation > gate) return Result.Rejected("weak GPS")
+        if (!weak && (innovation > gate || impliedSpeed > config.maxSpeedMps)) {
             outliers.addLast(fix)
             trimToConsistent(outliers)
             if (outliers.size >= config.reanchorAfter) {
@@ -188,7 +201,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         outliers.clear()
 
         ax.updatePosition(zx, r); ay.updatePosition(zy, r)
-        window.addLast(Triple(fix.timeMs, zx, zy))
+        // Scattered weak positions stay out of the stillness window.
+        if (!weak) window.addLast(Triple(fix.timeMs, zx, zy))
         while (window.isNotEmpty() && fix.timeMs - window.first().first > config.windowMs) window.removeFirst()
         // Doppler speed is exact on real GNSS, but some sources (the emulator, for one) send a
         // stuck 0. If it says "still" while the position has clearly travelled, ignore it.
@@ -218,16 +232,19 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         val wasMoving = moving
         val nowMoving = if (doppler != null) doppler >= config.movingSpeedMps
         else speed >= config.movingSpeedMps && travel >= maxOf(config.windowMinM, fix.accuracyM.toDouble())
-        if (nowMoving != moving) {
-            streak++
-            if (streak >= (if (nowMoving) config.toMovingFixes else config.toStillFixes)) {
-                moving = nowMoving
-                streak = 0
-            }
-        } else streak = 0
+        if (!weak) {
+            if (nowMoving != moving) {
+                streak++
+                if (streak >= (if (nowMoving) config.toMovingFixes else config.toStillFixes)) {
+                    moving = nowMoving
+                    streak = 0
+                }
+            } else streak = 0
+        }
 
         var step = 0.0
-        if (moving) {
+        // A weak fix adds distance only when its own Doppler says you are moving.
+        if (moving && (!weak || (doppler != null && doppler >= config.movingSpeedMps))) {
             val path = hypot(ax.p - countedX, ay.p - countedY)
             // While moving with Doppler speed on both fixes a second apart, distance is the speed
             // over that second: GPS position wobble sideways adds path length (11% on the slow

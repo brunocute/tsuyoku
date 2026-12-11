@@ -31,7 +31,9 @@ class RunHelpersTest {
         assertEquals("Looking for GPS", GpsQuality.describe(null, null, gpsOn = true, acquiring = true))
         assertEquals("Strong GPS", GpsQuality.describe(5f, 1_000, gpsOn = true, acquiring = false))
         assertEquals("Good GPS", GpsQuality.describe(12f, 1_000, gpsOn = true, acquiring = false))
-        assertEquals("Weak GPS, distance paused", GpsQuality.describe(40f, 1_000, gpsOn = true, acquiring = false))
+        assertEquals("Weak GPS, still counting", GpsQuality.describe(40f, 1_000, gpsOn = true, acquiring = false, counting = true))
+        assertEquals("Weak GPS", GpsQuality.describe(40f, 1_000, gpsOn = true, acquiring = false))
+        assertEquals("Weak GPS, distance paused", GpsQuality.describe(60f, 1_000, gpsOn = true, acquiring = false, counting = true))
         assertEquals("GPS signal lost", GpsQuality.describe(5f, 20_000, gpsOn = true, acquiring = false))
         assertEquals("Getting a steady GPS fix", GpsQuality.describe(6f, 1_000, gpsOn = true, acquiring = true))
     }

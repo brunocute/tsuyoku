@@ -406,7 +406,7 @@ class RunService : Service(), LocationListener {
             position = smoothed ?: rawPosition,
             accuracyM = rawAccuracy,
             headingDeg = heading.update(null, 0.0),
-            quality = GpsQuality.describe(rawAccuracy, age, gpsOn, t.acquiring),
+            quality = GpsQuality.describe(rawAccuracy, age, gpsOn, t.acquiring, t.fixUsedLately(n)),
             gpsOn = gpsOn,
             error = error,
             stalled = t.state == RunState.RUNNING && gpsOn && (age == null || age > 30_000) && t.activeDurationMs(n) > 30_000,

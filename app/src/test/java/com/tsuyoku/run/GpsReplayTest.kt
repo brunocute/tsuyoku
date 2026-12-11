@@ -11,6 +11,8 @@ import org.junit.Test
  * src/test/resources/gps to add a real-world case.
  */
 class GpsReplayTest {
+    private val M_PER_DEG = 6_371_008.8 * Math.PI / 180
+
     private fun load(name: String): List<GpsFix> =
         GpsLog.parse(javaClass.classLoader!!.getResource("gps/$name.csv")!!.readText())
 
@@ -142,6 +144,32 @@ class GpsReplayTest {
         val start = route.first()
         // The drawn route starts at the real start (within 20 m), not at the stale fix.
         assertTrue(RunMath.haversineM(start.lat, start.lon, 51.5, -0.1) < 20.0)
+    }
+
+    @Test
+    fun treeCover() {
+        val t = GpsLog.replay(load("tree_cover"))
+        // 333 m north, 334 m east, 333 m north; 90 s of 28-45 m accuracy over the first bend.
+        assertNear(999.0, t.distanceM, 0.04, "tree cover")
+        val route = t.segments.flatten()
+        val corner = route.minOf { RunMath.haversineM(it.lat, it.lon, 51.5 + 333.0 / M_PER_DEG, -0.1) }
+        assertTrue("route passes $corner m from the bend", corner <= 15.0)
+    }
+
+    @Test
+    fun weakFixesNeedDopplerAndALock() {
+        fun weak(i: Int, speed: Float?) = GpsFix(51.5 + i * 3.0 / M_PER_DEG, -0.1, 35f, i * 1000L, speedMps = speed, speedAccMps = speed?.let { 0.5f }, bearingDeg = speed?.let { 0f })
+        // They can't lock...
+        val cold = GpsLog.replay((0..30).map { weak(it, 3f) })
+        assertEquals(0.0, cold.distanceM, 0.0)
+        assertEquals(0, cold.segments.sumOf { it.size })
+        // ...and after a lock, ones without Doppler speed are still ignored.
+        val good = (0..9).map { weak(it, 3f).copy(accuracyM = 5f) }
+        val before = GpsLog.replay(good)
+        val after = GpsLog.replay(good + (10..40).map { weak(it, null) })
+        assertEquals(before.distanceM, after.distanceM, 0.0)
+        assertEquals(31, after.rejectedFixes - before.rejectedFixes)
+        assertEquals("Doppler present: used", 120.0, GpsLog.replay(good + (10..40).map { weak(it, 3f) }).distanceM, 6.0)
     }
 
     @Test
