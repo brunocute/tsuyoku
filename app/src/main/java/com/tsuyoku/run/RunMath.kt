@@ -22,6 +22,8 @@ data class GpsFix(
     val speedMps: Float? = null,
     val speedAccMps: Float? = null,
     val bearingDeg: Float? = null,
+    /** Seen by the run screen just before Start; set when reading a raw log back. */
+    val warmup: Boolean = false,
 )
 
 @Serializable
@@ -109,6 +111,8 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
     private val recent = ArrayDeque<Pair<Long, Double>>()
     private var lastMovingMs: Long? = null
     private var lastAcceptedMs: Long? = null
+    /** Time of the last warm-up fix, until the first fix of the run is counted. */
+    private var primedAtMs: Long? = null
     private val buckets = mutableMapOf<Int, Long>()
     /** (fix time, moving speed) over the last few minutes, for suggesting a different kind. */
     private val recentSpeeds = ArrayDeque<Pair<Long, Double>>()
@@ -160,6 +164,13 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
 
     fun activeDurationMs(nowMs: Long): Long = activeBeforeMs + (runningSinceMs?.let { nowMs - it } ?: 0L)
 
+    /** A fix from just before Start (see [GpsWarmup]): helps lock, adds no distance or points. */
+    fun prime(fix: GpsFix) {
+        if (state != RunState.RUNNING || acceptedFixes > 0) return
+        smoother.prime(fix)
+        primedAtMs = fix.timeMs
+    }
+
     /** Returns true if the fix was accepted. Ignored unless running. */
     fun onFix(fix: GpsFix): Boolean {
         if (state != RunState.RUNNING) return false
@@ -172,8 +183,13 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
                 if (r.newSegment && _segments.last().isNotEmpty()) _segments += mutableListOf<RunPoint>()
                 val dtMs = lastAcceptedMs?.let { fix.timeMs - it } ?: 0L
                 lastAcceptedMs = fix.timeMs
+                // Already moving at Start: the first step reaches back to the last warm-up fix,
+                // so only its part after Start counts.
+                val share = primedAtMs?.takeIf { fix.timeMs > it }
+                    ?.let { ((fix.timeMs - (runningSinceMs ?: it)).toDouble() / (fix.timeMs - it)).coerceIn(0.0, 1.0) } ?: 1.0
+                primedAtMs = null
                 if (r.moving && !r.newSegment) {
-                    distanceM += r.stepM
+                    distanceM += r.stepM * share
                     // A long gap (tunnel) still counts as moving time, up to two minutes.
                     val moveMs = dtMs.coerceIn(0, 120_000)
                     movingMs += moveMs
@@ -189,7 +205,7 @@ class RunTracker(private val smoother: GpsSmoother = GpsSmoother()) {
                 }
                 val seg = _segments.last()
                 val last = seg.lastOrNull()
-                if (r.newSegment || (r.moving && (last == null || RunMath.haversineM(last.lat, last.lon, r.lat, r.lon) >= 1.0))) {
+                if (last == null || r.newSegment || (r.moving && (RunMath.haversineM(last.lat, last.lon, r.lat, r.lon) >= 1.0))) {
                     seg += RunPoint(r.lat, r.lon, fix.wallTimeMs)
                 }
                 recent.addLast(fix.timeMs to distanceM)

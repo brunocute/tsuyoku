@@ -239,6 +239,12 @@ class RunService : Service(), LocationListener {
             startedAtWallMs = System.currentTimeMillis()
             restored = false
             log = GpsLog.Writer(RunFiles.log(this, "$runId.csv"))
+            // What the run screen's GPS saw in the last few seconds, so distance can start at once.
+            GpsWarmup.recent(now()).forEach { (fix, altitudeM) ->
+                log?.append(fix, altitudeM, GpsLog.WARMUP)
+                tracker?.prime(fix)
+            }
+            GpsWarmup.clear()
             race = ghostFor(pendingGhost)
         }
         pendingGhost = null
@@ -315,16 +321,7 @@ class RunService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        val fix = GpsFix(
-            lat = location.latitude,
-            lon = location.longitude,
-            accuracyM = if (location.hasAccuracy()) location.accuracy else Float.MAX_VALUE,
-            timeMs = location.elapsedRealtimeNanos / 1_000_000L,
-            wallTimeMs = location.time,
-            speedMps = if (location.hasSpeed()) location.speed else null,
-            speedAccMps = if (Build.VERSION.SDK_INT >= 26 && location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null,
-            bearingDeg = if (location.hasBearing()) location.bearing else null,
-        )
+        val fix = location.toGpsFix()
         log?.append(fix, if (location.hasAltitude()) location.altitude else null, location.provider ?: "")
         rawPosition = RunPoint(fix.lat, fix.lon, fix.wallTimeMs)
         rawAccuracy = if (location.hasAccuracy()) location.accuracy else null

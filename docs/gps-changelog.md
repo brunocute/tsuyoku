@@ -36,3 +36,25 @@ currently stands (before = after, no code change):
 
 Real runs: `python tools/anonymise_gps_log.py export.csv` writes an anonymised
 `real_*.csv` fixture. Commit only that file, never the export.
+
+## Chunk 3: warm start
+
+A new run is primed with the run screen's GPS-chip fixes from the last 5 s (they add no distance
+or route points). Without warm-up fixes tracking is unchanged: every other column matches the
+chunk 1 and 2 tables. "After" is the report's warm start column; fixtures whose first fix is poor
+(bad_first_fix, cold_start) have none.
+
+| fixture | expected m | before m | after m (warm start) |
+|---|---|---|---|
+| batched_screen_off | 999 | 989.0 | 995.3 |
+| brisk_walk_1km | 1000 | 995.2 | 997.3 |
+| intervals | 800 | 760.9 | 762.1 |
+| loop_2laps | 1005 | 972.5 | 979.1 |
+| out_and_back | 1119 | 1113.1 | 1117.1 |
+| standing_5min | 0 | 0.0 | 0.0 |
+| straight_1km | 1000 | 995.6 | 1003.3 |
+| tree_cover | 999 | 901.5 | 908.0 |
+| tunnel_gap | 980 | 961.6 | 970.2 |
+| urban_canyon | 798 | 770.0 | 776.5 |
+| walk_1km | 1000 | 995.7 | 996.6 |
+| walk_slow_500m | 500 | 503.3 | 503.6 |

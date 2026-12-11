@@ -264,7 +264,7 @@ fun RunScreen(onBack: () -> Unit, autoStart: Boolean = false, startKind: Activit
                         selected = null
                     })
                 } else {
-                    LiveStats(snapshot, debug, onToggleDebug = { debug = !debug })
+                    LiveStats(snapshot, debug, onToggleDebug = { debug = !debug }, gpsReady = screenFix?.ready == true)
                     if (!active) KindPicker(kind, onPick = ::pickKind)
                     if (!active) GhostChoice(runs.runs.firstOrNull { it.id == ghostId }, hasAny = runs.runs.any { Ghost(it).usable },
                         onPick = { pickGhost = true }, onClear = { ghostId = null })
@@ -539,18 +539,18 @@ private fun Controls(s: RunSnapshot, kind: ActivityKind, onStart: () -> Unit, on
 
 /** Distance, time, paces, calories and GPS quality in words; tap the quality for the technical counters. */
 @Composable
-private fun LiveStats(s: RunSnapshot, debug: Boolean, onToggleDebug: () -> Unit) {
+private fun LiveStats(s: RunSnapshot, debug: Boolean, onToggleDebug: () -> Unit, gpsReady: Boolean) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 when (s.state) {
-                    RunState.IDLE -> "Ready"
+                    RunState.IDLE -> if (gpsReady) "GPS ready" else "Ready"
                     RunState.RUNNING -> s.kind.doing
                     RunState.PAUSED -> "Paused"
                     RunState.FINISHED -> "Finished"
                 },
                 style = MaterialTheme.typography.titleSmall,
-                color = if (s.state == RunState.RUNNING) TsuyokuColors.Lime else TsuyokuColors.Muted,
+                color = if (s.state == RunState.RUNNING || (s.state == RunState.IDLE && gpsReady)) TsuyokuColors.Lime else TsuyokuColors.Muted,
                 modifier = Modifier.weight(1f),
             )
             if (s.state == RunState.RUNNING || s.state == RunState.PAUSED) {
@@ -797,13 +797,13 @@ private fun BigStat(value: String, label: String) {
     }
 }
 
-/** A fix from the screen's own location listener, before a run. */
-data class ScreenFix(val point: RunPoint, val accuracy: Float?)
+/** A fix from the screen's own location listener, before a run; [ready] once GPS is steady. */
+data class ScreenFix(val point: RunPoint, val accuracy: Float?, val ready: Boolean = false)
 
 /**
  * Listens for location while the run screen is resumed: the fused provider on Android 12+ (quick,
  * uses Wi-Fi too, good for a "you are here" dot), plus GPS; newest fix wins. Starts from the last
- * known location so the dot appears straight away.
+ * known location so the dot appears straight away. GPS fixes are also kept in [GpsWarmup].
  */
 @SuppressLint("MissingPermission")
 @Composable
@@ -811,6 +811,7 @@ private fun rememberScreenLocation(enabled: Boolean): ScreenFix? {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var fix by remember { mutableStateOf<ScreenFix?>(null) }
+    var ready by remember { mutableStateOf(false) }
     LaunchedEffect(enabled, lifecycle) {
         if (!enabled) return@LaunchedEffect
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -820,6 +821,7 @@ private fun rememberScreenLocation(enabled: Boolean): ScreenFix? {
             if (Build.VERSION.SDK_INT < 31) add(LocationManager.NETWORK_PROVIDER)
         }.filter { runCatching { lm.allProviders.contains(it) }.getOrDefault(false) }
         fun accept(l: Location) {
+            GpsWarmup.add(l.toGpsFix(), l.provider, if (l.hasAltitude()) l.altitude else null)
             val current = fix
             val fresh = ScreenFix(RunPoint(l.latitude, l.longitude, l.time), if (l.hasAccuracy()) l.accuracy else null)
             // Prefer the newer fix, unless it's much less accurate and only a few seconds newer.
@@ -832,13 +834,16 @@ private fun rememberScreenLocation(enabled: Boolean): ScreenFix? {
             val listener = LocationListener { accept(it) }
             providers.forEach { p -> runCatching { lm.requestLocationUpdates(p, 1_000L, 0f, listener, Looper.getMainLooper()) } }
             try {
-                kotlinx.coroutines.awaitCancellation()
+                while (true) {
+                    ready = GpsWarmup.ready(android.os.SystemClock.elapsedRealtime())
+                    kotlinx.coroutines.delay(1_000)
+                }
             } finally {
                 runCatching { lm.removeUpdates(listener) }
             }
         }
     }
-    return if (enabled) fix else null
+    return if (enabled) fix?.copy(ready = ready) else null
 }
 
 private fun exportLog(context: Context, run: SavedRun) {

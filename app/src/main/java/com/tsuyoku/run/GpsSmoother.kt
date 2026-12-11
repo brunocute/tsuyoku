@@ -146,6 +146,16 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         prevDoppler = null; lastDopplerMovingMs = null
     }
 
+    /**
+     * A fix from just before Start: it can lock the filter and keeps it up to date, but nothing
+     * is counted from it, so distance starts from where the filter is now.
+     */
+    fun prime(fix: GpsFix) {
+        offer(fix)
+        countedX = x?.p ?: return
+        countedY = y?.p ?: return
+    }
+
     fun offer(fix: GpsFix): Result {
         if (!fix.accuracyM.isFinite() || fix.accuracyM > config.maxAccuracyM) {
             return if (locked) Result.Rejected("weak GPS") else Result.Acquiring("waiting for a better GPS fix")
@@ -233,7 +243,7 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
 
     private fun acquire(fix: GpsFix): Result {
         val last = pending.lastOrNull()
-        if (last != null && (fix.timeMs <= last.timeMs || !consistent(last, fix))) pending.clear()
+        if (last != null && (fix.timeMs <= last.timeMs || !consistent(last, fix, config.maxSpeedMps))) pending.clear()
         pending.addLast(fix)
         if (pending.size < config.lockFixes) return Result.Acquiring("waiting for a steady GPS fix")
         val at = pending.last()
@@ -289,16 +299,8 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
         return if (acc <= config.dopplerMaxSpeedAccMps && s.isFinite()) s.toDouble() else null
     }
 
-    /** Could you get from [a] to [b] at running speed, given both fixes' accuracy? */
-    private fun consistent(a: GpsFix, b: GpsFix): Boolean {
-        val dt = (b.timeMs - a.timeMs) / 1000.0
-        if (dt <= 0) return false
-        val d = RunMath.haversineM(a.lat, a.lon, b.lat, b.lon)
-        return d <= a.accuracyM + b.accuracyM + config.maxSpeedMps * dt
-    }
-
     private fun trimToConsistent(list: ArrayDeque<GpsFix>) {
-        while (list.size >= 2 && !consistent(list[list.size - 2], list.last())) list.removeFirst()
+        while (list.size >= 2 && !consistent(list[list.size - 2], list.last(), config.maxSpeedMps)) list.removeFirst()
     }
 
     private fun local(lat: Double, lon: Double): Pair<Double, Double> {
@@ -309,9 +311,16 @@ class GpsSmoother(private val config: SmootherConfig = SmootherConfig()) {
     private fun toLatLon(px: Double, py: Double): Pair<Double, Double> =
         (lat0 + py / M_PER_DEG) to (lon0 + px / (kx * M_PER_DEG))
 
-    private companion object {
+    companion object {
         /** Metres per degree on the same sphere as [RunMath.haversineM]. */
-        const val M_PER_DEG = 6_371_008.8 * Math.PI / 180.0
+        private const val M_PER_DEG = 6_371_008.8 * Math.PI / 180.0
 
+        /** Could you get from [a] to [b] at running speed, given both fixes' accuracy? */
+        internal fun consistent(a: GpsFix, b: GpsFix, maxSpeedMps: Double): Boolean {
+            val dt = (b.timeMs - a.timeMs) / 1000.0
+            if (dt <= 0) return false
+            val d = RunMath.haversineM(a.lat, a.lon, b.lat, b.lon)
+            return d <= a.accuracyM + b.accuracyM + maxSpeedMps * dt
+        }
     }
 }
