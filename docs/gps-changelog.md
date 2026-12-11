@@ -202,3 +202,25 @@ medals or personal bests (debug builds still count it). Replay numbers: unchange
 
 A phone that only sends a fix every 6 to 7 s (battery saver) isn't treated as losing the signal
 over and over; the gap rule scales to how often fixes really come.
+
+## Summary: first measurement to now
+
+"Before" is the first replay of that fixture (chunk 1, or chunk 2 for the hard cases).
+
+| fixture | expected m | before m | now m |
+|---|---|---|---|
+| bad_first_fix | 600 | 592.3 | 595.0 |
+| batched_screen_off | 999 | 989.0 | 992.1 |
+| brisk_walk_1km | 1000 | 995.2 | 995.2 |
+| cold_start_running (was cold_start) | 600 | 505.5 | 520.3 |
+| cold_start (waits 25 s first) | 600 | new | 590.1 |
+| intervals | 800 | 760.9 | 799.5 |
+| loop_2laps | 1005 | 972.5 | 992.8 |
+| out_and_back | 1119 | 1113.1 | 1113.1 |
+| standing_5min | 0 | 0.0 | 0.0 |
+| straight_1km | 1000 | 995.6 | 995.6 |
+| tree_cover | 999 | 901.5 | 983.9 |
+| tunnel_gap | 980 | 961.6 | 971.5 |
+| urban_canyon | 798 | 770.0 | 794.3 |
+| walk_1km | 1000 | 995.7 | 998.6 |
+| walk_slow_500m | 500 | 503.3 | 503.3 |
